@@ -204,6 +204,18 @@ class MainActivity : Activity() {
         return box
     }
 
+    /** Two built-in screens (Duo, Thor): help, notes and button hints go to the lower one. */
+    private var dualHelp = false
+
+    /** Notes of the shown page, on the lower screen instead of between the settings. */
+    private val pageNotes = ArrayList<String>()
+
+    /** A short note in a section; with two screens it moves to the lower one. */
+    private fun note(parent: LinearLayout, s: String) {
+        if (dualHelp) { if (parent.parent != null) pageNotes += s; return }
+        parent.addView(text(s, 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(6)) })
+    }
+
     /** Tabs whose "Erweitert" part is open. */
     private val expanded = HashSet<String>()
 
@@ -314,6 +326,8 @@ class MainActivity : Activity() {
         afterChange.clear()
         valueButtons.clear()
         helpOf.clear()
+        pageNotes.clear()
+        dualHelp = Displays.second(this) != null
         pal = Palette(this)
         window.statusBarColor = pal.surface
         window.navigationBarColor = pal.surface
@@ -399,12 +413,12 @@ class MainActivity : Activity() {
         // Retroid's own control center: on the Duo (Hugminn presses its quick-settings tile, needs root)
         // (Retroid's control center can't be opened from outside: Retroid's system reacts to the real Home presses only)
         val actions = Action.values().filter { (it != Action.BOTH || Displays.second(this) != null) && it != Action.RETROID && (it != Action.BOTTOM_SCREEN || Device.isDual) }
-        if (Device.noSticks) g.addView(text(t("Pocket Classic: Die Taste unter dem Bildschirm ist hier die Home-Taste. Zurück geht über die B-Taste oder per Touch. Den Doppelklick erkennt die Firmware selbst.",
-            "Pocket Classic: the button below the screen is the Home button here. Back is on the B button or touch. The firmware detects the double click itself."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(4)) })
+        if (Device.noSticks) note(g, t("Pocket Classic: Die Taste unter dem Bildschirm ist hier die Home-Taste. Zurück geht über die B-Taste oder per Touch. Den Doppelklick erkennt die Firmware selbst.",
+            "Pocket Classic: the button below the screen is the Home button here. Back is on the B button or touch. The firmware detects the double click itself."))
         row(g, tr("Einmal drücken"), t("Was ein kurzer Druck auf die Home-Taste tut. Empfohlen: Startbildschirm – so verhält sich die Taste wie gewohnt.",
             "What a short press of the Home button does. Recommended: Home screen – the button then works as usual."), { prefs.single.label }) { prefs.single = cycle(actions, prefs.single) }
-        if (Device.isDuo) g.addView(text(t("Pocket Duo: Retroids eigenes Kontrollcenter kannst du bei „Zweimal drücken“ wählen (dafür muss Retroids Game Assistant an sein). Seine Funktionen gibt es auch als Kacheln im Control Center (Bildschirm-Fokus, unterer Bildschirm, Helligkeit und Lautstärke unten …).",
-            "Pocket Duo: Retroid's own control center can be chosen for “Press twice” (Retroid's Game Assistant must be on for it). Its functions are also tiles in the Control Center (screen focus, lower screen, brightness and volume below …)."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(4)) })
+        if (Device.isDuo) note(g, t("Pocket Duo: Retroids eigenes Kontrollcenter kannst du bei „Zweimal drücken“ wählen (dafür muss Retroids Game Assistant an sein). Seine Funktionen gibt es auch als Kacheln im Control Center (Bildschirm-Fokus, unterer Bildschirm, Helligkeit und Lautstärke unten …).",
+            "Pocket Duo: Retroid's own control center can be chosen for “Press twice” (Retroid's Game Assistant must be on for it). Its functions are also tiles in the Control Center (screen focus, lower screen, brightness and volume below …)."))
         // Duo: the double press can also stay Retroid's (its own control center)
         val doubleActions = if (Device.isDuo) actions + Action.RETROID else actions
         row(g, tr("Zweimal drücken"), t("Was ein schneller Doppeldruck tut, z. B. Game Switcher oder Control Center. „Nichts“ macht den einfachen Druck ohne Wartezeit.",
@@ -457,8 +471,8 @@ class MainActivity : Activity() {
         // extra buttons: back paddles (Odin 2, Pocket 6) or M1/M2 (Nova) – both arrive as C and Z
         val nova = android.os.Build.MODEL.contains("Nova", true)
         val ex = section(t("Zusatztasten", "Extra buttons"))
-        ex.addView(text(t("Rückseitentasten, M1/M2 bzw. C/Z (Pocket Classic mit sechs Tasten). Eine belegte Taste erreicht das Spiel nicht mehr – frei gelassen funktioniert sie im Spiel wie bisher.",
-            "Back paddles, M1/M2 or C/Z (six-button Pocket Classic). A button with an action no longer reaches the game – left free it works in games as before."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(4)) })
+        note(ex, t("Rückseitentasten, M1/M2 bzw. C/Z (Pocket Classic mit sechs Tasten). Eine belegte Taste erreicht das Spiel nicht mehr – frei gelassen funktioniert sie im Spiel wie bisher.",
+            "Back paddles, M1/M2 or C/Z (six-button Pocket Classic). A button with an action no longer reaches the game – left free it works in games as before."))
         for ((code, name) in listOf(KeyEvent.KEYCODE_BUTTON_C to (if (nova) "M1" else if (Device.noSticks) "C" else t("Paddel links", "Left paddle")),
                 KeyEvent.KEYCODE_BUTTON_Z to (if (nova) "M2" else if (Device.noSticks) "Z" else t("Paddel rechts", "Right paddle"))))
             for (long in listOf(false, true))
@@ -491,8 +505,8 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
-        hk.addView(text(t("Hugminn zeigt diese Belegung im Spielwechsler (Y → Tastenkürzel). Am Emulator selbst ändert Hugminn nichts – stelle sie dort genauso ein oder passe sie hier an.",
-            "Hugminn shows these shortcuts in the game switcher (Y → Shortcuts). It doesn't change the emulator – set it up the same way there, or adjust it here."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(4), 0, d(8)) })
+        note(hk, t("Hugminn zeigt diese Belegung im Spielwechsler (Y → Tastenkürzel). Am Emulator selbst ändert Hugminn nichts – stelle sie dort genauso ein oder passe sie hier an.",
+            "Hugminn shows these shortcuts in the game switcher (Y → Shortcuts). It doesn't change the emulator – set it up the same way there, or adjust it here."))
         if (emus.isEmpty()) hk.addView(text(t("Keine Emulatoren gefunden", "No emulators found"), 14f, pal.onSurfaceVariant))
         else {
             hotkeyEmus = emus
@@ -630,8 +644,8 @@ class MainActivity : Activity() {
             prefs.pauseInCc = on; prefs.pauseInSwitcher = on
         }
 
-        ccs.addView(text(t("Kacheln, Reihenfolge, Größen und Seiten stellst du direkt im Control Center ein: dort Y drücken.",
-            "Tiles, order, sizes and pages are set right in the Control Center: press Y there."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(10), 0, d(4)) })
+        note(ccs, t("Kacheln, Reihenfolge, Größen und Seiten stellst du direkt im Control Center ein: dort Y drücken.",
+            "Tiles, order, sizes and pages are set right in the Control Center: press Y there."))
         val cca = advanced("cc")
         row(cca, t("Zeilen", "Rows"), t("Wie viele Reihen das Raster des Control Centers hat", "How many rows the Control Center grid has"), { "${prefs.gridRows}" }) {
             prefs.gridRows = cycle(listOf(3, 4, 5, 6), prefs.gridRows)
@@ -757,10 +771,10 @@ class MainActivity : Activity() {
             val on = ExternalDisplay.connected(this)
             ext.addView(text(if (on) t("Verbunden: ", "Connected: ") + (ExternalDisplay.label(this) ?: "") else t("Kein Monitor angeschlossen", "No monitor connected"),
                 16f, pal.onSurface, bold = true).apply { setPadding(0, d(8), 0, d(4)) })
-            ext.addView(text(t("Auflösung und Bildrate stellst du im Control Center unter „Externer Bildschirm“ um – das geht nur, solange ein Monitor angeschlossen ist. " +
+            note(ext, t("Auflösung und Bildrate stellst du im Control Center unter „Externer Bildschirm“ um – das geht nur, solange ein Monitor angeschlossen ist. " +
                 "Feste Vorgaben beim Anstecken (Auflösung, PAL-Spiele, welcher Bildschirm, Ausrichtung) kommen hier als Nächstes dazu.",
                 "Resolution and refresh rate are changed in the Control Center under “External display” – only while a monitor is connected. " +
-                    "Defaults for plugging in (resolution, PAL games, which screen, orientation) come here next."), 13f, pal.onSurfaceVariant).apply { setPadding(0, 0, 0, d(6)) })
+                    "Defaults for plugging in (resolution, PAL games, which screen, orientation) come here next."))
             if (on && Root.available()) row(ext, t("Neu verbinden", "Reconnect"),
                 t("Wie das Kabel ab- und wieder anstecken – nach einer Änderung in Retroids „Connect TV“ nötig.",
                     "Like unplugging and plugging in the cable – needed after a change in Retroid's “Connect TV”."),
@@ -769,11 +783,9 @@ class MainActivity : Activity() {
 
         // Backup
         val bk = section(t("Sichern", "Backup"))
-        bk.addView(text(
+        note(bk, 
             t("Alle Einstellungen (Layout, Kacheln, Farben, Profile pro App …) als Datei sichern, zum Beispiel vor einer Neuinstallation.",
-                "Save all settings (layout, tiles, colours, profiles per app …) to a file, for example before reinstalling."),
-            12f, pal.onSurfaceVariant,
-        ).apply { setPadding(0, d(6), 0, d(6)) })
+                "Save all settings (layout, tiles, colours, profiles per app …) to a file, for example before reinstalling."))
         val bkb = LinearLayout(this).apply { setPadding(0, 0, 0, d(6)) }
         bkb.addView(button(t("Sichern …", "Save …")) {
             runCatching {
@@ -792,11 +804,9 @@ class MainActivity : Activity() {
 
         // Report a problem: a prefilled GitHub issue (nothing is sent by Hugminn itself)
         val bug = section(tr("Fehler melden"))
-        bug.addView(text(
+        note(bug, 
             tr("Öffnet auf GitHub eine neue Fehlermeldung, schon ausgefüllt mit Version, Gerät und dem letzten Fehler. ") +
-                tr("Beschreib kurz, was passiert ist, und schick sie ab (dafür brauchst du ein GitHub-Konto)."),
-            12f, pal.onSurfaceVariant,
-        ).apply { setPadding(0, d(6), 0, d(6)) })
+                tr("Beschreib kurz, was passiert ist, und schick sie ab (dafür brauchst du ein GitHub-Konto)."))
         val lastError = Crash.last(this)
         if (lastError != null) bug.addView(text(tr("Letzter Fehler: ") + lastError.lineSequence().first(), 12f, pal.onSurface).apply { setPadding(0, 0, 0, d(6)) })
         val bb = LinearLayout(this).apply { setPadding(0, 0, 0, d(6)) }
@@ -813,11 +823,9 @@ class MainActivity : Activity() {
         ib.addView(button(t("Einführung erneut zeigen", "Show the introduction again")) { startActivity(Intent(this, SetupActivity::class.java)) })
         ib.addView(button(t("Gerätetest", "Device test")) { startActivity(Intent(this, DeviceTestActivity::class.java)) })
         a.addView(ib)
-        a.addView(text(
+        note(a, 
             tr("In der nordischen Sage hat Odin zwei Raben: Huginn (Gedanke) und Muninn (Erinnerung). ") +
-                tr("Hugminn vereint beide: das Control Center denkt für dich mit, der Game Switcher merkt sich deine Spiele."),
-            13f, pal.onSurfaceVariant,
-        ).apply { setPadding(0, d(6), 0, d(4)) })
+                tr("Hugminn vereint beide: das Control Center denkt für dich mit, der Game Switcher merkt sich deine Spiele."))
         a.addView(text("Version ${packageManager.getPackageInfo(packageName, 0).versionName} · ${android.os.Build.MODEL}", 12f, pal.outline).apply {
             setPadding(0, 0, 0, d(6))
         })
@@ -845,6 +853,7 @@ class MainActivity : Activity() {
     /** The explanation of one setting as a small window (ⓘ or Y); with a second screen it is shown there too. */
     private fun showInfo(label: String, sub: String) {
         showHelp(label, sub)
+        if (helpScreen != null) { helpTitle?.parent?.let { (it as View).animate().scaleX(1.03f).scaleY(1.03f).setDuration(90).withEndAction { it.animate().scaleX(1f).scaleY(1f).setDuration(90) } }; return }
         android.app.AlertDialog.Builder(this).setTitle(label).setMessage(sub).setPositiveButton("OK", null).show()
     }
 
@@ -929,9 +938,14 @@ class MainActivity : Activity() {
         val maxW = d(600)
         val centre = android.widget.FrameLayout(this)
         centre.addView(settings, android.widget.FrameLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), android.widget.FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
-        if (second == null || !openHelpScreen(second)) { closeHelpScreen(); helpTitle = null; helpBody = null }
+        val dual = second != null && openHelpScreen(second)
+        if (!dual) {
+            closeHelpScreen(); helpTitle = null; helpBody = null
+            // lower screen failed: the notes go back on the page
+            pageNotes.forEach { content.addView(text(it, 13f, pal.onSurfaceVariant).apply { setPadding(d(4), d(12), d(4), 0) }) }
+        }
         root.addView(centre, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(hintBar())
+        if (!dual) root.addView(hintBar())
         showHelp(t(pages.first { it.id == page }.de, pages.first { it.id == page }.en), t("Wähle eine Einstellung – hier steht, was sie bewirkt.", "Pick a setting – this explains what it does."))
         return root
     }
@@ -940,11 +954,20 @@ class MainActivity : Activity() {
     private fun openHelpScreen(d2: android.view.Display): Boolean = runCatching {
         closeHelpScreen()
         val p = android.app.Presentation(this, d2)
-        val box = android.widget.FrameLayout(this).apply {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.surface)
-            setPadding(d(20), d(20), d(20), d(20))
+            setPadding(d(20), d(16), d(20), d(4))
         }
-        box.addView(helpPanel(true), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
+        val cur = pages.first { it.id == page }
+        // which tab: dots for all tabs, the current one filled
+        box.addView(text(t(cur.de, cur.en) + "   " + pages.joinToString(" ") { if (it.id == page) "●" else "○" }, 13f, pal.primary, bold = true).apply { setPadding(d(4), 0, 0, d(10)) })
+        box.addView(helpPanel(true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val notes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(4), d(14), d(4), d(8)) }
+        if (pageNotes.isNotEmpty()) notes.addView(text(t("Gut zu wissen", "Good to know"), 14f, pal.primary, bold = true).apply { setPadding(0, 0, 0, d(4)) })
+        pageNotes.forEach { notes.addView(text("•  $it", 14f, pal.onSurfaceVariant).apply { setPadding(0, d(6), 0, 0) }) }
+        box.addView(ScrollView(this).apply { isFocusable = false; addView(notes) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        box.addView(hintBar())
         p.setContentView(box)
         p.show()
         helpScreen = p
