@@ -85,6 +85,8 @@ FPS limit / refresh rate per game; overlay levels 1–4. (Charge limit exists al
 
 ## Quit RetroArch cleanly (faster game change in Cocoon & co.)
 
+**Status (2026-11-29): built and working in test builds (test.287–295), NOT decided yet whether it goes into the release.** Network commands do not work on Android (RetroArch opens no UDP port); what works is pressing RetroArch's own quit hotkey (Select + Start or the set one) on the real controller via its input node – closed with saving in ~3–4 s. Setting: Buttons → "RetroArch: Home beendet das Spiel"; switcher X/Y quits RetroArch cleanly. Alternative for the user: two RetroArch installs (com.retroarch.aarch64 + com.retroarch) with systems split – works perfectly with Cocoon. Cocoon developer and libretro were told about the root cause (RetroArch exits on a new launch intent instead of swapping content).
+
 Seen on the Duo (log 2026-11-29): leaving a RetroArch game with Home and starting another game in Cocoon takes ~10–14 s until the new game runs (once even "app not responding"); two old RetroArch tasks stay in Android's list. The wait is RetroArch unloading the old game itself.
 
 - **Way:** RetroArch's network commands (UDP, `QUIT`) close it cleanly – save RAM written, auto save state written, closed in 1–2 s. Hugminn would switch `network_cmd_enable` on in retroarch.cfg (root, one line, only with the user's OK); no force-stop (loses in-game saves).
