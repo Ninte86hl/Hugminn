@@ -94,6 +94,16 @@ Seen on the Duo (log 2026-11-29): leaving a RetroArch game with Home and startin
 - **Resume:** with RetroArch's "Auto Save State" + "Auto Load State" the game continues where it was. Hugminn shows a hint if they are off (does not change them by itself).
 - **Must stay compatible with Cocoon:** Cocoon dims the lower screen only while it records a game session. Whatever Hugminn does must keep Cocoon's session start/end intact (clean quit = normal end, never force-stop; game always started by Cocoon, not by Hugminn). Also: Hugminn must not overwrite the lower screen's brightness while Cocoon dims it (only when the user moves a slider) – test on the Duo.
 
+## External display settings
+
+In Hugminn's settings, applied automatically when a monitor is plugged in (resolution switching itself works since test.307):
+- preferred resolution and refresh rate (common modes only)
+- which screen the monitor shows (Retroid: persist.sys.mirror.dp.displayid – on the Duo top or bottom screen)
+- orientation: landscape/portrait (Retroid: force_landscape_when_output_video; elsewhere Android's rotation per display)
+- which built-in screens stay on (Retroid: close_screen_when_output_video, persist.sys.dp_secondary_off; Thor: panel backlights)
+- no standby while connected (Retroid: no_auto_sleep_when_output_video)
+VRR: not reported for external monitors (Android 16 hasArrSupport = false on the Duo).
+
 ## Orthogonal design system
 
 See [design-system-plan.md](design-system-plan.md).
