@@ -10,6 +10,16 @@ package io.github.ninte86hl.hugminn
 object RetroArch {
     fun isRa(pkg: String?) = pkg?.startsWith("com.retroarch") == true
 
+    /** A network command to RetroArch on its default port (from the app; root sends from the shell in [quit]). */
+    fun send(cmd: String) = kotlin.concurrent.thread {
+        runCatching {
+            java.net.DatagramSocket().use { s ->
+                val b = cmd.toByteArray()
+                s.send(java.net.DatagramPacket(b, b.size, java.net.InetAddress.getByName("127.0.0.1"), 55355))
+            }
+        }
+    }
+
     class Status(val cfg: String?, val netCmd: Boolean, val port: Int, val autoSave: Boolean, val autoLoad: Boolean) {
         override fun toString() = "cfg=$cfg netCmd=$netCmd port=$port autoSave=$autoSave autoLoad=$autoLoad"
     }

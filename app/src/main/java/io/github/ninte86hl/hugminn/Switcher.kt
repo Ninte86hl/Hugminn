@@ -939,13 +939,3 @@ class ShellView(
     }
 }
 
-object RetroArch {
-    fun send(cmd: String) = thread {
-        runCatching {
-            DatagramSocket().use { s ->
-                val b = cmd.toByteArray()
-                s.send(DatagramPacket(b, b.size, InetAddress.getByName("127.0.0.1"), 55355))
-            }
-        }
-    }
-}
