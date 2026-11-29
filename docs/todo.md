@@ -103,6 +103,7 @@ In Hugminn's settings, applied automatically when a monitor is plugged in (resol
 - which built-in screens stay on (Retroid: close_screen_when_output_video, persist.sys.dp_secondary_off; Thor: panel backlights)
 - no standby while connected (Retroid: no_auto_sleep_when_output_video)
 VRR: not reported for external monitors (Android 16 hasArrSupport = false on the Duo).
+- **RetroArch first:** the core reports the exact content rate when a game loads (PAL ~50.0, NTSC ~60.1); RetroArch logs it – Hugminn already reads RetroArch's log as root for the title (GameTitle). Check once with a PAL game whether the line is there (RetroArch log verbosity). Measured FPS only as the fallback for other emulators.
 - **Refresh rate follows the game ("VRR" replacement):** Hugminn already measures the game's FPS. Stable ~50 fps for some seconds → monitor to 50 Hz (or 100), stable ~60 → 60 Hz (or 120), back to the normal rate when the game is left. Works for every emulator and region (European GBA games stay 60). No switching on short drops (loading, menus); once per game (on Retroid each switch = 2–3 s black because of the re-plug). First measure whether RetroArch on Android really delivers 50 fps for PAL games on a 60 Hz output. 50 Hz is offered in the menu since test.309.
 
 ## Orthogonal design system
