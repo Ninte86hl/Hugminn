@@ -329,6 +329,7 @@ class MainActivity : Activity() {
         pageNotes.clear()
         dualHelp = Displays.second(this) != null
         pal = Palette(this)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.surface))
         window.statusBarColor = pal.surface
         window.navigationBarColor = pal.surface
         buttons.clear()
@@ -952,8 +953,10 @@ class MainActivity : Activity() {
 
     /** The help on the lower screen (Duo, Thor): a presentation window there. */
     private fun openHelpScreen(d2: android.view.Display): Boolean = runCatching {
-        closeHelpScreen()
-        val p = android.app.Presentation(this, d2)
+        // keep the window on a tab change: closing and reopening it lets the launcher flash through
+        val old = helpScreen
+        val p = if (old != null && old.isShowing && old.display.displayId == d2.displayId) old
+            else { closeHelpScreen(); android.app.Presentation(this, d2).apply { window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.surface)) } }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.surface)
@@ -969,7 +972,8 @@ class MainActivity : Activity() {
         box.addView(ScrollView(this).apply { isFocusable = false; addView(notes) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         box.addView(hintBar())
         p.setContentView(box)
-        p.show()
+        p.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.surface))
+        if (!p.isShowing) p.show()
         helpScreen = p
         true
     }.getOrDefault(false)
