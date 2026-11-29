@@ -24,8 +24,8 @@ object RetroArch {
         }
     }
 
-    class Status(val cfg: String?, val netCmd: Boolean, val port: Int, val autoSave: Boolean, val autoLoad: Boolean) {
-        override fun toString() = "cfg=$cfg netCmd=$netCmd port=$port autoSave=$autoSave autoLoad=$autoLoad"
+    class Status(val cfg: String?, val netCmd: Boolean, val port: Int, val autoSave: Boolean, val autoLoad: Boolean, val saveOnExit: Boolean = true) {
+        override fun toString() = "cfg=$cfg netCmd=$netCmd port=$port autoSave=$autoSave autoLoad=$autoLoad saveOnExit=$saveOnExit"
     }
 
     // the newest retroarch.cfg among the usual places (root sees Android/data under /data/media too)
@@ -33,7 +33,7 @@ object RetroArch {
 [ -z "${'$'}f" ] && f=${'$'}(find /data/media/0/Android/data/${'$'}1 /data/data/${'$'}1 /data/media/0/RetroArch -maxdepth 4 -name retroarch.cfg 2>/dev/null | head -n 1)
 [ -n "${'$'}f" ] || { echo "F="; exit 0; }
 echo "F=${'$'}f"
-grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load) ' "${'$'}f"
+grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load|config_save_on_exit) ' "${'$'}f"
 """
 
     /** Reads RetroArch's config (root). */
@@ -46,6 +46,7 @@ grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_aut
             v("network_cmd_port")?.toIntOrNull() ?: 55355,
             v("savestate_auto_save") == "true",
             v("savestate_auto_load") == "true",
+            v("config_save_on_exit") != "false",
         )
     }
 
@@ -79,7 +80,7 @@ grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_aut
             // the config may not say it yet (RetroArch writes it only when it quits): try anyway
             if (!st.netCmd) Glyphs.note("retroarch quit · laut Konfiguration aus, versuche trotzdem · $st")
             val ports = listOf(st.port, 55355).distinct().joinToString(" ")
-            val sent = Root.exec("for p in $ports; do echo -n QUIT | toybox nc -u -w 1 127.0.0.1 \$p; done; echo rc=$?", 4_000)
+            val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
             Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
             var gone = false
             while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
