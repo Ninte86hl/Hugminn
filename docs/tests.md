@@ -5,9 +5,9 @@ Last updated: 2026-11-30, test.315.
 
 ## All devices (AYN and Retroid)
 
-- [ ] **test.310, settings with tabs:** L1/R1 change tabs (Status, Tasten, Control Center, Game Switcher, Darstellung, Emulatoren, Externer Bildschirm, System); ◀ ▶ change a value both ways, A as before; help for the selected setting beside (16:9), below (4:3/square) or on the lower screen (Duo/Thor); emulator shortcuts: ◀ ▶ switch the emulator; all settings still reachable; touch works.
-- [ ] **test.313, settings sorted:** tab Controller (extra buttons, glyphs, external controller); "Erweitert" on Tasten, Control Center, Game Switcher, Darstellung; Reaktionszeit; one row each for pause, status bar, glyph style + colour.
-- [ ] **test.314/315, settings on two screens (Duo/Thor):** notes, explanation and button hints on the lower screen; Y without a popup; no launcher flash on tab changes (confirmed on the Duo, test.315).
+- [x] **test.310, settings with tabs:** L1/R1 change tabs (Status, Tasten, Control Center, Game Switcher, Darstellung, Emulatoren, Externer Bildschirm, System); ◀ ▶ change a value both ways, A as before; help for the selected setting beside (16:9), below (4:3/square) or on the lower screen (Duo/Thor); emulator shortcuts: ◀ ▶ switch the emulator; all settings still reachable; touch works.
+- [x] **test.313, settings sorted:** tab Controller (extra buttons, glyphs, external controller); "Erweitert" on Tasten, Control Center, Game Switcher, Darstellung; Reaktionszeit; one row each for pause, status bar, glyph style + colour.
+- [x] **test.314/315, settings on two screens (Duo/Thor):** notes, explanation and button hints on the lower screen; Y without a popup; no launcher flash on tab changes (confirmed on the Duo, test.315).
 - [ ] **test.286, Anbernic removed:** lighting (LED window), performance and fan profiles, closing apps in the switcher. All should work as before.
 - [ ] **CC sliders:** all sliders snap to and show 5 % steps.
 - [ ] **CC volume slider, Y:** popup with Ton / Vibration / Lautlos.
