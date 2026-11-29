@@ -23,7 +23,7 @@ Last updated: 2026-11-30, test.315.
 
 ## Retroid Pocket Duo
 
-- [ ] **Home with Cocoon** as the launcher: top Cocoon, bottom its own home, focus ends on top. (Quickstep confirmed.)
+- [x] **Home with Cocoon** as the launcher: top Cocoon, bottom its own home, focus ends on top. (Quickstep confirmed.)
 - [ ] **Switcher badges:** ▲ Oben / ▼ Unten on the cards are correct.
 - [ ] **Switcher previews:** an app on the bottom screen shows its own picture, not the top screen.
 - [ ] **Brightness:** the global slider keeps the difference between top and bottom (offset); Y popup sets top and bottom on their own.
