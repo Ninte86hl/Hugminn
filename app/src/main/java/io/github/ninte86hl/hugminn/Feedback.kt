@@ -276,7 +276,7 @@ object Feedback {
         appendLine("Statusleiste: ${svc.prefs.statusBar}")
         appendLine()
         append(Displays.describe(svc, svc))
-        if (svc.packageManager.getLaunchIntentForPackage("com.rp.settings") != null) runCatching { appendLine(); appendLine(ExternalDisplay.describe()) }
+        if (ExternalDisplay.retroidSettings(svc) || Displays.external(svc) != null) runCatching { appendLine(); appendLine(ExternalDisplay.describe()) }
         Displays.beforeOpen.takeIf { it.isNotEmpty() }?.let { appendLine(); append(it) }
         Crash.last(svc)?.let { appendLine(); appendLine("Letzter Fehler:"); appendLine(it) }
         runCatching {
