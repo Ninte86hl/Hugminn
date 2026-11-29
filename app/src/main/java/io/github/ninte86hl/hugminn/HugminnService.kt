@@ -412,6 +412,12 @@ class HugminnService : AccessibilityService() {
         }
     }
 
+    /**
+     * The Pocket Duo's own controller (it reports single and double presses itself). An external
+     * controller on the Duo – Guide or Home button – goes the normal way with Hugminn's own timing.
+     */
+    private fun duoPad(e: KeyEvent) = Device.isDuo && e.device?.name?.contains("Retroid", true) == true
+
     private fun onHome(e: KeyEvent, forced: Boolean = false): Boolean {
         val p = prefs
         // locked (lock screen after waking up): Home stays Android's, nothing of Hugminn opens there
@@ -433,14 +439,14 @@ class HugminnService : AccessibilityService() {
                 Glyphs.note("home down · scan=${e.scanCode} · wartet auf zweiten=$pendingSingle · zweimal=${p.double} lange=${p.long} (${p.doubleMs} ms)")
                 // Pocket Duo: its controller tells single and double apart itself – a single press arrives as
                 // Home (scan code 102) right away, a double press as one short tap of F24 (scan code 194)
-                if (Device.isDuo && e.scanCode == DUO_DOUBLE && p.double == Action.RETROID && !overlayOpen) {
+                if (duoPad(e) && e.scanCode == DUO_DOUBLE && p.double == Action.RETROID && !overlayOpen) {
                     // left to Retroid: its system opens its own control center from this key
                     ui.removeCallbacks(singlePress)
                     pendingSingle = false
                     passDuoDouble = true
                     return false
                 }
-                if (Device.isDuo && e.scanCode == DUO_DOUBLE) {
+                if (duoPad(e) && e.scanCode == DUO_DOUBLE) {
                     // decided on release: held, it is still a long press
                     ui.removeCallbacks(singlePress)
                     pendingSingle = false
@@ -474,7 +480,7 @@ class HugminnService : AccessibilityService() {
                     ignoreUp -> ignoreUp = false
                     longFired -> {}
                     // Duo: the double press comes as a key of its own, a single one needn't wait for a second
-                    p.double == Action.NONE || (Device.isDuo && e.scanCode != DUO_DOUBLE) -> perform(p.single)
+                    p.double == Action.NONE || (duoPad(e) && e.scanCode != DUO_DOUBLE) -> perform(p.single)
                     else -> {
                         // The wait for a second press counts from pressing down, not from letting go: some
                         // firmwares (Pocket Duo) hand the release on late, which ate up the time for the second press.
