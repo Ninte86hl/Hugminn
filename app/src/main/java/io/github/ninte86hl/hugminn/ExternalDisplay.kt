@@ -55,21 +55,30 @@ done
     fun setMode(ctx: Context, m: android.view.Display.Mode?, then: (String) -> Unit) {
         val id = Displays.external(ctx)?.id ?: return
         Thread {
-            // Retroid: its video output reads its own values (Connect TV writes them): select 0 = adaptive,
-            // 1 = the given size and rate; the monitor is set up anew from them
-            val retroid = if (retroidSettings(ctx)) (if (m == null) "setprop persist.vendor.dp.select 0; "
-                else "setprop persist.vendor.dp.hdisplay ${m.physicalWidth}; setprop persist.vendor.dp.vdisplay ${m.physicalHeight}; " +
-                    "setprop persist.vendor.dp.fps ${Math.round(m.refreshRate)}; setprop persist.vendor.dp.select 1; ") else ""
-            val cmd = retroid + if (m == null) "cmd display clear-user-preferred-display-mode $id"
+            val retroid = retroidSettings(ctx)
+            fun now() = display(ctx)?.mode
+            fun hit(): Boolean = m == null || now()?.let { c -> c.physicalWidth == m.physicalWidth && c.physicalHeight == m.physicalHeight && Math.round(c.refreshRate) == Math.round(m.refreshRate) } == true
+            fun note(step: String) = Glyphs.note("monitor $step · ${Displays.external(ctx)?.let { "#${it.id}" } ?: "weg"} · ${label(ctx)} · ${if (hit()) "passt" else "passt nicht"}")
+            // 1) Android's own way – the same on every device. On Retroid its own values must not overrule it:
+            //    "adaptive" there, so after re-plugging the monitor takes Android's choice
+            val android = (if (retroid) "setprop persist.vendor.dp.select 0; " else "") +
+                if (m == null) "cmd display clear-user-preferred-display-mode $id"
                 else "cmd display set-user-preferred-display-mode ${m.physicalWidth} ${m.physicalHeight} ${m.refreshRate} $id"
-            val out = Root.exec("$cmd 2>&1; echo rc=$?", 5_000).orEmpty()
-            Glyphs.note("monitor modus · $cmd → ${out.take(120)}")
-            // Retroid takes the new values only when the monitor is plugged in anew: do that in software
-            if (retroid.isNotEmpty()) replugNow()
-            // what the monitor shows 2 s later (a new display id means it was set up anew)
-            Thread.sleep(2000)
-            Glyphs.note("monitor danach · ${Displays.external(ctx)?.let { "#${it.id} ${it.width}x${it.height}" } ?: "weg"} · ${label(ctx)}")
-            then(out)
+            val out = Root.exec("$android 2>&1; echo rc=$?", 5_000).orEmpty()
+            Glyphs.note("monitor modus (Android) · $android → ${out.take(80)}")
+            Thread.sleep(1500)
+            note("nach Android")
+            if (!hit() || retroid) { replugNow(); Thread.sleep(2000); note("nach Neuverbinden") }
+            // 2) still not there and it is a Retroid: its own values, then plugged in anew once more
+            var way = "Android"
+            if (!hit() && retroid && m != null) {
+                way = "Retroid"
+                Root.exec("setprop persist.vendor.dp.hdisplay ${m.physicalWidth}; setprop persist.vendor.dp.vdisplay ${m.physicalHeight}; " +
+                    "setprop persist.vendor.dp.fps ${Math.round(m.refreshRate)}; setprop persist.vendor.dp.select 1", 5_000)
+                replugNow(); Thread.sleep(2000); note("nach Retroid-Werten")
+            }
+            Glyphs.note("monitor ergebnis · Weg=$way · ${if (hit()) "ok" else "nicht übernommen"}")
+            then(if (hit()) "rc=0 $way" else "nicht übernommen")
         }.start()
     }
 
