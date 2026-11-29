@@ -2125,7 +2125,7 @@ class ControlCenter(private val svc: HugminnService) {
             Tile(t("Equalizer", "Equalizer"), IconView.Kind.MUSIC, { null }, { false }) { close(); svc.startApp(i) }
         }
         // monitor or TV on USB-C: only while one is connected
-        "external" -> if (rootOk && ExternalDisplay.connected) Tile(t("Externer Bildschirm", "External display"), IconView.Kind.SCREEN, { tr("Verbunden") }, { true }) {
+        "external" -> if (ExternalDisplay.connected(svc)) Tile(t("Externer Bildschirm", "External display"), IconView.Kind.SCREEN, { ExternalDisplay.label(svc) ?: tr("Verbunden") }, { true }) {
             externalMenu()
         } else null
         "trigger" -> if (rootOk && (Device.sys(svc, "trigger_input_mode") != null || Device.lazySetting("trigger_input_mode"))) Tile(tr("Trigger-Modus"), IconView.Kind.GAMEPAD, {
@@ -2429,14 +2429,39 @@ class ControlCenter(private val svc: HugminnService) {
     /** Monitor on USB-C: Retroid's switches for video output, the resolution on its own page (for now). */
     private fun externalMenu(select: Int = -1) {
         val entries = mutableListOf<MenuEntry>()
-        ExternalDisplay.switches.forEach { (key, name) ->
+        // resolution and refresh rate: Android's own modes of the monitor (root sets them)
+        if (rootOk && ExternalDisplay.modes(svc).size > 1) entries += MenuEntry(t("Auflösung und Bildrate", "Resolution and refresh rate"), hint = ExternalDisplay.label(svc)) { monitorModes() }
+        if (Device.isRetroid && rootOk) ExternalDisplay.switches.forEach { (key, name) ->
             val on = Device.sysOn(svc, key)
             entries += MenuEntry(name, checked = on) { Device.setSys(key, if (on) "0" else "1") { svc.ui.post { externalMenu(entries.indexOfFirst { it.label == name }) } } }
         }
         ExternalDisplay.settingsIntent(svc)?.let { i ->
-            entries += MenuEntry(t("Auflösung …", "Resolution …"), hint = t("In Retroids Einstellungen › Connect TV", "In Retroid's settings › Connect TV")) { close(); svc.startApp(i) }
+            entries += MenuEntry(t("Retroid Connect TV …", "Retroid Connect TV …"), hint = t("Retroids eigene Einstellungen", "Retroid's own settings")) { close(); svc.startApp(i) }
         }
+        if (entries.isEmpty()) entries += MenuEntry(ExternalDisplay.label(svc) ?: tr("Verbunden"), hint = t("Ohne Root lässt sich nichts umstellen", "Nothing to change without root"), run = null)
         showMenu(t("Externer Bildschirm", "External display"), entries, select)
+    }
+
+    /** The monitor's modes; A sets one, "Automatisch" goes back to the monitor's own choice. */
+    private fun monitorModes() {
+        val cur = ExternalDisplay.display(svc)?.mode
+        val entries = mutableListOf<MenuEntry>()
+        entries += MenuEntry(t("Automatisch", "Automatic"), hint = t("Was der Bildschirm vorschlägt", "What the monitor suggests")) {
+            ExternalDisplay.setMode(svc, null) { svc.ui.postDelayed({ if (isOpen) externalMenu() }, 1500) }
+        }
+        ExternalDisplay.modes(svc).forEach { m ->
+            val on = cur != null && m.physicalWidth == cur.physicalWidth && m.physicalHeight == cur.physicalHeight && Math.round(m.refreshRate) == Math.round(cur.refreshRate)
+            entries += MenuEntry("${m.physicalWidth}×${m.physicalHeight} · ${Math.round(m.refreshRate)} Hz", checked = on) {
+                ExternalDisplay.setMode(svc, m) { out ->
+                    svc.ui.postDelayed({
+                        if (out.contains("rc=0") || out.contains("rc=0\n")) refreshAll()
+                        else Notice.show(svc, t("Konnte nicht umgestellt werden", "Could not be changed"), corner = true)
+                        if (isOpen) monitorModes()
+                    }, 1500)
+                }
+            }
+        }
+        showMenu(t("Auflösung und Bildrate", "Resolution and refresh rate"), entries, entries.indexOfFirst { it.checked }.coerceAtLeast(0))
     }
 
     /** Keys of a popup that handles the controller itself (fan curve). */
