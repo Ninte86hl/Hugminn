@@ -5,6 +5,7 @@ Last updated: 2026-11-27, test.286.
 
 ## All devices (AYN and Retroid)
 
+- [ ] **test.310, settings with tabs:** L1/R1 change tabs (Status, Tasten, Control Center, Game Switcher, Darstellung, Emulatoren, Externer Bildschirm, System); ◀ ▶ change a value both ways, A as before; help for the selected setting beside (16:9), below (4:3/square) or on the lower screen (Duo/Thor); emulator shortcuts: ◀ ▶ switch the emulator; all settings still reachable; touch works.
 - [ ] **test.286, Anbernic removed:** lighting (LED window), performance and fan profiles, closing apps in the switcher. All should work as before.
 - [ ] **CC sliders:** all sliders snap to and show 5 % steps.
 - [ ] **CC volume slider, Y:** popup with Ton / Vibration / Lautlos.
