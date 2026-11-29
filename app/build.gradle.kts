@@ -11,7 +11,7 @@ android {
         applicationId = "io.github.ninte86hl.hugminn"
         minSdk = 30
         targetSdk = 34
-        versionCode = 619
+        versionCode = 620
         versionName = "1.14.1-test.295"
     }
 
