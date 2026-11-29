@@ -102,8 +102,10 @@ class MainActivity : Activity() {
                 if (event.repeatCount == 0) switchTab(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_Y -> {
-                if (event.repeatCount == 0) (currentFocus as? Button)?.let { helpOf[it] }?.let { (l, sub) -> if (sub != null) showInfo(l, sub) }
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> if (Glyphs.logical(event.keyCode) == KeyEvent.KEYCODE_BUTTON_X) {
+                // the west button (Y on Nintendo layout, X otherwise): explanation of the selected row,
+                // or of the last one looked at (after a touch nothing is focused)
+                if (event.repeatCount == 0) ((currentFocus as? Button)?.let { helpOf[it] } ?: lastHelp)?.let { (l, sub) -> if (sub != null) showInfo(l, sub) }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -115,7 +117,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y)) return true
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1) || (event.action == KeyEvent.ACTION_UP && Glyphs.logical(event.keyCode) == KeyEvent.KEYCODE_BUTTON_X)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -841,7 +843,11 @@ class MainActivity : Activity() {
     }
 
     /** Shows what the selected setting does (side or bottom panel, or the lower screen). */
+    /** The last row whose explanation was shown (for the west button after a touch). */
+    private var lastHelp: Pair<String, String?>? = null
+
     private fun showHelp(label: String, sub: String?) {
+        if (sub != null) lastHelp = label to sub
         helpTitle?.text = label
         helpBody?.text = sub ?: t("Mit A oder ◀ ▶ ändern.", "Change with A or ◀ ▶.")
     }
@@ -898,7 +904,7 @@ class MainActivity : Activity() {
     }
 
     private fun hintBar(): View = text(
-        t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  Y ⓘ Erklärung  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  Y ⓘ explanation  ·  L1 R1 tabs  ·  B quit"),
+        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w ⓘ Erklärung  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w ⓘ explanation  ·  L1 R1 tabs  ·  B quit") },
         12f, pal.onSurfaceVariant,
     ).apply { setPadding(d(20), d(4), d(20), d(8)); gravity = Gravity.CENTER_HORIZONTAL }
 
@@ -913,8 +919,8 @@ class MainActivity : Activity() {
         }
         root.addView(tabBar())
         val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
-        // not stretched over a wide screen: at most ~820 dp, centred
-        val maxW = d(820)
+        // not stretched over a wide screen: at most ~600 dp, centred
+        val maxW = d(600)
         val centre = android.widget.FrameLayout(this)
         centre.addView(settings, android.widget.FrameLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), android.widget.FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
         if (second == null || !openHelpScreen(second)) { closeHelpScreen(); helpTitle = null; helpBody = null }
