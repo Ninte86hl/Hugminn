@@ -81,9 +81,10 @@ done
                 else "cmd display set-user-preferred-display-mode ${m.physicalWidth} ${m.physicalHeight} ${m.refreshRate} $id"
             val out = Root.exec("$android 2>&1; echo rc=$?", 5_000).orEmpty()
             Glyphs.note("monitor modus (Android) · $android → ${out.take(80)}")
-            Thread.sleep(1500)
-            note("nach Android")
-            if (!hit() || retroid) { replugNow(); Thread.sleep(2000); note("nach Neuverbinden") }
+            if (!retroid || m == null) { Thread.sleep(1500); note("nach Android") }
+            // Retroid ignores Android's choice (tested on the Duo: still 60 Hz after re-plugging) – straight to its values
+            if (!retroid && !hit()) { replugNow(); Thread.sleep(2000); note("nach Neuverbinden") }
+            if (retroid && m == null) { replugNow(); Thread.sleep(2000); note("nach Neuverbinden") }
             // 2) still not there and it is a Retroid: its own values, then plugged in anew once more
             var way = "Android"
             if (!hit() && retroid && m != null) {
