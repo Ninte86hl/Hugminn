@@ -109,6 +109,12 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 .split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
             Glyphs.note("retroarch quit · lauscht auf UDP: ${live.ifEmpty { listOf("nichts") }}")
             if (live.isEmpty()) Root.script("ra-diag", DIAG)?.let { Root.execLong("$it ${Root.quote(pkg)}", 6_000) }?.lines()?.forEach { Glyphs.note("retroarch diag · ${it.take(200)}") }
+            // no command port open (this RetroArch build ignores network commands): its keyboard hotkey instead –
+            // Esc is "Quit RetroArch" by default; twice, in case "confirm quit" is on
+            if (live.isEmpty()) {
+                Root.exec("input keyevent KEYCODE_ESCAPE; sleep 0.4; input keyevent KEYCODE_ESCAPE", 4_000)
+                Glyphs.note("retroarch quit · Esc gesendet (Tastatur-Hotkey)")
+            }
             val ports = (live + st.port).distinct().joinToString(" ")
             val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
             Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
