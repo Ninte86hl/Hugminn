@@ -81,13 +81,17 @@ object ExternalDisplay {
     /** For feedback logs: everything the video output depends on (to learn what Retroid writes for each resolution). */
     fun describe(): String {
         if (!Root.available()) return "Externer Bildschirm: kein Root"
-        return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected):\n" + (Root.execLong(
-            "getprop | grep -iE 'dp|hdmi|videomode|mirror|rds|secondary_off'; " +
-                "settings list system | grep -iE 'output|dp_|hdmi|extern'; " +
-                "for f in /sys/class/drm/*/edid_modes /sys/class/drm_dp/edid_modes /sys/class/dp_control/dp_state/state; do [ -e \$f ] && echo \"\$f: \$(cat \$f | head -c 600)\"; done; " +
-                "ls -d /sys/class/drm*/ 2>/dev/null | head -20"
-        ) ?: "-")
+        val body = "getprop | grep -iE 'dp|hdmi|videomode|mirror|rds|secondary_off|display' | grep -viE 'bluetooth|adb'\n" +
+            "settings list system | grep -iE 'output|dp_|hdmi|extern|resolution'\n" +
+            "settings list global | grep -iE 'display|hdmi|dp_'\n" +
+            "cmd display get-user-preferred-display-mode 2>&1 | head -n 3\n" +
+            "for f in /sys/class/drm/*/modes /sys/class/drm/*/status; do [ -e \"\$f\" ] && echo \"\$f: \$(head -c 300 \$f | tr '\\n' ' ')\"; done\n"
+        return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected):\n" +
+            (Root.script("ext-describe", body)?.let { Root.execLong(it, 8_000) } ?: "-")
     }
+
+    /** Retroid's settings app is installed (it has no launcher entry, so ask the package manager). */
+    fun retroidSettings(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo("com.rp.settings", 0); true }.getOrDefault(false)
 
     /** Retroid's equalizer (Handheld Settings), if this device has it. */
     fun equalizerIntent(ctx: Context): Intent? = Intent("action_equalizer_config").takeIf {
