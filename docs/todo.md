@@ -83,6 +83,15 @@ No Select or stick combinations, so the emulators' own hotkeys and games stay un
 
 FPS limit / refresh rate per game; overlay levels 1–4. (Charge limit exists already.)
 
+## Quit RetroArch cleanly (faster game change in Cocoon & co.)
+
+Seen on the Duo (log 2026-11-29): leaving a RetroArch game with Home and starting another game in Cocoon takes ~10–14 s until the new game runs (once even "app not responding"); two old RetroArch tasks stay in Android's list. The wait is RetroArch unloading the old game itself.
+
+- **Way:** RetroArch's network commands (UDP, `QUIT`) close it cleanly – save RAM written, auto save state written, closed in 1–2 s. Hugminn would switch `network_cmd_enable` on in retroarch.cfg (root, one line, only with the user's OK); no force-stop (loses in-game saves).
+- **Options:** "Spiel beenden" for RetroArch in the game switcher; per emulator setting "Home beendet das Spiel" (clean quit when leaving to the launcher).
+- **Resume:** with RetroArch's "Auto Save State" + "Auto Load State" the game continues where it was. Hugminn shows a hint if they are off (does not change them by itself).
+- Cocoon's play-time recording should keep working (the session ends when the game is left) – test.
+
 ## Orthogonal design system
 
 See [design-system-plan.md](design-system-plan.md).
