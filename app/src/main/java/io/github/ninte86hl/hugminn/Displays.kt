@@ -19,6 +19,8 @@ object Displays {
         val rates: List<Int>,
         val state: Int,
         val flags: Int,
+        /** A monitor or TV on USB-C/HDMI (not a built-in screen). */
+        val external: Boolean = false,
     ) {
         val isDefault get() = id == Display.DEFAULT_DISPLAY
         /** Private and virtual displays (screen recording, casting) are not a second screen. */
@@ -41,13 +43,28 @@ object Displays {
             Info(
                 d.displayId, d.name ?: "?", size.x, size.y, dens,
                 runCatching { d.supportedModes.map { Math.round(it.refreshRate) }.distinct().sorted() }.getOrDefault(emptyList()),
-                d.state, d.flags,
+                d.state, d.flags, isExternal(d),
             )
         }
     }
 
+    /**
+     * Monitor/TV, not a built-in screen: Android's display type (hidden, read by reflection: 2 = external,
+     * 3 = wifi). Without it: on a single-screen device every other public display is external; on the
+     * Duo/Thor it is taken for the built-in lower screen.
+     */
+    fun isExternal(d: Display): Boolean {
+        if (d.displayId == Display.DEFAULT_DISPLAY) return false
+        runCatching { Display::class.java.getMethod("getType").invoke(d) as Int }.getOrNull()?.let { return it == 2 || it == 3 }
+        // unknown type: on a single-screen device it can only be a monitor; on the Duo/Thor assume the built-in one
+        return !Device.isDual
+    }
+
     /** A built-in second screen, if there is one (not the main one, not a private/virtual one). */
-    fun second(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate }
+    fun second(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && !it.external }
+
+    /** A monitor or TV, if one is connected. */
+    fun external(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && it.external }
 
     /**
      * Hugminn's windows are laid out for the main screen. On the other screen (smaller, other shape) the
@@ -97,7 +114,7 @@ object Displays {
         appendLine("Bildschirme (${all.size}):")
         all.forEach { i ->
             appendLine("  #${i.id} \"${i.name}\" ${i.width}x${i.height} · ${i.density} dpi · ${i.rates.joinToString("/")} Hz · ${i.stateName}" +
-                " · flags=0x${Integer.toHexString(i.flags)}${if (i.isDefault) " · Haupt" else ""}${if (i.isPrivate) " · privat" else ""}")
+                " · flags=0x${Integer.toHexString(i.flags)}${if (i.isDefault) " · Haupt" else ""}${if (i.isPrivate) " · privat" else ""}${if (i.external) " · extern" else ""}")
         }
         if (svc != null && android.os.Build.VERSION.SDK_INT >= 30) runCatching {
             val per = svc.windowsOnAllDisplays

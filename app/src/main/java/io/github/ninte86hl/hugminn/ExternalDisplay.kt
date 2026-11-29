@@ -4,12 +4,47 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * A monitor or TV on USB-C (Retroid "Connect TV"): whether one is connected, and the switches of
- * Retroid's own settings page. Retroid announces plugging in and out by broadcast.
+ * A monitor or TV on USB-C/HDMI, on every device with video output (not the Pocket Classic): whether one
+ * is connected (Android's display list; on Retroid also its own broadcast), its resolution and refresh
+ * rate, and choosing another mode. On Retroid also the switches of its own "Connect TV" page.
  */
 object ExternalDisplay {
-    @Volatile var connected = false
-        private set
+    /** Retroid's own report (broadcast/props). */
+    @Volatile private var retroidConnected = false
+
+    /** The Pocket Classic has no video output. */
+    val supported get() = !Device.noSticks
+
+    fun connected(ctx: Context) = supported && (retroidConnected || Displays.external(ctx) != null)
+
+    /** The monitor as Android sees it. */
+    fun display(ctx: Context): android.view.Display? {
+        val id = Displays.external(ctx)?.id ?: return null
+        return ctx.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(id)
+    }
+
+    /** "1920×1080 · 60 Hz" of the mode in use. */
+    fun label(ctx: Context): String? = display(ctx)?.mode?.let { "${it.physicalWidth}×${it.physicalHeight} · ${Math.round(it.refreshRate)} Hz" }
+
+    /** The monitor's modes, biggest first, one per size and rate. */
+    fun modes(ctx: Context): List<android.view.Display.Mode> = display(ctx)?.supportedModes.orEmpty()
+        .distinctBy { Triple(it.physicalWidth, it.physicalHeight, Math.round(it.refreshRate)) }
+        .sortedWith(compareByDescending<android.view.Display.Mode> { it.physicalWidth * it.physicalHeight }.thenByDescending { it.refreshRate })
+
+    /**
+     * Sets the mode Android uses for the monitor (root, Android's own display command); null = back to the
+     * monitor's preferred one. [then] gets the command's answer.
+     */
+    fun setMode(ctx: Context, m: android.view.Display.Mode?, then: (String) -> Unit) {
+        val id = Displays.external(ctx)?.id ?: return
+        Thread {
+            val cmd = if (m == null) "cmd display clear-user-preferred-display-mode $id"
+                else "cmd display set-user-preferred-display-mode ${m.physicalWidth} ${m.physicalHeight} ${m.refreshRate} $id"
+            val out = Root.exec("$cmd 2>&1; echo rc=$?", 5_000).orEmpty()
+            Glyphs.note("monitor modus · $cmd → ${out.take(120)}")
+            then(out)
+        }.start()
+    }
 
     /** Retroid's own settings for video output (1 = on). */
     val switches get() = listOf(
@@ -23,7 +58,7 @@ object ExternalDisplay {
         Thread { refresh() }.start()
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                if (i.hasExtra("is_connected")) connected = i.getBooleanExtra("is_connected", false)
+                if (i.hasExtra("is_connected")) retroidConnected = i.getBooleanExtra("is_connected", false)
                 else Thread { refresh() }.start()
             }
         }
@@ -40,13 +75,13 @@ object ExternalDisplay {
     fun refresh() {
         if (!Root.available()) return
         val out = Root.exec("getprop sys.dp.isconnect; getprop persist.sys.hdmiisconnect") ?: return
-        connected = out.lines().any { it.trim() == "1" || it.trim().equals("true", true) }
+        retroidConnected = out.lines().any { it.trim() == "1" || it.trim().equals("true", true) }
     }
 
     /** For feedback logs: everything the video output depends on (to learn what Retroid writes for each resolution). */
     fun describe(): String {
         if (!Root.available()) return "Externer Bildschirm: kein Root"
-        return "Externer Bildschirm (verbunden=$connected):\n" + (Root.execLong(
+        return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected):\n" + (Root.execLong(
             "getprop | grep -iE 'dp|hdmi|videomode|mirror|rds|secondary_off'; " +
                 "settings list system | grep -iE 'output|dp_|hdmi|extern'; " +
                 "for f in /sys/class/drm/*/edid_modes /sys/class/drm_dp/edid_modes /sys/class/dp_control/dp_state/state; do [ -e \$f ] && echo \"\$f: \$(cat \$f | head -c 600)\"; done; " +
