@@ -361,6 +361,7 @@ class HugminnService : AccessibilityService() {
     val keyLog = java.util.ArrayDeque<String>()
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (RetroArch.injecting) return false // Hugminn presses RetroArch's quit hotkey: straight to RetroArch
         if (!WakeDiag.active) return onKeyEventInner(event)
         val t0 = android.os.SystemClock.uptimeMillis()
         val r = onKeyEventInner(event)
@@ -638,7 +639,7 @@ class HugminnService : AccessibilityService() {
                 if (prefs.raQuitOnHome && RetroArch.isRa(ra) && Root.available() && !raQuitting) {
                     raQuitting = true
                     Notice.show(this, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true)
-                    RetroArch.quit(this, ra!!, waitMs = 4_000) { ok ->
+                    RetroArch.quit(this, ra!!, waitMs = 9_000) { ok ->
                         if (!ok) Notice.show(this, t("RetroArch hat nicht reagiert – Spiel bleibt offen", "RetroArch did not respond – game stays open"), corner = true)
                         performUnsafe(Action.HOME) // raQuitting still set: no second quit
                         raQuitting = false

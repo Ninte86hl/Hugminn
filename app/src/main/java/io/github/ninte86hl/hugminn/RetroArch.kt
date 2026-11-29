@@ -52,6 +52,32 @@ cat /proc/net/udp /proc/net/udp6 2>/dev/null | grep -E " ${'$'}u " | head -n 5
 logcat -d -v brief 2>/dev/null | grep -iE 'retroarch' | grep -iE 'config|command|network|cmd' | tail -n 12
 """
 
+    /** Set while Hugminn presses RetroArch's hotkey: Hugminn's key handling lets those presses through. */
+    @Volatile var injecting = false
+
+    // Android key code → Linux button code of the controller
+    private val BTN = mapOf(
+        android.view.KeyEvent.KEYCODE_BUTTON_A to 304, android.view.KeyEvent.KEYCODE_BUTTON_B to 305,
+        android.view.KeyEvent.KEYCODE_BUTTON_X to 307, android.view.KeyEvent.KEYCODE_BUTTON_Y to 308,
+        android.view.KeyEvent.KEYCODE_BUTTON_L1 to 310, android.view.KeyEvent.KEYCODE_BUTTON_R1 to 311,
+        android.view.KeyEvent.KEYCODE_BUTTON_L2 to 312, android.view.KeyEvent.KEYCODE_BUTTON_R2 to 313,
+        android.view.KeyEvent.KEYCODE_BUTTON_SELECT to 314, android.view.KeyEvent.KEYCODE_BUTTON_START to 315,
+        android.view.KeyEvent.KEYCODE_BUTTON_MODE to 316, android.view.KeyEvent.KEYCODE_BUTTON_THUMBL to 317,
+        android.view.KeyEvent.KEYCODE_BUTTON_THUMBR to 318,
+    )
+
+    /** The built-in controller (a real gamepad, not a virtual device). */
+    private fun padName(): String? = android.view.InputDevice.getDeviceIds().mapNotNull { android.view.InputDevice.getDevice(it) }
+        .filter { !it.isVirtual && it.sources and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD && !it.name.contains("Virtual", true) }
+        .sortedBy { if (it.name.contains("Retroid", true) || it.name.contains("AYN", true) || it.name.contains("Odin", true)) 0 else 1 }
+        .firstOrNull()?.name
+
+    // the /dev/input node of the device named $1
+    private const val NODE = """for d in /sys/class/input/event*; do
+  [ "${'$'}(cat ${'$'}d/device/name 2>/dev/null)" = "${'$'}1" ] && { echo /dev/input/${'$'}{d##*/}; exit 0; }
+done
+"""
+
     /** Reads RetroArch's config (root). */
     fun status(pkg: String): Status {
         val out = Root.script("ra-status", STATUS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) }.orEmpty()
@@ -98,7 +124,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
      * in the background Android pauses it and it reads no commands. [then] gets true when it closed.
      * Runs on its own thread; [then] on the UI thread.
      */
-    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 6_000, then: (Boolean) -> Unit) {
+    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, then: (Boolean) -> Unit) {
         Thread {
             val t0 = android.os.SystemClock.uptimeMillis()
             val st = status(pkg)
@@ -109,11 +135,24 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 .split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
             Glyphs.note("retroarch quit · lauscht auf UDP: ${live.ifEmpty { listOf("nichts") }}")
             if (live.isEmpty()) Root.script("ra-diag", DIAG)?.let { Root.execLong("$it ${Root.quote(pkg)}", 6_000) }?.lines()?.forEach { Glyphs.note("retroarch diag · ${it.take(200)}") }
-            // no command port open (this RetroArch build ignores network commands): its keyboard hotkey instead –
-            // Esc is "Quit RetroArch" by default; twice, in case "confirm quit" is on
+            // no command port open (this RetroArch build ignores network commands): RetroArch's own quit hotkey,
+            // pressed on the real controller (injected into its input node, so RetroArch sees its known pad)
             if (live.isEmpty()) {
-                Root.exec("input keyevent KEYCODE_ESCAPE; sleep 0.4; input keyevent KEYCODE_ESCAPE", 4_000)
-                Glyphs.note("retroarch quit · Esc gesendet (Tastatur-Hotkey)")
+                val combo = Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).takeIf { k -> k.isNotEmpty() && k.all { it in BTN } }
+                    ?: intArrayOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_START)
+                val pad = padName()
+                val node = pad?.let { Root.script("ra-node", NODE)?.let { sc -> Root.execLong("$sc ${Root.quote(it)}", 3_000) } }?.trim()?.lines()?.firstOrNull()
+                Glyphs.note("retroarch quit · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
+                if (!node.isNullOrBlank() && node.startsWith("/dev/input/")) {
+                    val codes = combo.map { BTN.getValue(it) }
+                    fun press() = codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +
+                        codes.reversed().joinToString("; ") { "sendevent $node 1 $it 0; sendevent $node 0 0 0" }
+                    injecting = true
+                    // twice: "confirm quit" asks for a second press
+                    Root.exec("${press()}; sleep 0.6; ${press()}", 4_000)
+                    Thread.sleep(300) // the last events may still be on their way
+                    injecting = false
+                }
             }
             val ports = (live + st.port).distinct().joinToString(" ")
             val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
