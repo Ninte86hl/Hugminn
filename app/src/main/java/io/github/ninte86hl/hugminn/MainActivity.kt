@@ -33,6 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        actionBar?.hide()
         Crash.install(this)
         prefs = Prefs(this)
         prefs.keepOldStyle()
@@ -101,6 +102,10 @@ class MainActivity : Activity() {
                 if (event.repeatCount == 0) switchTab(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
                 return true
             }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                if (event.repeatCount == 0) (currentFocus as? Button)?.let { helpOf[it] }?.let { (l, sub) -> if (sub != null) showInfo(l, sub) }
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val f = currentFocus as? Button
                 if (f != null && f in valueButtons) {
@@ -110,7 +115,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) return true
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -236,8 +241,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, d(6), 0, d(6))
         }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         col.addView(text(label, 16f, pal.onSurface))
+        // ⓘ: there is an explanation – tap it (or Y on the selected row)
+        if (sub != null) col.addView(text("ⓘ", 17f, pal.primary, bold = true).apply {
+            setPadding(d(10), d(2), d(10), d(2))
+            setOnClickListener { showInfo(label, sub) }
+        })
         r.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         // Changes apply in place: no rebuild, focus and scroll position stay where they are.
         var self: Button? = null
@@ -361,16 +371,19 @@ class MainActivity : Activity() {
         val actions = Action.values().filter { (it != Action.BOTH || Displays.second(this) != null) && it != Action.RETROID && (it != Action.BOTTOM_SCREEN || Device.isDual) }
         if (Device.noSticks) g.addView(text(t("Pocket Classic: Die Taste unter dem Bildschirm ist hier die Home-Taste. Zurück geht über die B-Taste oder per Touch. Den Doppelklick erkennt die Firmware selbst.",
             "Pocket Classic: the button below the screen is the Home button here. Back is on the B button or touch. The firmware detects the double click itself."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(4)) })
-        row(g, tr("Einmal drücken"), null, { prefs.single.label }) { prefs.single = cycle(actions, prefs.single) }
+        row(g, tr("Einmal drücken"), t("Was ein kurzer Druck auf die Home-Taste tut. Empfohlen: Startbildschirm – so verhält sich die Taste wie gewohnt.",
+            "What a short press of the Home button does. Recommended: Home screen – the button then works as usual."), { prefs.single.label }) { prefs.single = cycle(actions, prefs.single) }
         if (Device.isDuo) g.addView(text(t("Pocket Duo: Retroids eigenes Kontrollcenter kannst du bei „Zweimal drücken“ wählen (dafür muss Retroids Game Assistant an sein). Seine Funktionen gibt es auch als Kacheln im Control Center (Bildschirm-Fokus, unterer Bildschirm, Helligkeit und Lautstärke unten …).",
             "Pocket Duo: Retroid's own control center can be chosen for “Press twice” (Retroid's Game Assistant must be on for it). Its functions are also tiles in the Control Center (screen focus, lower screen, brightness and volume below …)."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(4)) })
         // Duo: the double press can also stay Retroid's (its own control center)
         val doubleActions = if (Device.isDuo) actions + Action.RETROID else actions
-        row(g, tr("Zweimal drücken"), null, { prefs.double.label }) { prefs.double = cycle(doubleActions, prefs.double) }
+        row(g, tr("Zweimal drücken"), t("Was ein schneller Doppeldruck tut, z. B. Game Switcher oder Control Center. „Nichts“ macht den einfachen Druck ohne Wartezeit.",
+            "What a quick double press does, e.g. game switcher or Control Center. “Nothing” makes the single press react without waiting."), { prefs.double.label }) { prefs.double = cycle(doubleActions, prefs.double) }
         if (Displays.second(this) != null) row(g, t("Startbildschirm bei zwei Bildschirmen", "Home with two screens"),
             t("Wohin „Startbildschirm“ führt, wenn oben und unten Apps laufen", "Where “Home” goes when apps run on both screens"),
             { if (prefs.homeOnTop) t("Immer oben", "Always top") else t("Bildschirm mit Fokus", "Screen with focus") }) { prefs.homeOnTop = !prefs.homeOnTop }
-        row(g, tr("Lange drücken"), null, { prefs.long.label }) { prefs.long = cycle(actions, prefs.long) }
+        row(g, tr("Lange drücken"), t("Was passiert, wenn du die Home-Taste gedrückt hältst, z. B. Control Center oder unterer Bildschirm an/aus.",
+            "What holding the Home button does, e.g. Control Center or lower screen on/off."), { prefs.long.label }) { prefs.long = cycle(actions, prefs.long) }
         // RetroArch: Home quits the game cleanly, so the launcher starts the next one without waiting
         val ra = RetroArch.installed(this)
         if (ra != null && Root.available()) row(g, t("RetroArch: Home beendet das Spiel", "RetroArch: Home quits the game"),
@@ -390,7 +403,8 @@ class MainActivity : Activity() {
         if (!Device.noSticks) row(g, tr("Zeit für Doppeldruck"), tr("Kürzer = einfacher Druck reagiert schneller"), { "${prefs.doubleMs} ms" }) {
             prefs.doubleMs = cycle(listOf(220, 260, 300, 350, 400, 450, 500), prefs.doubleMs)
         }
-        row(g, tr("Zeit für langen Druck"), null, { "${prefs.longMs} ms" }) {
+        row(g, tr("Zeit für langen Druck"), t("Wie lange du halten musst, bis es als langer Druck zählt. Kürzer reagiert schneller, länger verhindert versehentliches Auslösen.",
+            "How long you hold until it counts as a long press. Shorter reacts faster, longer avoids triggering it by accident."), { "${prefs.longMs} ms" }) {
             prefs.longMs = cycle(listOf(350, 450, 600, 800), prefs.longMs)
         }
         if (Device.noSticks) row(g, t("Doppelklick testen", "Test the double click"),
@@ -409,7 +423,9 @@ class MainActivity : Activity() {
         for ((code, name) in listOf(KeyEvent.KEYCODE_BUTTON_C to (if (nova) "M1" else if (Device.noSticks) "C" else t("Paddel links", "Left paddle")),
                 KeyEvent.KEYCODE_BUTTON_Z to (if (nova) "M2" else if (Device.noSticks) "Z" else t("Paddel rechts", "Right paddle"))))
             for (long in listOf(false, true))
-                row(ex, "$name · " + (if (long) tr("Lange drücken") else tr("Einmal drücken")), null,
+                row(ex, "$name · " + (if (long) tr("Lange drücken") else tr("Einmal drücken")),
+                    t("Jede Aktion der Home-Taste ist möglich. Belegt erreicht die Taste das Spiel nicht mehr, „Nichts“ lässt sie dem Spiel.",
+                        "Any Home button action is possible. With an action the button no longer reaches the game, “Nothing” leaves it to the game."),
                     { prefs.extraKey(code, long).label }) { prefs.setExtraKey(code, long, cycle(actions, prefs.extraKey(code, long))) }
 
         // starting the overlays without a button: home screen shortcuts and extra app icons for frontends
@@ -446,7 +462,7 @@ class MainActivity : Activity() {
         }
 
         val look = section(tr("Darstellung"))
-        row(look, t("Sprache", "Language"), null, { prefs.language.label }) {
+        row(look, t("Sprache", "Language"), t("Sprache von Hugminn. Automatisch folgt der Sprache des Geräts.", "Hugminn's language. Automatic follows the device language."), { prefs.language.label }) {
             prefs.language = cycle(Language.values().toList(), prefs.language)
             Lang.init(this)
             HugminnService.instance?.overlay?.refresh()
@@ -597,7 +613,7 @@ class MainActivity : Activity() {
         row(gl, tr("Stil"), tr("Automatisch folgt dem Layout in den Retroid-Einstellungen"), { prefs.glyphStyle.label }) {
             prefs.glyphStyle = cycle(GlyphStyle.values().toList(), prefs.glyphStyle)
         }
-        row(gl, tr("Farbig"), null, { if (prefs.glyphColored) tr("An") else tr("Aus") }) { prefs.glyphColored = !prefs.glyphColored }
+        row(gl, tr("Farbig"), t("Tastensymbole in den Farben der Tasten (wie auf dem Gerät) statt einfarbig.", "Button symbols in the buttons' colours (like on the device) instead of one colour."), { if (prefs.glyphColored) tr("An") else tr("Aus") }) { prefs.glyphColored = !prefs.glyphColored }
         val preview = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, d(6), 0, d(8))
@@ -780,6 +796,12 @@ class MainActivity : Activity() {
     private var helpBody: TextView? = null
     private var helpScreen: android.app.Presentation? = null
 
+    /** The explanation of one setting as a small window (ⓘ or Y); with a second screen it is shown there too. */
+    private fun showInfo(label: String, sub: String) {
+        showHelp(label, sub)
+        android.app.AlertDialog.Builder(this).setTitle(label).setMessage(sub).setPositiveButton("OK", null).show()
+    }
+
     /** Shows what the selected setting does (side or bottom panel, or the lower screen). */
     private fun showHelp(label: String, sub: String?) {
         helpTitle?.text = label
@@ -838,9 +860,9 @@ class MainActivity : Activity() {
     }
 
     private fun hintBar(): View = text(
-        t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  L1 R1 tabs  ·  B quit"),
+        t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  Y ⓘ Erklärung  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  Y ⓘ explanation  ·  L1 R1 tabs  ·  B quit"),
         12f, pal.onSurfaceVariant,
-    ).apply { setPadding(d(20), d(4), d(20), d(8)) }
+    ).apply { setPadding(d(20), d(4), d(20), d(8)); gravity = Gravity.CENTER_HORIZONTAL }
 
     /**
      * Tab bar on top, hints at the bottom, the settings in between with the help panel: on a second
@@ -853,22 +875,12 @@ class MainActivity : Activity() {
         }
         root.addView(tabBar())
         val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
-        val m = resources.displayMetrics
-        val wide = m.widthPixels >= m.heightPixels * 1.5f
-        if (second != null && openHelpScreen(second)) {
-            root.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        } else {
-            closeHelpScreen()
-            val body = LinearLayout(this).apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
-            if (wide) {
-                body.addView(settings, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.7f))
-                body.addView(helpPanel(false), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, d(8), d(16), 0) })
-            } else {
-                body.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-                body.addView(helpPanel(false), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(d(16), d(6), d(16), 0) })
-            }
-            root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
+        // not stretched over a wide screen: at most ~820 dp, centred
+        val maxW = d(820)
+        val centre = android.widget.FrameLayout(this)
+        centre.addView(settings, android.widget.FrameLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), android.widget.FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
+        if (second == null || !openHelpScreen(second)) { closeHelpScreen(); helpTitle = null; helpBody = null }
+        root.addView(centre, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(hintBar())
         showHelp(t(pages.first { it.id == page }.de, pages.first { it.id == page }.en), t("Wähle eine Einstellung – hier steht, was sie bewirkt.", "Pick a setting – this explains what it does."))
         return root
