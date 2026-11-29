@@ -36,6 +36,14 @@ echo "F=${'$'}f"
 grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load|config_save_on_exit) ' "${'$'}f"
 """
 
+    // UDP ports owned by the app's uid, from /proc/net/udp(6): local "ADDR:PORT" (hex) in column 2, uid in column 8
+    private const val PORTS = """u=${'$'}(stat -c %u /data/data/${'$'}1 2>/dev/null)
+[ -n "${'$'}u" ] || exit 0
+cat /proc/net/udp /proc/net/udp6 2>/dev/null | while read sl local rem st tx tr re uid rest; do
+  [ "${'$'}uid" = "${'$'}u" ] && echo ${'$'}((16#${'$'}{local##*:}))
+done
+"""
+
     /** Reads RetroArch's config (root). */
     fun status(pkg: String): Status {
         val out = Root.script("ra-status", STATUS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) }.orEmpty()
@@ -79,7 +87,11 @@ grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_aut
             val st = status(pkg)
             // the config may not say it yet (RetroArch writes it only when it quits): try anyway
             if (!st.netCmd) Glyphs.note("retroarch quit · laut Konfiguration aus, versuche trotzdem · $st")
-            val ports = listOf(st.port, 55355).distinct().joinToString(" ")
+            // the ports RetroArch really listens on (UDP sockets of its uid) – right even if the config is old
+            val live = Root.script("ra-ports", PORTS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 4_000) }.orEmpty()
+                .split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
+            Glyphs.note("retroarch quit · lauscht auf UDP: ${live.ifEmpty { listOf("nichts") }}")
+            val ports = (live + st.port).distinct().joinToString(" ")
             val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
             Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
             var gone = false
