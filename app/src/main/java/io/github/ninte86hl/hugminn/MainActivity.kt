@@ -74,8 +74,8 @@ class MainActivity : Activity() {
         typeface = Look.font(this@MainActivity, pixel, bold)
     }
 
-    /** Settings are split into pages like Android's own settings; null = the overview. */
-    private var page: String? = null
+    /** The settings tab shown (L1/R1 or touch on the tab bar). */
+    private var page: String = "status"
 
     // ---- emulator shortcuts: L1/R1 switch the emulator, keys are recorded by pressing them ----
     private var hotkeyEmus: List<String> = emptyList()
@@ -84,16 +84,40 @@ class MainActivity : Activity() {
     private fun switchEmu(dir: Int) {
         val l = hotkeyEmus
         if (l.isEmpty()) return
-        hotkeyEmu = l[((l.indexOf(hotkeyEmu).coerceAtLeast(0) + dir) % l.size + l.size) % l.size]
+        val step = if (reverse) -dir else dir
+        hotkeyEmu = l[((l.indexOf(hotkeyEmu).coerceAtLeast(0) + step) % l.size + l.size) % l.size]
         afterChange.forEach { it() }
     }
 
+    /** Set while ◀ changes a value: [cycle] then goes backwards. */
+    private var reverse = false
+
+    /** Value buttons of rows: ◀ ▶ change them in place. */
+    private val valueButtons = HashSet<Button>()
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (page == "hotkeys" && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) when (event.keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L1 -> { switchEmu(-1); return true }
-            KeyEvent.KEYCODE_BUTTON_R1 -> { switchEmu(1); return true }
+        if (event.action == KeyEvent.ACTION_DOWN) when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (event.repeatCount == 0) switchTab(if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val f = currentFocus as? Button
+                if (f != null && f in valueButtons) {
+                    reverse = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    try { f.performClick() } finally { reverse = false }
+                    return true
+                }
+            }
         }
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun switchTab(dir: Int) {
+        val i = pages.indexOfFirst { it.id == page }.coerceAtLeast(0)
+        page = pages[(i + dir + pages.size) % pages.size].id
+        build()
     }
 
     /** Waits for the buttons of a shortcut: everything held together counts, once they are let go. */
@@ -129,39 +153,35 @@ class MainActivity : Activity() {
     }
 
     private var builtPage: String? = "-"
-    private val pageButtons = HashMap<String, Button>()
 
     private class Page(val id: String, val icon: IconView.Kind, val de: String, val en: String, val subDe: String, val subEn: String)
 
     private val pages = listOf(
-        Page("look", IconView.Kind.PALETTE, "Darstellung", "Appearance", "Stil, Farben, Sprache, Tastensymbole", "Style, colours, language, button symbols"),
-        Page("cc", IconView.Kind.SCREEN, "Control Center", "Control Center", "Statusleiste, Kacheln, LED-App", "Status bar, tiles, LED app"),
-        Page("switcher", IconView.Kind.REFRESH, "Game Switcher", "Game Switcher", "Eigene Übersicht, Pausieren, Wischgeste", "Own overview, pausing, swipe gesture"),
-        Page("home", IconView.Kind.GAMEPAD, "Tasten", "Buttons", "Home-Taste und Zusatztasten", "Home button and extra buttons"),
-        Page("hotkeys", IconView.Kind.GAMEPAD, "Tastenkürzel", "Emulator shortcuts", "Welche Tasten in welchem Emulator was tun", "Which buttons do what in each emulator"),
-        Page("shortcuts", IconView.Kind.PLAY, "Verknüpfungen", "Shortcuts", "Control Center und Spielwechsler ohne Taste öffnen", "Open the Control Center and switcher without a button"),
-        Page("profiles", IconView.Kind.FAN, "Profile pro App", "Profiles per app", "Leistung und Lüfter je Emulator", "Performance and fan per emulator"),
-        Page("backup", IconView.Kind.LOCK, "Sichern", "Backup", "Einstellungen sichern und wiederherstellen", "Save and restore settings"),
-        Page("about", IconView.Kind.GEAR, "Hilfe & Info", "Help & about", "Ausprobieren, Fehler melden, Version", "Try it, report a problem, version"),
+        Page("status", IconView.Kind.GEAR, "Status", "Status", "", ""),
+        Page("home", IconView.Kind.GAMEPAD, "Tasten", "Buttons", "", ""),
+        Page("cc", IconView.Kind.SCREEN, "Control Center", "Control Center", "", ""),
+        Page("switcher", IconView.Kind.REFRESH, "Game Switcher", "Game Switcher", "", ""),
+        Page("look", IconView.Kind.PALETTE, "Darstellung", "Appearance", "", ""),
+        Page("emus", IconView.Kind.FAN, "Emulatoren", "Emulators", "", ""),
+        Page("external", IconView.Kind.SCREEN, "Externer Bildschirm", "External display", "", ""),
+        Page("system", IconView.Kind.LOCK, "System", "System", "", ""),
     )
 
     /** Which page a section belongs to (by its title). */
     private fun pageOf(title: String): String = when (title) {
         "Status" -> "status"
         tr("Home-Taste"), t("Zusatztasten", "Extra buttons") -> "home"
-        t("Verknüpfungen", "Shortcuts") -> "shortcuts"
-        t("Tastenkürzel", "Emulator shortcuts") -> "hotkeys"
-        tr("Darstellung"), tr("Tastensymbole") -> "look"
+        t("Tastenkürzel", "Emulator shortcuts"), t("Profile pro App", "Profiles per app") -> "emus"
+        tr("Darstellung"), tr("Tastensymbole"), t("Hintergrund & Kacheln", "Background & tiles") -> "look"
         "Game Switcher" -> "switcher"
         "Control Center" -> "cc"
-        t("Profile pro App", "Profiles per app") -> "profiles"
-        t("Sichern", "Backup") -> "backup"
-        else -> "about"
+        t("Externer Bildschirm", "External display") -> "external"
+        else -> "system"
     }
 
     private fun section(title: String): LinearLayout {
         val cat = pageOf(title)
-        val shown = if (page == null) cat == "status" else cat == page
+        val shown = cat == page
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
@@ -185,45 +205,10 @@ class MainActivity : Activity() {
         return android.graphics.drawable.BitmapDrawable(resources, bmp).apply { setBounds(0, 0, px, px) }
     }
 
-    /** The overview: one row per page, like the main list of Android's settings. */
-    private fun pageList() {
-        content.addView(text(t("Einstellungen", "Settings"), 14f, pal.primary, bold = true).apply { setPadding(d(4), d(18), 0, d(6)) })
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
-            setPadding(d(8), d(8), d(8), d(8))
-        }
-        pages.forEach { pg ->
-            val title = t(pg.de, pg.en)
-            val sub = t(pg.subDe, pg.subEn)
-            val label = android.text.SpannableStringBuilder().apply {
-                append(title, android.text.style.StyleSpan(Typeface.BOLD), 0)
-                append("\n")
-                val st = length
-                append(sub)
-                setSpan(android.text.style.RelativeSizeSpan(0.8f), st, length, 0)
-                setSpan(android.text.style.ForegroundColorSpan(pal.onSurfaceVariant), st, length, 0)
-            }
-            val b = button("") { page = pg.id; build() }
-            pageButtons[pg.id] = b
-            b.text = label
-            b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            b.setTextColor(pal.onSurface)
-            b.background = Look.shape(this, pixel, pal.surfaceHigh, d(16).toFloat())
-            b.setPadding(d(14), d(10), d(14), d(10))
-            b.compoundDrawablePadding = d(16)
-            b.setCompoundDrawablesRelative(iconDrawable(pg.icon, pal.primary, 26), null, null, null)
-            box.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        content.addView(box)
-    }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // back from a page to the overview, from the overview out of the app
-        if (page != null) { page = null; build() } else {
-            @Suppress("DEPRECATION") super.onBackPressed()
-        }
+        @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun button(label: String, click: () -> Unit) = Button(this).apply {
@@ -235,11 +220,17 @@ class MainActivity : Activity() {
         setPadding(d(16), 0, d(16), 0)
         stateListAnimator = null
         setOnClickListener { click() }
-        setOnFocusChangeListener { v, f -> v.foreground = if (f) Look.shape(this@MainActivity, pixel, 0, d(20).toFloat(), d(3), pal.primary) else null }
+        setOnFocusChangeListener { v, f ->
+            v.foreground = if (f) Look.shape(this@MainActivity, pixel, 0, d(20).toFloat(), d(3), pal.primary) else null
+            if (f) (helpOf[v] ?: (label to null)).let { (l, sub) -> showHelp(l, sub) }
+        }
         buttons += this
     }
 
-    /** One settings row: label on the left, a button showing the value on the right (A cycles it). */
+    /**
+     * One settings row: label on the left, a button showing the value on the right (A or ▶ next value,
+     * ◀ the previous one). The explanation [sub] shows in the help panel while the row is selected.
+     */
     private fun row(parent: LinearLayout, label: String, sub: String?, value: () -> String, click: () -> Unit) {
         val r = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -247,7 +238,6 @@ class MainActivity : Activity() {
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(label, 16f, pal.onSurface))
-        sub?.let { col.addView(text(it, 12f, pal.onSurfaceVariant)) }
         r.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         // Changes apply in place: no rebuild, focus and scroll position stay where they are.
         var self: Button? = null
@@ -255,13 +245,22 @@ class MainActivity : Activity() {
             click()
             self?.text = value()
             afterChange.forEach { it() }
+            showHelp(label, sub)
         }
+        self.text = value()
+        valueButtons += self
+        helpOf[self] = label to sub
+        r.setOnClickListener { self.requestFocus(); showHelp(label, sub) }
         r.addView(self)
         parent.addView(r)
         afterChange += { self?.text = value() }
     }
 
-    private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur) + 1).mod(list.size)]
+    /** Label and explanation of each focusable button (rows; plain buttons get their own label). */
+    private val helpOf = HashMap<Button, Pair<String, String?>>()
+
+    /** Next value – or the previous one while ◀ is pressed. */
+    private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur) + if (reverse) -1 else 1).mod(list.size)]
 
     private val pixel get() = prefs.uiStyle == UiStyle.PIXEL
 
@@ -269,30 +268,22 @@ class MainActivity : Activity() {
         // Structural changes rebuild the page; keep the scroll position and the focused button.
         // a new page starts at the top; back on the overview the page's row gets the focus again
         val pageChanged = page != builtPage
-        val returnTo = if (pageChanged && page == null) builtPage else null
         builtPage = page
         val oldScroll = if (pageChanged) 0 else scroll?.scrollY ?: 0
         val oldFocus = if (pageChanged) -1 else buttons.indexOfFirst { it.isFocused }
-        pageButtons.clear()
         afterChange.clear()
+        valueButtons.clear()
+        helpOf.clear()
         pal = Palette(this)
         window.statusBarColor = pal.surface
         window.navigationBarColor = pal.surface
         buttons.clear()
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(d(28), d(16), d(28), d(28))
+            setPadding(d(20), d(4), d(20), d(20))
         }
 
-        // On a page: a back button and the page's name instead of the big header
-        val cur = pages.firstOrNull { it.id == page }
-        if (cur != null) {
-            val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            bar.addView(button("‹  " + t("Zurück", "Back")) { page = null; build() })
-            bar.addView(text(t(cur.de, cur.en), 24f, pal.onSurface, bold = true).apply { setPadding(d(18), 0, 0, 0) })
-            content.addView(bar)
-        }
-        // Header
+        // Header with the logo: only on the status tab
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(d(56), d(56)))
         val hc = LinearLayout(this).apply {
@@ -302,7 +293,7 @@ class MainActivity : Activity() {
         hc.addView(text("Hugminn", 26f, pal.onSurface, bold = true))
         hc.addView(text(tr("Huginn denkt mit (Control Center) · Muninn erinnert sich (Game Switcher)"), 13f, pal.onSurfaceVariant))
         head.addView(hc)
-        if (cur == null) content.addView(head)
+        if (page == "status") content.addView(head)
 
         // Status
         val running = HugminnService.instance != null
@@ -361,7 +352,6 @@ class MainActivity : Activity() {
             st.addView(b)
         }
 
-        if (page == null) pageList()
 
         // Gestures
         val g = section(tr("Home-Taste"))
@@ -447,7 +437,7 @@ class MainActivity : Activity() {
             hotkeyEmus = emus
             val cur = hotkeyEmu?.takeIf { it in emus } ?: emus.first()
             hotkeyEmu = cur
-            row(hk, t("Emulator", "Emulator"), t("L1 / R1 wechselt den Emulator", "L1 / R1 switches the emulator"), { "◀  " + Apps.label(this, hotkeyEmu ?: cur) + "  ▶" }) { switchEmu(1) }
+            row(hk, t("Emulator", "Emulator"), t("◀ ▶ wechselt den Emulator", "◀ ▶ switches the emulator"), { "◀  " + Apps.label(this, hotkeyEmu ?: cur) + "  ▶" }) { switchEmu(1) }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {
@@ -698,6 +688,23 @@ class MainActivity : Activity() {
             }
         }
 
+        // External display: what is connected now; the settings for plugging in follow here
+        val ext = section(t("Externer Bildschirm", "External display"))
+        if (Device.noSticks) ext.addView(text(t("Der Pocket Classic hat keinen Videoausgang.", "The Pocket Classic has no video output."), 14f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(8)) })
+        else {
+            val on = ExternalDisplay.connected(this)
+            ext.addView(text(if (on) t("Verbunden: ", "Connected: ") + (ExternalDisplay.label(this) ?: "") else t("Kein Monitor angeschlossen", "No monitor connected"),
+                16f, pal.onSurface, bold = true).apply { setPadding(0, d(8), 0, d(4)) })
+            ext.addView(text(t("Auflösung und Bildrate stellst du im Control Center unter „Externer Bildschirm“ um – das geht nur, solange ein Monitor angeschlossen ist. " +
+                "Feste Vorgaben beim Anstecken (Auflösung, PAL-Spiele, welcher Bildschirm, Ausrichtung) kommen hier als Nächstes dazu.",
+                "Resolution and refresh rate are changed in the Control Center under “External display” – only while a monitor is connected. " +
+                    "Defaults for plugging in (resolution, PAL games, which screen, orientation) come here next."), 13f, pal.onSurfaceVariant).apply { setPadding(0, 0, 0, d(6)) })
+            if (on && Root.available()) row(ext, t("Neu verbinden", "Reconnect"),
+                t("Wie das Kabel ab- und wieder anstecken – nach einer Änderung in Retroids „Connect TV“ nötig.",
+                    "Like unplugging and plugging in the cable – needed after a change in Retroid's “Connect TV”."),
+                { t("Ausführen", "Run") }) { ExternalDisplay.replug(this) { runOnUiThread { build() } } }
+        }
+
         // Backup
         val bk = section(t("Sichern", "Backup"))
         bk.addView(text(
@@ -758,13 +765,138 @@ class MainActivity : Activity() {
             addView(content)
         }
         scroll = sv
-        setContentView(sv)
+        setContentView(frame(sv))
         sv.post {
             sv.scrollTo(0, oldScroll)
-            (returnTo?.let { pageButtons[it] } ?: buttons.getOrNull(oldFocus)?.takeIf { it.isAttachedToWindow }
+            (buttons.getOrNull(oldFocus)?.takeIf { it.isAttachedToWindow }
                 ?: buttons.firstOrNull { it.isAttachedToWindow })?.requestFocus()
             sv.scrollTo(0, oldScroll)
         }
+    }
+
+    // ---- frame: tab bar, the settings, the help panel and the button hints ----
+
+    private var helpTitle: TextView? = null
+    private var helpBody: TextView? = null
+    private var helpScreen: android.app.Presentation? = null
+
+    /** Shows what the selected setting does (side or bottom panel, or the lower screen). */
+    private fun showHelp(label: String, sub: String?) {
+        helpTitle?.text = label
+        helpBody?.text = sub ?: t("Mit A oder ◀ ▶ ändern.", "Change with A or ◀ ▶.")
+    }
+
+    private fun helpPanel(big: Boolean): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
+            setPadding(d(16), d(12), d(16), d(12))
+        }
+        val title = text("", if (big) 20f else 15f, pal.onSurface, bold = true)
+        val body = text("", if (big) 16f else 13f, pal.onSurfaceVariant).apply { setPadding(0, d(6), 0, 0) }
+        box.addView(title)
+        box.addView(body)
+        helpTitle = title
+        helpBody = body
+        return box
+    }
+
+    /** The tab bar: L1 · tabs · R1, the current tab highlighted; tabs can be tapped. */
+    private fun tabBar(): View {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(16), d(10), d(16), d(6))
+        }
+        fun chip(s: String) = text(s, 12f, pal.onSurfaceVariant, bold = true).apply {
+            background = Look.shape(this@MainActivity, pixel, 0, d(6).toFloat(), d(1), pal.outline)
+            setPadding(d(6), d(1), d(6), d(1))
+        }
+        row.addView(chip("L1"))
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        var curView: View? = null
+        pages.forEach { pg ->
+            val on = pg.id == page
+            val tv = text(t(pg.de, pg.en), 15f, if (on) pal.onPrimary else pal.onSurfaceVariant, bold = on).apply {
+                setPadding(d(14), d(5), d(14), d(5))
+                if (on) background = Look.shape(this@MainActivity, pixel, pal.primary, d(16).toFloat())
+                setOnClickListener { page = pg.id; build() }
+            }
+            if (on) curView = tv
+            tabs.addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(4) })
+        }
+        val hs = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFocusable = false
+            descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            addView(tabs)
+        }
+        row.addView(hs, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = d(6); marginEnd = d(6) })
+        row.addView(chip("R1"))
+        // the current tab in the middle of the bar
+        hs.post { curView?.let { v -> hs.smoothScrollTo((v.left + v.width / 2 - hs.width / 2).coerceAtLeast(0), 0) } }
+        return row
+    }
+
+    private fun hintBar(): View = text(
+        t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  L1 R1 tabs  ·  B quit"),
+        12f, pal.onSurfaceVariant,
+    ).apply { setPadding(d(20), d(4), d(20), d(8)) }
+
+    /**
+     * Tab bar on top, hints at the bottom, the settings in between with the help panel: on a second
+     * built-in screen if there is one (Duo, Thor), else beside them (wide) or below them (4:3, square).
+     */
+    private fun frame(settings: View): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pal.surface)
+        }
+        root.addView(tabBar())
+        val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
+        val m = resources.displayMetrics
+        val wide = m.widthPixels >= m.heightPixels * 1.5f
+        if (second != null && openHelpScreen(second)) {
+            root.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        } else {
+            closeHelpScreen()
+            val body = LinearLayout(this).apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+            if (wide) {
+                body.addView(settings, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.7f))
+                body.addView(helpPanel(false), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, d(8), d(16), 0) })
+            } else {
+                body.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+                body.addView(helpPanel(false), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(d(16), d(6), d(16), 0) })
+            }
+            root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        root.addView(hintBar())
+        showHelp(t(pages.first { it.id == page }.de, pages.first { it.id == page }.en), t("Wähle eine Einstellung – hier steht, was sie bewirkt.", "Pick a setting – this explains what it does."))
+        return root
+    }
+
+    /** The help on the lower screen (Duo, Thor): a presentation window there. */
+    private fun openHelpScreen(d2: android.view.Display): Boolean = runCatching {
+        closeHelpScreen()
+        val p = android.app.Presentation(this, d2)
+        val box = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(pal.surface)
+            setPadding(d(20), d(20), d(20), d(20))
+        }
+        box.addView(helpPanel(true), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
+        p.setContentView(box)
+        p.show()
+        helpScreen = p
+        true
+    }.getOrDefault(false)
+
+    private fun closeHelpScreen() {
+        runCatching { helpScreen?.dismiss() }
+        helpScreen = null
+    }
+
+    override fun onPause() {
+        super.onPause()
+        closeHelpScreen()
     }
 
     private fun notRunning() = Toast.makeText(this, tr("Bitte zuerst Hugminn aktivieren"), Toast.LENGTH_SHORT).show()
