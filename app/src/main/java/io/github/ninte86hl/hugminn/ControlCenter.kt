@@ -2430,7 +2430,7 @@ class ControlCenter(private val svc: HugminnService) {
     private fun externalMenu(select: Int = -1) {
         val entries = mutableListOf<MenuEntry>()
         // resolution and refresh rate: Android's own modes of the monitor (root sets them)
-        if (Root.available() && ExternalDisplay.modes(svc).size > 1) entries += MenuEntry(t("Auflösung und Bildrate", "Resolution and refresh rate"), hint = ExternalDisplay.label(svc)) { monitorModes() }
+        if (Root.available() && ExternalDisplay.commonModes(svc).isNotEmpty()) entries += MenuEntry(t("Auflösung und Bildrate", "Resolution and refresh rate"), hint = ExternalDisplay.label(svc)) { monitorModes() }
         if (Root.available()) entries += MenuEntry(t("Neu verbinden", "Reconnect"), hint = t("Wie Kabel ab- und anstecken", "Like unplugging and plugging in")) {
             Notice.show(svc, t("Monitor wird neu verbunden …", "Reconnecting the monitor …"), corner = true)
             ExternalDisplay.replug(svc) { svc.ui.post { if (isOpen) externalMenu() } }
@@ -2446,26 +2446,40 @@ class ControlCenter(private val svc: HugminnService) {
         showMenu(t("Externer Bildschirm", "External display"), entries, select)
     }
 
-    /** The monitor's modes; A sets one, "Automatisch" goes back to the monitor's own choice. */
+    /** Step 1: the common sizes the monitor offers (and "Automatisch"); A opens their refresh rates. */
     private fun monitorModes() {
         val cur = ExternalDisplay.display(svc)?.mode
         val entries = mutableListOf<MenuEntry>()
         entries += MenuEntry(t("Automatisch", "Automatic"), hint = t("Was der Bildschirm vorschlägt", "What the monitor suggests")) {
-            ExternalDisplay.setMode(svc, null) { svc.ui.postDelayed({ if (isOpen) externalMenu() }, 300) }
+            Notice.show(svc, t("Wird umgestellt …", "Switching …"), corner = true)
+            ExternalDisplay.setMode(svc, null) { svc.ui.postDelayed({ refreshAll(); if (isOpen) externalMenu() }, 300) }
         }
-        ExternalDisplay.modes(svc).forEach { m ->
+        ExternalDisplay.commonModes(svc).groupBy { it.physicalWidth to it.physicalHeight }.forEach { (size, list) ->
+            val on = cur != null && cur.physicalWidth == size.first && cur.physicalHeight == size.second
+            entries += MenuEntry(ExternalDisplay.sizeName(size.first, size.second), checked = on,
+                hint = list.map { Math.round(it.refreshRate) }.distinct().sorted().joinToString(" · ") { "$it Hz" }) { monitorRates(list) }
+        }
+        showMenu(t("Auflösung", "Resolution"), entries, entries.indexOfFirst { it.checked }.coerceAtLeast(0))
+    }
+
+    /** Step 2: the refresh rates of one size; A sets it (Hugminn re-plugs the monitor if needed). */
+    private fun monitorRates(list: List<android.view.Display.Mode>) {
+        val cur = ExternalDisplay.display(svc)?.mode
+        val entries = list.sortedByDescending { it.refreshRate }.distinctBy { Math.round(it.refreshRate) }.map { m ->
             val on = cur != null && m.physicalWidth == cur.physicalWidth && m.physicalHeight == cur.physicalHeight && Math.round(m.refreshRate) == Math.round(cur.refreshRate)
-            entries += MenuEntry("${m.physicalWidth}×${m.physicalHeight} · ${Math.round(m.refreshRate)} Hz", checked = on) {
+            MenuEntry("${Math.round(m.refreshRate)} Hz", checked = on) {
+                Notice.show(svc, t("Wird umgestellt …", "Switching …"), corner = true)
                 ExternalDisplay.setMode(svc, m) { out ->
                     svc.ui.postDelayed({
-                        if (out.contains("rc=0") || out.contains("rc=0\n")) refreshAll()
-                        else Notice.show(svc, t("Konnte nicht umgestellt werden", "Could not be changed"), corner = true)
-                        if (isOpen) monitorModes()
+                        if (out.startsWith("rc=0")) refreshAll()
+                        else Notice.show(svc, t("Der Bildschirm hat den Modus nicht übernommen", "The monitor did not take the mode"), corner = true)
+                        if (isOpen) externalMenu()
                     }, 300)
                 }
             }
         }
-        showMenu(t("Auflösung und Bildrate", "Resolution and refresh rate"), entries, entries.indexOfFirst { it.checked }.coerceAtLeast(0))
+        val first = list.first()
+        showMenu(ExternalDisplay.sizeName(first.physicalWidth, first.physicalHeight), entries, entries.indexOfFirst { it.checked }.coerceAtLeast(0))
     }
 
     /** Keys of a popup that handles the controller itself (fan curve). */
