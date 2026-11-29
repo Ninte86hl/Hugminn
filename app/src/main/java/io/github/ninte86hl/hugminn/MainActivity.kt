@@ -381,6 +381,21 @@ class MainActivity : Activity() {
             t("Wohin „Startbildschirm“ führt, wenn oben und unten Apps laufen", "Where “Home” goes when apps run on both screens"),
             { if (prefs.homeOnTop) t("Immer oben", "Always top") else t("Bildschirm mit Fokus", "Screen with focus") }) { prefs.homeOnTop = !prefs.homeOnTop }
         row(g, tr("Lange drücken"), null, { prefs.long.label }) { prefs.long = cycle(actions, prefs.long) }
+        // RetroArch: Home quits the game cleanly, so the launcher starts the next one without waiting
+        val ra = RetroArch.installed(this)
+        if (ra != null && Root.available()) row(g, t("RetroArch: Home beendet das Spiel", "RetroArch: Home quits the game"),
+            t("Sauber, mit Speichern – das nächste Spiel aus dem Launcher startet dann ohne Wartezeit. Fortsetzen über RetroArchs „Auto Save/Load State“",
+                "Cleanly, with saving – the next game from the launcher then starts without waiting. Resume through RetroArch's “Auto Save/Load State”"),
+            { if (prefs.raQuitOnHome) tr("An") else tr("Aus") }) {
+            prefs.raQuitOnHome = !prefs.raQuitOnHome
+            if (prefs.raQuitOnHome) Thread {
+                val st = RetroArch.status(ra)
+                val msg = if (st.netCmd) null else RetroArch.enableNetCmd(ra)
+                val warn = if (!st.autoSave || !st.autoLoad) t(" Tipp: In RetroArch „Auto Save State“ und „Auto Load State“ einschalten, dann geht es beim nächsten Start dort weiter.",
+                    " Tip: switch on “Auto Save State” and “Auto Load State” in RetroArch to continue where you left off.") else ""
+                if (msg != null || warn.isNotEmpty()) runOnUiThread { android.widget.Toast.makeText(this, (msg ?: t("Bereit.", "Ready.")) + warn, android.widget.Toast.LENGTH_LONG).show() }
+            }.start()
+        }
         if (Device.isRetroid && !Device.noSticks) row(g, t("Zurück lange drücken", "Back held"), t("Kurz gedrückt bleibt es Zurück", "A short press stays Back"), { prefs.backLong.label }) { prefs.backLong = cycle(actions, prefs.backLong) }
         if (!Device.noSticks) row(g, tr("Zeit für Doppeldruck"), tr("Kürzer = einfacher Druck reagiert schneller"), { "${prefs.doubleMs} ms" }) {
             prefs.doubleMs = cycle(listOf(220, 260, 300, 350, 400, 450, 500), prefs.doubleMs)
