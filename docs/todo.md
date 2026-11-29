@@ -90,7 +90,7 @@ Seen on the Duo (log 2026-11-29): leaving a RetroArch game with Home and startin
 - **Way:** RetroArch's network commands (UDP, `QUIT`) close it cleanly – save RAM written, auto save state written, closed in 1–2 s. Hugminn would switch `network_cmd_enable` on in retroarch.cfg (root, one line, only with the user's OK); no force-stop (loses in-game saves).
 - **Options:** "Spiel beenden" for RetroArch in the game switcher; per emulator setting "Home beendet das Spiel" (clean quit when leaving to the launcher).
 - **Resume:** with RetroArch's "Auto Save State" + "Auto Load State" the game continues where it was. Hugminn shows a hint if they are off (does not change them by itself).
-- Cocoon's play-time recording should keep working (the session ends when the game is left) – test.
+- **Must stay compatible with Cocoon:** Cocoon dims the lower screen only while it records a game session. Whatever Hugminn does must keep Cocoon's session start/end intact (clean quit = normal end, never force-stop; game always started by Cocoon, not by Hugminn). Also: Hugminn must not overwrite the lower screen's brightness while Cocoon dims it (only when the user moves a slider) – test on the Duo.
 
 ## Orthogonal design system
 
