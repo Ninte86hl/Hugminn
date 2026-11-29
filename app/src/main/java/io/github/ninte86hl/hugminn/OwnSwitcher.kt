@@ -368,14 +368,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         close(back = false)
         Thread {
-            if (!RetroArch.status(a.pkg).netCmd) {
-                svc.ui.post {
-                    // switcher already closed: only end the task, as X did before
-                    if (fallback) { removeTask(a); Snapshots.remove(svc, a.pkg); synchronized(this) { known.removeAll { it.pkg == a.pkg } } }
-                    else Notice.show(svc, t("Erst in Hugminn einschalten: Tasten → RetroArch: Home beendet das Spiel", "Switch it on in Hugminn first: Buttons → RetroArch: Home quits the game"), corner = true)
-                }
-                return@Thread
-            }
             svc.ui.post { Notice.show(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true) }
             RetroArch.quit(svc, a.pkg) { ok ->
                 if (ok) {
