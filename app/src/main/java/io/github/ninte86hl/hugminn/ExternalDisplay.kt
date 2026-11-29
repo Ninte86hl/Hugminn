@@ -62,7 +62,11 @@ object ExternalDisplay {
     )
 
     /** Reads the state once (service start), then follows Retroid's broadcasts. */
+    /** Context for the log (set when watching starts). */
+    private var hugCtx: Context? = null
+
     fun watch(svc: HugminnService) {
+        hugCtx = svc
         Thread { refresh() }.start()
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -95,6 +99,7 @@ object ExternalDisplay {
             "cmd display get-user-preferred-display-mode 2>&1 | head -n 3\n" +
             "for f in /sys/class/drm/*/modes /sys/class/drm/*/status; do [ -e \"\$f\" ] && echo \"\$f: \$(head -c 300 \$f | tr '\\n' ' ')\"; done\n"
         return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected):\n" +
+            (hugCtx?.let { "Handheld Settings: ${retroidActivities(it).joinToString(", ") { a -> a.substringAfterLast('.') }}\n" } ?: "") +
             (Root.script("ext-describe", body)?.let { Root.execLong(it, 8_000) } ?: "-")
     }
 
@@ -106,6 +111,19 @@ object ExternalDisplay {
         it.resolveActivity(ctx.packageManager) != null
     }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Retroid's Connect TV page (resolution) – until Hugminn sets it itself. */
-    fun settingsIntent(ctx: Context): Intent? = ctx.packageManager.getLaunchIntentForPackage("com.rp.settings")
+    /** Exported screens of Retroid's "Handheld Settings" (com.rp.settings), for the log and to find Connect TV. */
+    fun retroidActivities(ctx: Context): List<String> = runCatching {
+        @Suppress("DEPRECATION")
+        ctx.packageManager.getPackageInfo("com.rp.settings", android.content.pm.PackageManager.GET_ACTIVITIES).activities
+            .orEmpty().filter { it.exported }.map { it.name }
+    }.getOrDefault(emptyList())
+
+    /** Retroid's Connect TV page in "Handheld Settings" (its own name for it), or the app's first screen. */
+    fun settingsIntent(ctx: Context): Intent? {
+        if (!retroidSettings(ctx)) return null
+        val acts = retroidActivities(ctx)
+        val tv = acts.firstOrNull { n -> listOf("tv", "connect", "output", "hdmi", "display").any { n.substringAfterLast('.').contains(it, true) } }
+        val target = tv ?: ctx.packageManager.getLaunchIntentForPackage("com.rp.settings")?.component?.className ?: acts.firstOrNull() ?: return null
+        return Intent().setClassName("com.rp.settings", target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 }
