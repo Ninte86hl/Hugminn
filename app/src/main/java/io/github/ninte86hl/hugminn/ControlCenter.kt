@@ -2436,7 +2436,7 @@ class ControlCenter(private val svc: HugminnService) {
             entries += MenuEntry(name, checked = on) { Device.setSys(key, if (on) "0" else "1") { svc.ui.post { externalMenu(entries.indexOfFirst { it.label == name }) } } }
         }
         ExternalDisplay.settingsIntent(svc)?.let { i ->
-            entries += MenuEntry(t("Retroid Connect TV …", "Retroid Connect TV …"), hint = t("Retroids eigene Einstellungen", "Retroid's own settings")) { close(); svc.startApp(i) }
+            entries += MenuEntry(t("Connect TV …", "Connect TV …"), hint = t("In Retroids „Handheld Settings“", "In Retroid's “Handheld Settings”")) { close(); svc.startApp(i) }
         }
         if (entries.isEmpty()) entries += MenuEntry(ExternalDisplay.label(svc) ?: tr("Verbunden"), hint = t("Ohne Root lässt sich nichts umstellen", "Nothing to change without root"), run = null)
         showMenu(t("Externer Bildschirm", "External display"), entries, select)
