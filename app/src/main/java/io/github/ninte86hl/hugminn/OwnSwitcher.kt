@@ -351,6 +351,43 @@ class OwnSwitcher(private val svc: HugminnService) {
             close(back = false)
             return
         }
+        // RetroArch: clean quit (saves), if its network commands are on; otherwise as before
+        if (RetroArch.isRa(a.pkg)) { raQuit(a, fallback = true); return }
+        dropCard(a)
+    }
+
+    /**
+     * RetroArch: QUIT over its network commands, then the card goes. Only for the game in front – in the
+     * background Android pauses RetroArch and it reads no commands (and starting it again would reload).
+     */
+    private fun raQuit(a: RecentApp, fallback: Boolean = false) {
+        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != a.pkg) {
+            if (fallback) dropCard(a)
+            else Notice.show(svc, t("Nur für das Spiel, das gerade vorne läuft", "Only for the game in front"), corner = true)
+            return
+        }
+        close(back = false)
+        Thread {
+            if (!RetroArch.status(a.pkg).netCmd) {
+                svc.ui.post {
+                    // switcher already closed: only end the task, as X did before
+                    if (fallback) { removeTask(a); Snapshots.remove(svc, a.pkg); synchronized(this) { known.removeAll { it.pkg == a.pkg } } }
+                    else Notice.show(svc, t("Erst Y → Sauberes Beenden einrichten", "First Y → Set up clean quit"), corner = true)
+                }
+                return@Thread
+            }
+            svc.ui.post { Notice.show(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true) }
+            RetroArch.quit(svc, a.pkg) { ok ->
+                if (ok) {
+                    Snapshots.remove(svc, a.pkg)
+                    synchronized(this) { known.removeAll { it.pkg == a.pkg } }
+                    Notice.show(svc, t("RetroArch sauber beendet", "RetroArch quit cleanly"), corner = true)
+                } else Notice.show(svc, t("RetroArch hat nicht reagiert", "RetroArch did not respond"), corner = true)
+            }
+        }.start()
+    }
+
+    private fun dropCard(a: RecentApp) {
         removeTask(a)
         Snapshots.remove(svc, a.pkg)
         synchronized(this) { known.removeAll { it.pkg == a.pkg } }
@@ -452,6 +489,17 @@ class OwnSwitcher(private val svc: HugminnService) {
             Hotkeys.setPinned(svc, a.pkg, !pinned)
             Notice.show(svc, if (!pinned) t("Angeheftet – X schließt die App nicht mehr", "Pinned – X no longer closes the app") else t("Gelöst", "Unpinned"), corner = true)
             renderBar()
+        }
+        if (RetroArch.isRa(a.pkg) && Root.available()) {
+            items += t("Spiel sauber beenden", "Quit game cleanly") to { raQuit(a) }
+            items += t("Sauberes Beenden einrichten", "Set up clean quit") to {
+                Thread { val m = RetroArch.enableNetCmd(a.pkg); svc.ui.post { Notice.show(svc, m, corner = true) } }.start()
+            }
+            val on = svc.prefs.raQuitOnHome
+            items += (if (on) t("Home beendet Spiel: an", "Home quits game: on") else t("Home beendet Spiel: aus", "Home quits game: off")) to {
+                svc.prefs.raQuitOnHome = !on
+                Notice.show(svc, if (!on) t("Home beendet RetroArch-Spiele jetzt sauber", "Home now quits RetroArch games cleanly") else t("Home lässt RetroArch-Spiele offen", "Home leaves RetroArch games open"), corner = true)
+            }
         }
         items += tr("App-Info") to {
             close(back = false)
