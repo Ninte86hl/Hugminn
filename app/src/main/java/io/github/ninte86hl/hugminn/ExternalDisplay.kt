@@ -28,8 +28,8 @@ object ExternalDisplay {
 
     /** Sizes worth offering: 720p, 1080p, 1440p, 2160p – also the ultrawide ones of the same height. */
     private val heights = setOf(720, 1080, 1440, 2160)
-    /** Rates worth offering. */
-    private val rates = setOf(60, 75, 90, 100, 120, 144, 165, 240)
+    /** Rates worth offering (50 and 100 Hz for PAL games). */
+    private val rates = setOf(50, 60, 75, 90, 100, 120, 144, 165, 240)
 
     fun sizeName(w: Int, h: Int) = when (h) {
         720 -> "720p"; 1080 -> "1080p"; 1440 -> "1440p (2K)"; 2160 -> "2160p (4K)"; else -> "${h}p"
