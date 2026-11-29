@@ -37,6 +37,9 @@ Last updated: 2026-11-27, test.286.
 
 - [ ] **Home:** single / double / long press as before (reference device for the Duo).
 
-## External monitor (Retroid with Connect TV)
+## External monitor (all devices except the Pocket Classic)
 
-- [ ] **Resolution in the tile:** send a log with a monitor connected, after picking 1080P (60 Hz) in Retroid's Connect TV.
+- [ ] **test.299:** tile "Externer Bildschirm" appears when a monitor is plugged in and shows resolution · Hz.
+- [ ] **Resolution and refresh rate:** menu lists the monitor's modes; choosing one switches (Android's display command); "Automatisch" goes back. Test on a Retroid and an AYN device.
+- [ ] **Duo/Thor with a monitor:** the monitor is not taken for the lower screen (Home, brightness, badges still on the built-in lower screen).
+- [ ] Retroid: Connect TV switches still in the menu.
