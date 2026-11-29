@@ -605,11 +605,26 @@ class HugminnService : AccessibilityService() {
         }
     }
 
+    @Volatile private var raQuitting = false
+
     private fun performUnsafe(a: Action) {
         when (a) {
             Action.NONE -> {}
             Action.HOME -> {
                 closeOverlays()
+                // RetroArch in front and "Home quits game": quit it cleanly first (it reads commands only
+                // while in front), then Home – the launcher can start the next game at once
+                val ra = topAppOn(android.view.Display.DEFAULT_DISPLAY)
+                if (prefs.raQuitOnHome && RetroArch.isRa(ra) && Root.available() && !raQuitting) {
+                    raQuitting = true
+                    Notice.show(this, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true)
+                    RetroArch.quit(this, ra!!, waitMs = 4_000) { ok ->
+                        if (!ok) Notice.show(this, t("RetroArch hat nicht reagiert – Spiel bleibt offen", "RetroArch did not respond – game stays open"), corner = true)
+                        performUnsafe(Action.HOME) // raQuitting still set: no second quit
+                        raQuitting = false
+                    }
+                    return
+                }
                 // two screens: Android's Home acts on the screen with the focus – Hugminn's Home always
                 // brings the chosen launcher to the top screen
                 val top = if (prefs.homeOnTop) Displays.onTop(this) else null

@@ -1,0 +1,78 @@
+package io.github.ninte86hl.hugminn
+
+/**
+ * Quitting RetroArch cleanly, so a launcher (Cocoon & co.) can start the next game at once instead of
+ * waiting while RetroArch unloads the old one. Uses RetroArch's own network commands (UDP "QUIT" on
+ * localhost, sent from the root shell): RetroArch saves its RAM and – if set – the auto save state, then
+ * closes like after its own "Quit". Never a force-stop, which can lose in-game saves.
+ * Hugminn never starts a game itself: the launcher does, so its game session stays intact.
+ */
+object RetroArch {
+    fun isRa(pkg: String?) = pkg?.startsWith("com.retroarch") == true
+
+    class Status(val cfg: String?, val netCmd: Boolean, val port: Int, val autoSave: Boolean, val autoLoad: Boolean) {
+        override fun toString() = "cfg=$cfg netCmd=$netCmd port=$port autoSave=$autoSave autoLoad=$autoLoad"
+    }
+
+    private const val STATUS = """for f in "/storage/emulated/0/Android/data/${'$'}1/files/retroarch.cfg" "/data/data/${'$'}1/retroarch.cfg" "/data/data/${'$'}1/files/retroarch.cfg" "/storage/emulated/0/RetroArch/retroarch.cfg"; do
+  if [ -f "${'$'}f" ]; then echo "F=${'$'}f"; grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load) ' "${'$'}f"; exit 0; fi
+done
+"""
+
+    /** Reads RetroArch's config (root). */
+    fun status(pkg: String): Status {
+        val out = Root.script("ra-status", STATUS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) }.orEmpty()
+        fun v(k: String) = Regex("^$k\\s*=\\s*\"?([^\"\\n]*)\"?", RegexOption.MULTILINE).find(out)?.groupValues?.get(1)?.trim()
+        return Status(
+            Regex("^F=(.+)$", RegexOption.MULTILINE).find(out)?.groupValues?.get(1)?.trim(),
+            v("network_cmd_enable") == "true",
+            v("network_cmd_port")?.toIntOrNull() ?: 55355,
+            v("savestate_auto_save") == "true",
+            v("savestate_auto_load") == "true",
+        )
+    }
+
+    fun running(pkg: String) = Root.exec("pidof ${Root.quote(pkg)}")?.isNotBlank() == true
+
+    /**
+     * Switches RetroArch's network commands on in its config. Only while RetroArch is closed – it writes
+     * its config back when it quits. The file is rewritten in place (owner and rights stay RetroArch's).
+     * Returns a message for the user.
+     */
+    fun enableNetCmd(pkg: String): String {
+        if (running(pkg)) return t("RetroArch läuft noch. Entweder in RetroArch: Einstellungen → Netzwerk → Netzwerkbefehle an – oder RetroArch beenden und hier noch einmal wählen.",
+            "RetroArch is still running. Either in RetroArch: Settings → Network → Network Commands on – or quit RetroArch and choose this again.")
+        val st = status(pkg)
+        val f = st.cfg ?: return t("RetroArch-Konfiguration nicht gefunden", "RetroArch's config not found")
+        val q = Root.quote(f)
+        Root.exec("grep -q '^network_cmd_enable' $q && { sed 's/^network_cmd_enable = .*/network_cmd_enable = \"true\"/' $q > /data/local/tmp/hugminn-ra.cfg && cat /data/local/tmp/hugminn-ra.cfg > $q; rm -f /data/local/tmp/hugminn-ra.cfg; } || echo 'network_cmd_enable = \"true\"' >> $q", 6_000)
+        return if (status(pkg).netCmd) t("Sauberes Beenden eingerichtet", "Clean quit set up")
+        else t("Konnte nicht eingeschaltet werden", "Could not be switched on")
+    }
+
+    /**
+     * Sends QUIT and waits until RetroArch has gone (up to [waitMs]). RetroArch must still be in front:
+     * in the background Android pauses it and it reads no commands. [then] gets true when it closed.
+     * Runs on its own thread; [then] on the UI thread.
+     */
+    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 6_000, then: (Boolean) -> Unit) {
+        Thread {
+            val t0 = android.os.SystemClock.uptimeMillis()
+            val st = status(pkg)
+            if (!st.netCmd) {
+                Glyphs.note("retroarch quit · netzwerkbefehle aus")
+                svc.ui.post { then(false) }
+                return@Thread
+            }
+            val sent = Root.exec("echo -n QUIT | toybox nc -u -w 1 127.0.0.1 ${st.port}; echo rc=$?", 3_000)
+            Glyphs.note("retroarch quit · gesendet (${st.port}) → ${sent?.takeLast(20)} · $st")
+            var gone = false
+            while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
+                Thread.sleep(300)
+                if (!running(pkg)) { gone = true; break }
+            }
+            Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
+            svc.ui.post { then(gone) }
+        }.start()
+    }
+}

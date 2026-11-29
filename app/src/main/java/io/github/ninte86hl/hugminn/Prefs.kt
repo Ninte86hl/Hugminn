@@ -368,6 +368,11 @@ class Prefs(private val ctx: Context) {
 
     /** Duo: last brightness of the lower screen in %. */
     /** Two screens: Home brings the launcher to the top screen (true) or acts on the screen with the focus. */
+    /** RetroArch: Home quits the game cleanly first (faster next start from the launcher). */
+    var raQuitOnHome: Boolean
+        get() = p.getBoolean("raQuitOnHome", false)
+        set(v) = p.edit().putBoolean("raQuitOnHome", v).apply()
+
     var homeOnTop: Boolean
         get() = p.getBoolean("homeOnTop", true)
         set(v) = p.edit().putBoolean("homeOnTop", v).apply()
