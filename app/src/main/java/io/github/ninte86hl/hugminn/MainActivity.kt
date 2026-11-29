@@ -166,6 +166,7 @@ class MainActivity : Activity() {
     private val pages = listOf(
         Page("status", IconView.Kind.GEAR, "Status", "Status", "", ""),
         Page("home", IconView.Kind.GAMEPAD, "Tasten", "Buttons", "", ""),
+        Page("controller", IconView.Kind.GAMEPAD, "Controller", "Controller", "", ""),
         Page("cc", IconView.Kind.SCREEN, "Control Center", "Control Center", "", ""),
         Page("switcher", IconView.Kind.REFRESH, "Game Switcher", "Game Switcher", "", ""),
         Page("look", IconView.Kind.PALETTE, "Darstellung", "Appearance", "", ""),
@@ -177,9 +178,11 @@ class MainActivity : Activity() {
     /** Which page a section belongs to (by its title). */
     private fun pageOf(title: String): String = when (title) {
         "Status" -> "status"
-        tr("Home-Taste"), t("Zusatztasten", "Extra buttons") -> "home"
+        tr("Home-Taste") -> "home"
+        t("Zusatztasten", "Extra buttons"), tr("Tastensymbole"), t("Externer Controller", "External controller") -> "controller"
+        tr("Ausprobieren") -> "status"
         t("Tastenkürzel", "Emulator shortcuts"), t("Profile pro App", "Profiles per app") -> "emus"
-        tr("Darstellung"), tr("Tastensymbole"), t("Hintergrund & Kacheln", "Background & tiles") -> "look"
+        tr("Darstellung"), t("Hintergrund & Kacheln", "Background & tiles") -> "look"
         "Game Switcher" -> "switcher"
         "Control Center" -> "cc"
         t("Externer Bildschirm", "External display") -> "external"
@@ -198,6 +201,31 @@ class MainActivity : Activity() {
         if (!shown) return box
         content.addView(text(title, 14f, pal.primary, bold = true).apply { setPadding(d(4), d(18), 0, d(6)) })
         content.addView(box)
+        return box
+    }
+
+    /** Tabs whose "Erweitert" part is open. */
+    private val expanded = HashSet<String>()
+
+    /**
+     * "Erweitert" at the end of a tab: settings needed less often, folded away until A opens them. Rows
+     * added to the returned box stay hidden while it is closed. Call it after the tab's main sections.
+     */
+    private fun advanced(tab: String): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
+            setPadding(d(16), d(8), d(16), d(8))
+        }
+        if (page != tab) return box
+        val open = tab in expanded
+        val b = button((if (open) "▾  " else "▸  ") + t("Erweitert", "Advanced")) {
+            if (tab in expanded) expanded -= tab else expanded += tab
+            build()
+        }
+        helpOf[b] = t("Erweitert", "Advanced") to t("Seltener gebrauchte Einstellungen. A klappt sie auf oder zu.", "Settings needed less often. A opens or closes them.")
+        content.addView(LinearLayout(this).apply { setPadding(0, d(18), 0, d(6)); addView(b) })
+        if (open) content.addView(box)
         return box
     }
 
@@ -386,9 +414,33 @@ class MainActivity : Activity() {
             { if (prefs.homeOnTop) t("Immer oben", "Always top") else t("Bildschirm mit Fokus", "Screen with focus") }) { prefs.homeOnTop = !prefs.homeOnTop }
         row(g, tr("Lange drücken"), t("Was passiert, wenn du die Home-Taste gedrückt hältst, z. B. Control Center oder unterer Bildschirm an/aus.",
             "What holding the Home button does, e.g. Control Center or lower screen on/off."), { prefs.long.label }) { prefs.long = cycle(actions, prefs.long) }
+        // reaction time: both times together (the single values under "Erweitert")
+        data class Speed(val name: String, val dbl: Int, val long: Int)
+        val speeds = listOf(Speed(t("Schnell", "Fast"), 220, 350), Speed("Normal", 300, 450), Speed(t("Gemütlich", "Relaxed"), 400, 600))
+        row(g, t("Reaktionszeit", "Reaction time"),
+            t("Wie schnell Doppeldruck und langer Druck erkannt werden. Schnell: kurze Wartezeit, braucht flinke Finger. Gemütlich: verzeiht langsames Drücken.",
+                "How quickly double press and long press are recognised. Fast: short wait, needs quick fingers. Relaxed: forgives slow presses."),
+            { speeds.firstOrNull { it.dbl == prefs.doubleMs && it.long == prefs.longMs }?.name ?: t("Eigene", "Custom") }) {
+            val cur = speeds.indexOfFirst { it.dbl == prefs.doubleMs && it.long == prefs.longMs }.let { if (it < 0) 1 else it }
+            val next = speeds[(cur + if (reverse) -1 else 1).mod(speeds.size)]
+            prefs.doubleMs = next.dbl; prefs.longMs = next.long
+        }
+        if (Device.isRetroid && !Device.noSticks) row(g, t("Zurück lange drücken", "Back held"), t("Kurz gedrückt bleibt es Zurück", "A short press stays Back"), { prefs.backLong.label }) { prefs.backLong = cycle(actions, prefs.backLong) }
+
+        val ga = advanced("home")
+        if (!Device.noSticks) row(ga, tr("Zeit für Doppeldruck"), tr("Kürzer = einfacher Druck reagiert schneller"), { "${prefs.doubleMs} ms" }) {
+            prefs.doubleMs = cycle(listOf(220, 260, 300, 350, 400, 450, 500), prefs.doubleMs)
+        }
+        row(ga, tr("Zeit für langen Druck"), t("Wie lange du halten musst, bis es als langer Druck zählt. Kürzer reagiert schneller, länger verhindert versehentliches Auslösen.",
+            "How long you hold until it counts as a long press. Shorter reacts faster, longer avoids triggering it by accident."), { "${prefs.longMs} ms" }) {
+            prefs.longMs = cycle(listOf(350, 450, 600, 800), prefs.longMs)
+        }
+        if (Device.noSticks) row(ga, t("Doppelklick testen", "Test the double click"),
+            t("Zeigt, was die Taste beim Doppelklick wirklich sendet, und schickt es als Bericht", "Shows what the button really sends on a double click, and sends it as a report"),
+            { t("Starten", "Start") }) { startActivity(Intent(this, DeviceTestActivity::class.java).putExtra("double", true)) }
         // RetroArch: Home quits the game cleanly, so the launcher starts the next one without waiting
         val ra = RetroArch.installed(this)
-        if (ra != null && Root.available()) row(g, t("RetroArch: Home beendet das Spiel", "RetroArch: Home quits the game"),
+        if (ra != null && Root.available()) row(ga, t("RetroArch: Home beendet das Spiel", "RetroArch: Home quits the game"),
             t("Sauber, mit Speichern – das nächste Spiel aus dem Launcher startet dann ohne Wartezeit. Fortsetzen über RetroArchs „Auto Save/Load State“",
                 "Cleanly, with saving – the next game from the launcher then starts without waiting. Resume through RetroArch's “Auto Save/Load State”"),
             { if (prefs.raQuitOnHome) tr("An") else tr("Aus") }) {
@@ -401,21 +453,6 @@ class MainActivity : Activity() {
                 if (msg != null || warn.isNotEmpty()) runOnUiThread { android.widget.Toast.makeText(this, (msg ?: t("Bereit.", "Ready.")) + warn, android.widget.Toast.LENGTH_LONG).show() }
             }.start()
         }
-        if (Device.isRetroid && !Device.noSticks) row(g, t("Zurück lange drücken", "Back held"), t("Kurz gedrückt bleibt es Zurück", "A short press stays Back"), { prefs.backLong.label }) { prefs.backLong = cycle(actions, prefs.backLong) }
-        if (!Device.noSticks) row(g, tr("Zeit für Doppeldruck"), tr("Kürzer = einfacher Druck reagiert schneller"), { "${prefs.doubleMs} ms" }) {
-            prefs.doubleMs = cycle(listOf(220, 260, 300, 350, 400, 450, 500), prefs.doubleMs)
-        }
-        row(g, tr("Zeit für langen Druck"), t("Wie lange du halten musst, bis es als langer Druck zählt. Kürzer reagiert schneller, länger verhindert versehentliches Auslösen.",
-            "How long you hold until it counts as a long press. Shorter reacts faster, longer avoids triggering it by accident."), { "${prefs.longMs} ms" }) {
-            prefs.longMs = cycle(listOf(350, 450, 600, 800), prefs.longMs)
-        }
-        if (Device.noSticks) row(g, t("Doppelklick testen", "Test the double click"),
-            t("Zeigt, was die Taste beim Doppelklick wirklich sendet, und schickt es als Bericht", "Shows what the button really sends on a double click, and sends it as a report"),
-            { t("Starten", "Start") }) { startActivity(Intent(this, DeviceTestActivity::class.java).putExtra("double", true)) }
-        row(g, t("Home-Taste am Controller", "Home button on a controller"),
-            t("Die Home-/Guide-Taste eines Bluetooth- oder USB-Controllers (z. B. 8BitDo) wirkt wie die Home-Taste des Geräts",
-                "The Home/Guide button of a Bluetooth or USB controller (e.g. 8BitDo) works like the handheld's Home button"),
-            { if (prefs.padHome) tr("An") else tr("Aus") }) { prefs.padHome = !prefs.padHome }
 
         // extra buttons: back paddles (Odin 2, Pocket 6) or M1/M2 (Nova) – both arrive as C and Z
         val nova = android.os.Build.MODEL.contains("Nova", true)
@@ -429,6 +466,12 @@ class MainActivity : Activity() {
                     t("Jede Aktion der Home-Taste ist möglich. Belegt erreicht die Taste das Spiel nicht mehr, „Nichts“ lässt sie dem Spiel.",
                         "Any Home button action is possible. With an action the button no longer reaches the game, “Nothing” leaves it to the game."),
                     { prefs.extraKey(code, long).label }) { prefs.setExtraKey(code, long, cycle(actions, prefs.extraKey(code, long))) }
+
+        val padSec = section(t("Externer Controller", "External controller"))
+        row(padSec, t("Home-Taste am Controller", "Home button on a controller"),
+            t("Die Home-/Guide-Taste eines Bluetooth- oder USB-Controllers (z. B. 8BitDo) wirkt wie die Home-Taste des Geräts",
+                "The Home/Guide button of a Bluetooth or USB controller (e.g. 8BitDo) works like the handheld's Home button"),
+            { if (prefs.padHome) tr("An") else tr("Aus") }) { prefs.padHome = !prefs.padHome }
 
         // starting the overlays without a button: home screen shortcuts and extra app icons for frontends
         val sc = section(t("Verknüpfungen", "Shortcuts"))
@@ -479,12 +522,22 @@ class MainActivity : Activity() {
             t("Die Leiste bzw. der Gestenstrich unten verschwindet überall. Vom unteren Rand wischen holt sie kurz zurück",
                 "The bar or gesture line at the bottom disappears everywhere. Swipe up from the bottom edge to bring it back for a moment"),
             { if (prefs.hideNav) tr("An") else tr("Aus") }) { NavBar.set(this, !prefs.hideNav) }
-        row(look, tr("Kachelfarbe"), tr("Farbe aktiver Kacheln im Control Center"), { TILE_COLORS[prefs.tileColor] ?: "" }) {
+        if (!(prefs.uiStyle == UiStyle.DOTS)) row(look, tr("Kachelfarbe"), tr("Farbe aktiver Kacheln im Control Center"), { TILE_COLORS[prefs.tileColor] ?: "" }) {
             prefs.tileColor = cycle(TILE_COLORS.keys.toList(), prefs.tileColor)
         }
         row(look, tr("Farbschema"), tr("OLED-Schwarz: echtes Schwarz als Hintergrund, spart auf OLED-Bildschirmen Strom"), { prefs.theme.label }) {
             prefs.theme = cycle(Theme.values().toList(), prefs.theme)
             content.post { build() } // all colours change
+        }
+
+        row(look, t("Video-Apps immer quer", "Video apps always landscape"),
+            t("YouTube, Netflix, Disney+, Prime Video und Crunchyroll werden komplett quer angezeigt, nicht nur Videos im Vollbild – auch Startseite, Suche und Menüs",
+                "YouTube, Netflix, Disney+, Prime Video and Crunchyroll are shown fully in landscape, not only full-screen videos – also home page, search and menus"),
+            { if (prefs.landscapeOn) tr("An") else tr("Aus") }) { prefs.landscapeOn = !prefs.landscapeOn }
+        row(look, tr("Statusleiste"), t("Was oben in Control Center und Game Switcher steht: Uhrzeit und Akku im gewählten Stil, nichts, oder die normale Android-Leiste.",
+            "What the top of the Control Center and the game switcher shows: time and battery in the chosen style, nothing, or Android's normal bar."), { prefs.statusBar.label }) {
+            prefs.statusBar = cycle(StatusBar.values().toList(), prefs.statusBar)
+            prefs.ccStatusBar = prefs.statusBar
         }
 
         // Background and tiles of the Control Center and the switcher
@@ -516,26 +569,28 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        val la = advanced("look")
         if (Backdrop.source(this) != BackdropSource.STYLE) {
             val dark = Palette(this).dark
-            row(bgs, if (dark) t("Abdunkeln", "Darken") else t("Aufhellen", "Lighten"),
+            row(la, if (dark) t("Abdunkeln", "Darken") else t("Aufhellen", "Lighten"),
                 t("Damit Schrift und Werte auch auf hellen oder bunten Bildern gut lesbar bleiben", "So text and values stay readable on bright or colourful pictures"),
                 { "${prefs.backdropDim} %" }) {
                 prefs.backdropDim = cycle(listOf(0, 10, 20, 30, 40, 50, 60, 70, 80), prefs.backdropDim)
             }
-            row(bgs, t("Weichzeichnen", "Blur"), t("Lässt das Bild verschwimmen, die Kacheln bleiben scharf", "Blurs the picture, the tiles stay sharp"),
+            row(la, t("Weichzeichnen", "Blur"), t("Lässt das Bild verschwimmen, die Kacheln bleiben scharf", "Blurs the picture, the tiles stay sharp"),
                 { listOf(tr("Aus"), t("Leicht", "Light"), t("Mittel", "Medium"), t("Stark", "Strong"))[prefs.backdropBlur.coerceIn(0, 3)] }) {
                 prefs.backdropBlur = (prefs.backdropBlur + 1) % 4
                 Backdrop.forget()
             }
         }
-        row(bgs, t("Kacheln", "Tiles"),
+        row(la, t("Kacheln", "Tiles"),
             t("OLED-Schwarz: tiefschwarze Kacheln (nur im dunklen Farbschema). Glas: durchscheinend, am schönsten mit Hintergrundbild",
                 "OLED black: pitch-black tiles (dark colour schemes only). Glass: see-through, nicest with a background picture"),
             { prefs.tileStyle.label }) {
             prefs.tileStyle = cycle(TileStyle.values().toList(), prefs.tileStyle)
         }
-        row(bgs, t("Auswahl-Markierung", "Selection mark"),
+        row(la, t("Auswahl-Markierung", "Selection mark"),
             t("Wie das gewählte Element beim Steuern mit dem Steuerkreuz markiert wird. Automatisch: Ecken beim Stil Cocoon, sonst Rahmen",
                 "How the selected element is marked when steering with the D-pad. Automatic: corners in the Cocoon style, otherwise a frame"),
             { prefs.focusStyle.label }) {
@@ -547,16 +602,6 @@ class MainActivity : Activity() {
         row(sw, tr("Eigene Übersicht"), tr("An: Hugminn zeigt die letzten Apps selbst (mit eigenen Vorschaubildern), Androids Übersicht bleibt zu. Aus: Rahmen über Androids Übersicht"), { if (prefs.ownSwitcher) tr("An") else tr("Aus") }) {
             prefs.ownSwitcher = !prefs.ownSwitcher
         }
-        row(sw, tr("Spiel pausieren"), tr("Solange die eigene Übersicht offen ist, wird die App dahinter verdeckt und hält an (auch der Ton)"), { if (prefs.pauseInSwitcher) tr("An") else tr("Aus") }) {
-            prefs.pauseInSwitcher = !prefs.pauseInSwitcher
-        }
-        row(sw, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
-            prefs.autoSwitcher = !prefs.autoSwitcher
-        }
-        if (Displays.second(this) != null) row(sw, t("Spielwechsler + Control Center", "Switcher + Control Center"),
-            t("Öffnen beide zusammen (Aktion für die Home-Taste): wo das Control Center hinkommt – der Spielwechsler nimmt den anderen Bildschirm. Steuerkreuz über den Rand wechselt zwischen beiden",
-                "Open together (an action for the Home button): where the Control Center goes – the switcher takes the other screen. The D-pad past the edge moves between them"),
-            { if (prefs.ccLower) t("Control Center unten", "Control Center below") else t("Control Center oben", "Control Center on top") }) { prefs.ccLower = !prefs.ccLower }
         if (Displays.second(this) != null && Prefs.dualReady(this)) {
             row(sw, t("Zweiter Bildschirm", "Second screen"),
                 t("Name, Spiel, Tastenhinweise und Tastenkürzel des Emulators unten auf dem zweiten Bildschirm – oben bleibt mehr Platz für die Vorschaubilder",
@@ -567,55 +612,54 @@ class MainActivity : Activity() {
                     "While music or a video plays up top (Spotify, YouTube …), the lower screen shows cover, title and buttons – for videos only the title. Tap or drag the bar to jump"),
                 { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
         }
-        row(sw, t("Video-Apps immer quer", "Video apps always landscape"),
-            t("YouTube, Netflix, Disney+, Prime Video und Crunchyroll werden komplett quer angezeigt, nicht nur Videos im Vollbild – auch Startseite, Suche und Menüs",
-                "YouTube, Netflix, Disney+, Prime Video and Crunchyroll are shown fully in landscape, not only full-screen videos – also home page, search and menus"),
-            { if (prefs.landscapeOn) tr("An") else tr("Aus") }) { prefs.landscapeOn = !prefs.landscapeOn }
-        row(sw, tr("Statusleiste"), tr("Was der Rahmen oben zeigt: Uhrzeit und Akku im gewählten Stil, nichts, oder die normale Android-Leiste"), { prefs.statusBar.label }) {
-            prefs.statusBar = cycle(StatusBar.values().toList(), prefs.statusBar)
+
+        val swa = advanced("switcher")
+        row(swa, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
+            prefs.autoSwitcher = !prefs.autoSwitcher
         }
+        if (Displays.second(this) != null) row(swa, t("Spielwechsler + Control Center", "Switcher + Control Center"),
+            t("Öffnen beide zusammen (Aktion für die Home-Taste): wo das Control Center hinkommt – der Spielwechsler nimmt den anderen Bildschirm. Steuerkreuz über den Rand wechselt zwischen beiden",
+                "Open together (an action for the Home button): where the Control Center goes – the switcher takes the other screen. The D-pad past the edge moves between them"),
+            { if (prefs.ccLower) t("Control Center unten", "Control Center below") else t("Control Center oben", "Control Center on top") }) { prefs.ccLower = !prefs.ccLower }
 
         val ccs = section("Control Center")
-        row(ccs, t("Zeilen", "Rows"), t("Wie viele Reihen das Raster des Control Centers hat", "How many rows the Control Center grid has"), { "${prefs.gridRows}" }) {
+        row(ccs, t("Spiel pausieren", "Pause the game"), t("Solange Control Center oder Game Switcher offen sind, hält das Spiel dahinter an (auch der Ton) und läuft danach weiter.",
+            "While the Control Center or the game switcher is open, the game behind it pauses (sound too) and goes on afterwards."),
+            { if (prefs.pauseInCc && prefs.pauseInSwitcher) tr("An") else if (!prefs.pauseInCc && !prefs.pauseInSwitcher) tr("Aus") else t("Teils", "Partly") }) {
+            val on = !(prefs.pauseInCc && prefs.pauseInSwitcher)
+            prefs.pauseInCc = on; prefs.pauseInSwitcher = on
+        }
+
+        ccs.addView(text(t("Kacheln, Reihenfolge, Größen und Seiten stellst du direkt im Control Center ein: dort Y drücken.",
+            "Tiles, order, sizes and pages are set right in the Control Center: press Y there."), 13f, pal.onSurfaceVariant).apply { setPadding(0, d(10), 0, d(4)) })
+        val cca = advanced("cc")
+        row(cca, t("Zeilen", "Rows"), t("Wie viele Reihen das Raster des Control Centers hat", "How many rows the Control Center grid has"), { "${prefs.gridRows}" }) {
             prefs.gridRows = cycle(listOf(3, 4, 5, 6), prefs.gridRows)
         }
-        row(ccs, t("Spalten", "Columns"), t("Automatisch: so viele quadratische Felder, wie auf den Bildschirm passen", "Automatic: as many square cells as fit on the screen"),
+        row(cca, t("Spalten", "Columns"), t("Automatisch: so viele quadratische Felder, wie auf den Bildschirm passen", "Automatic: as many square cells as fit on the screen"),
             { if (prefs.gridCols == 0) t("Automatisch", "Automatic") else "${prefs.gridCols}" }) {
             prefs.gridCols = cycle(listOf(0, 4, 5, 6, 7, 8, 9, 10), prefs.gridCols)
         }
-        row(ccs, t("Spiel pausieren", "Pause the game"), t("Solange das Control Center offen ist, hält das Spiel dahinter an (auch der Ton) und läuft danach weiter",
-            "While the Control Center is open, the game behind it pauses (sound too) and goes on afterwards"), { if (prefs.pauseInCc) tr("An") else tr("Aus") }) {
-            prefs.pauseInCc = !prefs.pauseInCc
-        }
-        row(ccs, tr("Statusleiste"), tr("Oben im Control Center: Uhrzeit und Akku im gewählten Stil, nichts, oder die normale Android-Leiste"), { prefs.ccStatusBar.label }) {
-            prefs.ccStatusBar = cycle(StatusBar.values().toList(), prefs.ccStatusBar)
-        }
-        row(ccs, tr("LED-App"), tr("Wer die Farben der Stick-LEDs einstellt: Hugminn selbst (wie Retroids LED-Fenster) oder eine installierte LED-App"), {
+        row(cca, tr("LED-App"), tr("Wer die Farben der Stick-LEDs einstellt: Hugminn selbst (wie Retroids LED-Fenster) oder eine installierte LED-App"), {
             val cur = prefs.ledApp
             if (cur.isEmpty()) "Hugminn" else Apps.ledApps(this).firstOrNull { it.second == cur }?.first ?: tr("Nicht installiert")
         }) {
             val options = listOf("") + Apps.ledApps(this).map { it.second }
             prefs.ledApp = cycle(options, prefs.ledApp.takeIf { it in options } ?: "")
         }
-        row(ccs, tr("Farben der Anzeigen"), tr("Färbt CPU, GPU, Leistung, RAM und Temperatur nach Auslastung"), { prefs.gaugePalette.label }) {
+        if (!(prefs.uiStyle == UiStyle.DOTS)) row(cca, tr("Farben der Anzeigen"), tr("Färbt CPU, GPU, Leistung, RAM und Temperatur nach Auslastung"), { prefs.gaugePalette.label }) {
             prefs.gaugePalette = cycle(GaugePalette.values().toList(), prefs.gaugePalette)
-        }
-        ccs.addView(text(tr("Angezeigte Kacheln. Layout, Reihenfolge und Farben: im Control Center Y drücken. Mehr als 8 werden auf Seiten verteilt (LB/RB)."), 13f, pal.onSurfaceVariant).apply {
-            setPadding(0, d(10), 0, d(2))
-        })
-        TileCatalog.all.forEach { (id, name) ->
-            row(ccs, name, null, { if (id in prefs.ccTiles) tr("An") else tr("Aus") }) {
-                val cur = prefs.ccTiles
-                prefs.ccTiles = if (id in cur) cur - id else cur + id
-            }
         }
 
         // Glyphs
         val gl = section(tr("Tastensymbole"))
-        row(gl, tr("Stil"), tr("Automatisch folgt dem Layout in den Retroid-Einstellungen"), { prefs.glyphStyle.label }) {
-            prefs.glyphStyle = cycle(GlyphStyle.values().toList(), prefs.glyphStyle)
+        val combos = GlyphStyle.values().flatMap { st -> listOf(st to false, st to true) }
+        row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten.",
+            "How Hugminn shows the buttons. Automatic follows the device's layout; “coloured” in the buttons' colours."),
+            { prefs.glyphStyle.label + if (prefs.glyphColored) t(" · farbig", " · coloured") else "" }) {
+            val n = cycle(combos, prefs.glyphStyle to prefs.glyphColored)
+            prefs.glyphStyle = n.first; prefs.glyphColored = n.second
         }
-        row(gl, tr("Farbig"), t("Tastensymbole in den Farben der Tasten (wie auf dem Gerät) statt einfarbig.", "Button symbols in the buttons' colours (like on the device) instead of one colour."), { if (prefs.glyphColored) tr("An") else tr("Aus") }) { prefs.glyphColored = !prefs.glyphColored }
         val preview = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, d(6), 0, d(8))
