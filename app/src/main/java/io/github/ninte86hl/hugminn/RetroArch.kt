@@ -44,6 +44,14 @@ cat /proc/net/udp /proc/net/udp6 2>/dev/null | while read sl local rem st tx tr 
 done
 """
 
+    // why nothing listens: RetroArch's uid, its sockets, and what RetroArch itself logged about config and commands
+    private const val DIAG = """u=${'$'}(stat -c %u /data/data/${'$'}1 2>/dev/null); p=${'$'}(pidof ${'$'}1)
+echo "uid=${'$'}u pid=${'$'}p udp=${'$'}(cat /proc/net/udp /proc/net/udp6 2>/dev/null | grep -c .)"
+cat /proc/net/udp /proc/net/udp6 2>/dev/null | grep -E " ${'$'}u " | head -n 5
+[ -n "${'$'}p" ] && ls -l /proc/${'$'}p/fd 2>/dev/null | grep -c socket
+logcat -d -v brief 2>/dev/null | grep -iE 'retroarch' | grep -iE 'config|command|network|cmd' | tail -n 12
+"""
+
     /** Reads RetroArch's config (root). */
     fun status(pkg: String): Status {
         val out = Root.script("ra-status", STATUS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) }.orEmpty()
@@ -100,6 +108,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
             val live = Root.script("ra-ports", PORTS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 4_000) }.orEmpty()
                 .split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
             Glyphs.note("retroarch quit · lauscht auf UDP: ${live.ifEmpty { listOf("nichts") }}")
+            if (live.isEmpty()) Root.script("ra-diag", DIAG)?.let { Root.execLong("$it ${Root.quote(pkg)}", 6_000) }?.lines()?.forEach { Glyphs.note("retroarch diag · ${it.take(200)}") }
             val ports = (live + st.port).distinct().joinToString(" ")
             val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
             Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
