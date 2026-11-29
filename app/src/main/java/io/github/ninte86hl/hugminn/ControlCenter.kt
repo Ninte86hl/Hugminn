@@ -2447,7 +2447,7 @@ class ControlCenter(private val svc: HugminnService) {
         val cur = ExternalDisplay.display(svc)?.mode
         val entries = mutableListOf<MenuEntry>()
         entries += MenuEntry(t("Automatisch", "Automatic"), hint = t("Was der Bildschirm vorschlägt", "What the monitor suggests")) {
-            ExternalDisplay.setMode(svc, null) { svc.ui.postDelayed({ if (isOpen) externalMenu() }, 1500) }
+            ExternalDisplay.setMode(svc, null) { svc.ui.postDelayed({ if (isOpen) externalMenu() }, 300) }
         }
         ExternalDisplay.modes(svc).forEach { m ->
             val on = cur != null && m.physicalWidth == cur.physicalWidth && m.physicalHeight == cur.physicalHeight && Math.round(m.refreshRate) == Math.round(cur.refreshRate)
@@ -2457,7 +2457,7 @@ class ControlCenter(private val svc: HugminnService) {
                         if (out.contains("rc=0") || out.contains("rc=0\n")) refreshAll()
                         else Notice.show(svc, t("Konnte nicht umgestellt werden", "Could not be changed"), corner = true)
                         if (isOpen) monitorModes()
-                    }, 1500)
+                    }, 300)
                 }
             }
         }

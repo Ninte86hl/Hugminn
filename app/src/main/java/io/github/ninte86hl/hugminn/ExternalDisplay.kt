@@ -38,10 +38,18 @@ object ExternalDisplay {
     fun setMode(ctx: Context, m: android.view.Display.Mode?, then: (String) -> Unit) {
         val id = Displays.external(ctx)?.id ?: return
         Thread {
-            val cmd = if (m == null) "cmd display clear-user-preferred-display-mode $id"
+            // Retroid: its video output reads its own values (Connect TV writes them): select 0 = adaptive,
+            // 1 = the given size and rate; the monitor is set up anew from them
+            val retroid = if (retroidSettings(ctx)) (if (m == null) "setprop persist.vendor.dp.select 0; "
+                else "setprop persist.vendor.dp.hdisplay ${m.physicalWidth}; setprop persist.vendor.dp.vdisplay ${m.physicalHeight}; " +
+                    "setprop persist.vendor.dp.fps ${Math.round(m.refreshRate)}; setprop persist.vendor.dp.select 1; ") else ""
+            val cmd = retroid + if (m == null) "cmd display clear-user-preferred-display-mode $id"
                 else "cmd display set-user-preferred-display-mode ${m.physicalWidth} ${m.physicalHeight} ${m.refreshRate} $id"
             val out = Root.exec("$cmd 2>&1; echo rc=$?", 5_000).orEmpty()
             Glyphs.note("monitor modus · $cmd → ${out.take(120)}")
+            // what the monitor shows 2 s later (a new display id means it was set up anew)
+            Thread.sleep(2000)
+            Glyphs.note("monitor danach · ${Displays.external(ctx)?.let { "#${it.id} ${it.width}x${it.height}" } ?: "weg"} · ${label(ctx)}")
             then(out)
         }.start()
     }
