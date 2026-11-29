@@ -62,6 +62,26 @@ class HugminnService : AccessibilityService() {
     private var landscape: Landscape? = null
     private val landscapeCheck = Runnable { landscape?.check() }
     private val lastTop = mutableMapOf<Int, String?>()
+    /** Two screens: the screen each app was last seen on (switcher badges, also once it lies behind the launcher). */
+    val lastScreenOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * Two screens: every 15 s a fresh picture of the app on one of the screens (taking turns). Launchers
+     * like Cocoon cover both apps on Home, so the moment of opening the switcher is often too late.
+     */
+    private var snapTurn = 0
+    private val dualSnaps = object : Runnable {
+        override fun run() {
+            ui.removeCallbacks(this)
+            ui.postDelayed(this, 15_000)
+            val other = Displays.second(this@HugminnService) ?: return
+            if (!prefs.ownSwitcher || anySwitcherOpen || (::controlCenter.isInitialized && controlCenter.isOpen)) return
+            if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+            val id = if (snapTurn++ % 2 == 0) android.view.Display.DEFAULT_DISPLAY else other.id
+            val app = topAppOn(id) ?: return
+            Snapshots.capture(this@HugminnService, app, id)
+        }
+    }
 
     @Volatile private var dualScreen: Boolean? = null
 
@@ -90,7 +110,7 @@ class HugminnService : AccessibilityService() {
         val pkg = runCatching { app.root?.packageName?.toString() }.getOrNull() ?: return lastTop[id]
         // Hugminn's own pause screen (switcher) lies over the app: keep the app
         if (pkg == packageName) return lastTop[id]
-        return (if (Apps.isHome(this, pkg) || pkg.contains("cocoon")) null else pkg).also { lastTop[id] = it }
+        return (if (Apps.isHome(this, pkg) || pkg.contains("cocoon")) null else pkg).also { lastTop[id] = it; if (it != null) lastScreenOf[it] = id }
     }
 
     lateinit var overlay: PerfOverlay
@@ -148,6 +168,7 @@ class HugminnService : AccessibilityService() {
         if (prefs.backdrop == BackdropSource.WALLPAPER) ui.postDelayed({ if (Root.available()) Backdrop.fetchWallpaper(this) { } }, 8_000)
         Lang.init(this)
         watchScreenshots()
+        ui.postDelayed(dualSnaps, 20_000)
         switcher = Switcher(this)
         own = OwnSwitcher(this)
         own.refresh()
@@ -267,6 +288,7 @@ class HugminnService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacks(dualSnaps)
         dualMedia?.stop()
         landscape?.hide()
         FeedbackBubble.stop(this)
@@ -436,6 +458,7 @@ class HugminnService : AccessibilityService() {
                 if (!overlayOpen && p.ownSwitcher && !pendingSingle) foregroundPkg?.let { fg ->
                     if (windowPkg == fg && onTopScreen(fg)) Snapshots.capture(this, fg)
                 }
+                if (!overlayOpen) Displays.second(this)?.let { topAppOn(android.view.Display.DEFAULT_DISPLAY); topAppOn(it.id) }
                 Glyphs.note("home down · scan=${e.scanCode} · wartet auf zweiten=$pendingSingle · zweimal=${p.double} lange=${p.long} (${p.doubleMs} ms)")
                 // Pocket Duo: its controller tells single and double apart itself – a single press arrives as
                 // Home (scan code 102) right away, a double press as one short tap of F24 (scan code 194)
