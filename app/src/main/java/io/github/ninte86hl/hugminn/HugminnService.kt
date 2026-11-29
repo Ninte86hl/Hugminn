@@ -254,7 +254,7 @@ class HugminnService : AccessibilityService() {
             }
         }, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         // monitor on USB-C (Retroid Connect TV): its tile only shows while one is connected
-        if (packageManager.getLaunchIntentForPackage("com.rp.settings") != null) ExternalDisplay.watch(this)
+        if (ExternalDisplay.retroidSettings(this)) ExternalDisplay.watch(this)
         // own fan curve chosen last time keeps running
         if (prefs.fanCustom) Thread { if (FanCurve.available()) FanCurve.start(this) }.start()
         // LED effect chosen last time keeps running
