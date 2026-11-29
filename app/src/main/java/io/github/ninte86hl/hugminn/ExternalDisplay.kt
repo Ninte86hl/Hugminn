@@ -31,6 +31,23 @@ object ExternalDisplay {
         .distinctBy { Triple(it.physicalWidth, it.physicalHeight, Math.round(it.refreshRate)) }
         .sortedWith(compareByDescending<android.view.Display.Mode> { it.physicalWidth * it.physicalHeight }.thenByDescending { it.refreshRate })
 
+    // the DP connector forced off and back to detection – like pulling the cable and plugging it in
+    private const val REPLUG = """for s in /sys/class/drm/card*-DP-*/status; do
+  [ -e "${'$'}s" ] || continue
+  echo off > "${'$'}s"; sleep 1.5; echo detect > "${'$'}s"; sleep 1
+  echo "${'$'}s: ${'$'}(cat "${'$'}s")"
+done
+"""
+
+    /** Plugs the monitor in anew, in software (root). Blocking – call off the UI thread. */
+    fun replugNow(): String {
+        val out = Root.script("ext-replug", REPLUG)?.let { Root.execLong(it, 8_000) }.orEmpty()
+        Glyphs.note("monitor neu verbunden · ${out.replace('\n', ' ').take(160)}")
+        return out
+    }
+
+    fun replug(ctx: Context, then: () -> Unit) = Thread { replugNow(); Thread.sleep(1500); then() }.start()
+
     /**
      * Sets the mode Android uses for the monitor (root, Android's own display command); null = back to the
      * monitor's preferred one. [then] gets the command's answer.
@@ -47,6 +64,8 @@ object ExternalDisplay {
                 else "cmd display set-user-preferred-display-mode ${m.physicalWidth} ${m.physicalHeight} ${m.refreshRate} $id"
             val out = Root.exec("$cmd 2>&1; echo rc=$?", 5_000).orEmpty()
             Glyphs.note("monitor modus · $cmd → ${out.take(120)}")
+            // Retroid takes the new values only when the monitor is plugged in anew: do that in software
+            if (retroid.isNotEmpty()) replugNow()
             // what the monitor shows 2 s later (a new display id means it was set up anew)
             Thread.sleep(2000)
             Glyphs.note("monitor danach · ${Displays.external(ctx)?.let { "#${it.id} ${it.width}x${it.height}" } ?: "weg"} · ${label(ctx)}")
