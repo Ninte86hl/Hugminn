@@ -39,7 +39,9 @@ Last updated: 2026-11-27, test.286.
 
 ## External monitor (all devices except the Pocket Classic)
 
-- [ ] **test.299:** tile "Externer Bildschirm" appears when a monitor is plugged in and shows resolution · Hz.
-- [ ] **Resolution and refresh rate:** menu lists the monitor's modes; choosing one switches (Android's display command); "Automatisch" goes back. Test on a Retroid and an AYN device.
+- [x] **test.299:** tile "Externer Bildschirm" appears when a monitor is plugged in and shows resolution · Hz.
+- [x] **Resolution and refresh rate on Retroid (Duo, test.305):** Hugminn writes Retroid's dp values and re-plugs the DP connector in software; 75 Hz and 144 Hz confirmed.
+- [ ] **Resolution and refresh rate on AYN:** Android's display command (+ re-plug) – not tested yet.
+- [ ] **"Neu verbinden"** after a change in Retroid's Connect TV.
 - [ ] **Duo/Thor with a monitor:** the monitor is not taken for the lower screen (Home, brightness, badges still on the built-in lower screen).
 - [ ] Retroid: Connect TV switches still in the menu.
