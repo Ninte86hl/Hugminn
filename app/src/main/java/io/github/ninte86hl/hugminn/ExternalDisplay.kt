@@ -26,6 +26,21 @@ object ExternalDisplay {
     /** "1920×1080 · 60 Hz" of the mode in use. */
     fun label(ctx: Context): String? = display(ctx)?.mode?.let { "${it.physicalWidth}×${it.physicalHeight} · ${Math.round(it.refreshRate)} Hz" }
 
+    /** Sizes worth offering: 720p, 1080p, 1440p, 2160p – also the ultrawide ones of the same height. */
+    private val heights = setOf(720, 1080, 1440, 2160)
+    /** Rates worth offering. */
+    private val rates = setOf(60, 75, 90, 100, 120, 144, 165, 240)
+
+    fun sizeName(w: Int, h: Int) = when (h) {
+        720 -> "720p"; 1080 -> "1080p"; 1440 -> "1440p (2K)"; 2160 -> "2160p (4K)"; else -> "${h}p"
+    } + if (w * 9 > h * 17) " · ${w}×$h" else ""
+
+    /** The common modes the monitor offers (sizes and rates above). */
+    fun commonModes(ctx: Context): List<android.view.Display.Mode> = modes(ctx).filter { it.physicalHeight in heights && Math.round(it.refreshRate) in rates }
+
+    /** Whether Android reports adaptive refresh (VRR) for the monitor (Android 16+), else null. */
+    fun vrr(ctx: Context): Boolean? = runCatching { display(ctx)?.javaClass?.getMethod("hasArrSupport")?.invoke(display(ctx)) as? Boolean }.getOrNull()
+
     /** The monitor's modes, biggest first, one per size and rate. */
     fun modes(ctx: Context): List<android.view.Display.Mode> = display(ctx)?.supportedModes.orEmpty()
         .distinctBy { Triple(it.physicalWidth, it.physicalHeight, Math.round(it.refreshRate)) }
@@ -126,7 +141,7 @@ done
             "settings list global | grep -iE 'display|hdmi|dp_'\n" +
             "cmd display get-user-preferred-display-mode 2>&1 | head -n 3\n" +
             "for f in /sys/class/drm/*/modes /sys/class/drm/*/status; do [ -e \"\$f\" ] && echo \"\$f: \$(head -c 300 \$f | tr '\\n' ' ')\"; done\n"
-        return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected):\n" +
+        return "Externer Bildschirm (Retroid meldet verbunden=$retroidConnected, VRR=${hugCtx?.let { vrr(it) }}):\n" +
             (hugCtx?.let { "Handheld Settings: ${retroidActivities(it).joinToString(", ") { a -> a.substringAfterLast('.') }}\n" } ?: "") +
             (Root.script("ext-describe", body)?.let { Root.execLong(it, 8_000) } ?: "-")
     }
