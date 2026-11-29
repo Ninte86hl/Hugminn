@@ -10,6 +10,10 @@ package io.github.ninte86hl.hugminn
 object RetroArch {
     fun isRa(pkg: String?) = pkg?.startsWith("com.retroarch") == true
 
+    /** The installed RetroArch (64-bit first). */
+    fun installed(ctx: android.content.Context) = listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
+        .firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }
+
     /** A network command to RetroArch on its default port (from the app; root sends from the shell in [quit]). */
     fun send(cmd: String) = kotlin.concurrent.thread {
         runCatching {
@@ -50,8 +54,8 @@ done
      * Returns a message for the user.
      */
     fun enableNetCmd(pkg: String): String {
-        if (running(pkg)) return t("RetroArch läuft noch. Entweder in RetroArch: Einstellungen → Netzwerk → Netzwerkbefehle an – oder RetroArch beenden und hier noch einmal wählen.",
-            "RetroArch is still running. Either in RetroArch: Settings → Network → Network Commands on – or quit RetroArch and choose this again.")
+        if (running(pkg)) return t("RetroArch läuft gerade – bitte RetroArch einmal beenden und den Schalter aus- und wieder einschalten.",
+            "RetroArch is running – please quit RetroArch once and switch this off and on again.")
         val st = status(pkg)
         val f = st.cfg ?: return t("RetroArch-Konfiguration nicht gefunden", "RetroArch's config not found")
         val q = Root.quote(f)

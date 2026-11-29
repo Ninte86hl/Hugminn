@@ -372,7 +372,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 svc.ui.post {
                     // switcher already closed: only end the task, as X did before
                     if (fallback) { removeTask(a); Snapshots.remove(svc, a.pkg); synchronized(this) { known.removeAll { it.pkg == a.pkg } } }
-                    else Notice.show(svc, t("Erst Y → Sauberes Beenden einrichten", "First Y → Set up clean quit"), corner = true)
+                    else Notice.show(svc, t("Erst in Hugminn einschalten: Tasten → RetroArch: Home beendet das Spiel", "Switch it on in Hugminn first: Buttons → RetroArch: Home quits the game"), corner = true)
                 }
                 return@Thread
             }
@@ -492,14 +492,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         if (RetroArch.isRa(a.pkg) && Root.available()) {
             items += t("Spiel sauber beenden", "Quit game cleanly") to { raQuit(a) }
-            items += t("Sauberes Beenden einrichten", "Set up clean quit") to {
-                Thread { val m = RetroArch.enableNetCmd(a.pkg); svc.ui.post { Notice.show(svc, m, corner = true) } }.start()
-            }
-            val on = svc.prefs.raQuitOnHome
-            items += (if (on) t("Home beendet Spiel: an", "Home quits game: on") else t("Home beendet Spiel: aus", "Home quits game: off")) to {
-                svc.prefs.raQuitOnHome = !on
-                Notice.show(svc, if (!on) t("Home beendet RetroArch-Spiele jetzt sauber", "Home now quits RetroArch games cleanly") else t("Home lässt RetroArch-Spiele offen", "Home leaves RetroArch games open"), corner = true)
-            }
         }
         items += tr("App-Info") to {
             close(back = false)
