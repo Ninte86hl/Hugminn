@@ -68,7 +68,7 @@ logcat -d -v brief 2>/dev/null | grep -iE 'retroarch' | grep -iE 'config|command
 
     /** The built-in controller (a real gamepad, not a virtual device). */
     private fun padName(): String? = android.view.InputDevice.getDeviceIds().mapNotNull { android.view.InputDevice.getDevice(it) }
-        .filter { !it.isVirtual && it.sources and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD && !it.name.contains("Virtual", true) }
+        .filter { d -> !d.isVirtual && (d.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD && !d.name.contains("Virtual", true) }
         .sortedBy { if (it.name.contains("Retroid", true) || it.name.contains("AYN", true) || it.name.contains("Odin", true)) 0 else 1 }
         .firstOrNull()?.name
 
