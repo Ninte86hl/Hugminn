@@ -28,9 +28,12 @@ object RetroArch {
         override fun toString() = "cfg=$cfg netCmd=$netCmd port=$port autoSave=$autoSave autoLoad=$autoLoad"
     }
 
-    private const val STATUS = """for f in "/storage/emulated/0/Android/data/${'$'}1/files/retroarch.cfg" "/data/data/${'$'}1/retroarch.cfg" "/data/data/${'$'}1/files/retroarch.cfg" "/storage/emulated/0/RetroArch/retroarch.cfg"; do
-  if [ -f "${'$'}f" ]; then echo "F=${'$'}f"; grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load) ' "${'$'}f"; exit 0; fi
-done
+    // the newest retroarch.cfg among the usual places (root sees Android/data under /data/media too)
+    private const val STATUS = """f=${'$'}(ls -t /data/media/0/Android/data/${'$'}1/files/retroarch.cfg /storage/emulated/0/Android/data/${'$'}1/files/retroarch.cfg /data/data/${'$'}1/retroarch.cfg /data/data/${'$'}1/files/retroarch.cfg /data/media/0/RetroArch/retroarch.cfg /storage/emulated/0/RetroArch/retroarch.cfg 2>/dev/null | head -n 1)
+[ -z "${'$'}f" ] && f=${'$'}(find /data/media/0/Android/data/${'$'}1 /data/data/${'$'}1 /data/media/0/RetroArch -maxdepth 4 -name retroarch.cfg 2>/dev/null | head -n 1)
+[ -n "${'$'}f" ] || { echo "F="; exit 0; }
+echo "F=${'$'}f"
+grep -E '^(network_cmd_enable|network_cmd_port|savestate_auto_save|savestate_auto_load) ' "${'$'}f"
 """
 
     /** Reads RetroArch's config (root). */
@@ -73,17 +76,16 @@ done
         Thread {
             val t0 = android.os.SystemClock.uptimeMillis()
             val st = status(pkg)
-            if (!st.netCmd) {
-                Glyphs.note("retroarch quit · netzwerkbefehle aus")
-                svc.ui.post { then(false) }
-                return@Thread
-            }
-            val sent = Root.exec("echo -n QUIT | toybox nc -u -w 1 127.0.0.1 ${st.port}; echo rc=$?", 3_000)
-            Glyphs.note("retroarch quit · gesendet (${st.port}) → ${sent?.takeLast(20)} · $st")
+            // the config may not say it yet (RetroArch writes it only when it quits): try anyway
+            if (!st.netCmd) Glyphs.note("retroarch quit · laut Konfiguration aus, versuche trotzdem · $st")
+            val ports = listOf(st.port, 55355).distinct().joinToString(" ")
+            val sent = Root.exec("for p in $ports; do echo -n QUIT | toybox nc -u -w 1 127.0.0.1 \$p; done; echo rc=$?", 4_000)
+            Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
             var gone = false
             while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
                 Thread.sleep(300)
-                if (!running(pkg)) { gone = true; break }
+                // gone: the process ended, or its window left (Android may keep the process cached)
+                if (!running(pkg) || svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != pkg) { gone = true; break }
             }
             Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
             svc.ui.post { then(gone) }
