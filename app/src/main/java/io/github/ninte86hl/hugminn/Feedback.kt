@@ -218,7 +218,7 @@ object Feedback {
                     appendLine(Crash.last(ctx) ?: "Kein Fehler gespeichert.")
                     if (LedFx.diag.isNotEmpty()) { appendLine(); appendLine("LED-Test:"); appendLine(LedFx.diag) }
                 }.toByteArray()
-                val log = (Root.execLong("logcat -d -b main,system,crash,events -v time -t 6000", 30_000)
+                val log = (Root.execLong("logcat -d -b main,system,crash,events -v time -t 5000 | grep -v -E 'libsigchain|AppOps|GoogleInputMethod|ANDR-PWR-OPT|viewroot_draw|servicetracker' | tail -n 2500", 45_000)
                     ?: "Systemprotokoll nicht lesbar (kein Root-Dienst).").toByteArray()
                 val total = info.size + log.size
                 var ok = put(token, "$base.txt", info, "Error report ($where)") { sent ->
