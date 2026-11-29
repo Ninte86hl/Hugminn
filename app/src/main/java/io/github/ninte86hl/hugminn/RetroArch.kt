@@ -66,15 +66,24 @@ done
      * Returns a message for the user.
      */
     fun enableNetCmd(pkg: String): String {
-        if (running(pkg)) return t("RetroArch läuft gerade – bitte RetroArch einmal beenden und den Schalter aus- und wieder einschalten.",
-            "RetroArch is running – please quit RetroArch once and switch this off and on again.")
-        val st = status(pkg)
-        val f = st.cfg ?: return t("RetroArch-Konfiguration nicht gefunden", "RetroArch's config not found")
-        val q = Root.quote(f)
-        Root.exec("grep -q '^network_cmd_enable' $q && { sed 's/^network_cmd_enable = .*/network_cmd_enable = \"true\"/' $q > /data/local/tmp/hugminn-ra.cfg && cat /data/local/tmp/hugminn-ra.cfg > $q; rm -f /data/local/tmp/hugminn-ra.cfg; } || echo 'network_cmd_enable = \"true\"' >> $q", 6_000)
+        if (running(pkg)) return t("RetroArch läuft noch (auch im Hintergrund). Im Game Switcher die RetroArch-Karte mit X schließen, dann den Schalter aus- und wieder einschalten.",
+            "RetroArch is still running (maybe in the background). Close its card in the game switcher with X, then switch this off and on again.")
+        val out = Root.script("ra-enable", ENABLE)?.let { Root.execLong("$it ${Root.quote(pkg)}", 8_000) }.orEmpty()
+        Glyphs.note("retroarch einrichten · ${out.replace('\n', ' ').take(400)}")
         return if (status(pkg).netCmd) t("Sauberes Beenden eingerichtet", "Clean quit set up")
         else t("Konnte nicht eingeschaltet werden", "Could not be switched on")
     }
+
+    // network commands on, port 55355, in every retroarch.cfg found; rewritten in place (owner stays RetroArch's)
+    private const val ENABLE = """for f in ${'$'}(find /data/media/0/Android/data/${'$'}1 /data/data/${'$'}1 /data/media/0/RetroArch -maxdepth 4 -name retroarch.cfg 2>/dev/null); do
+  grep -v -E '^(network_cmd_enable|network_cmd_port) ' "${'$'}f" > /data/local/tmp/hugminn-ra.cfg || continue
+  echo 'network_cmd_enable = "true"' >> /data/local/tmp/hugminn-ra.cfg
+  echo 'network_cmd_port = "55355"' >> /data/local/tmp/hugminn-ra.cfg
+  cat /data/local/tmp/hugminn-ra.cfg > "${'$'}f"
+  echo "${'$'}f: ${'$'}(grep -E '^network_cmd_(enable|port) ' "${'$'}f" | tr '\n' ' ')"
+done
+rm -f /data/local/tmp/hugminn-ra.cfg
+"""
 
     /**
      * Sends QUIT and waits until RetroArch has gone (up to [waitMs]). RetroArch must still be in front:
