@@ -2430,8 +2430,8 @@ class ControlCenter(private val svc: HugminnService) {
     private fun externalMenu(select: Int = -1) {
         val entries = mutableListOf<MenuEntry>()
         // resolution and refresh rate: Android's own modes of the monitor (root sets them)
-        if (rootOk && ExternalDisplay.modes(svc).size > 1) entries += MenuEntry(t("Auflösung und Bildrate", "Resolution and refresh rate"), hint = ExternalDisplay.label(svc)) { monitorModes() }
-        if (Device.isRetroid && rootOk) ExternalDisplay.switches.forEach { (key, name) ->
+        if (Root.available() && ExternalDisplay.modes(svc).size > 1) entries += MenuEntry(t("Auflösung und Bildrate", "Resolution and refresh rate"), hint = ExternalDisplay.label(svc)) { monitorModes() }
+        if (Device.isRetroid && Root.available()) ExternalDisplay.switches.forEach { (key, name) ->
             val on = Device.sysOn(svc, key)
             entries += MenuEntry(name, checked = on) { Device.setSys(key, if (on) "0" else "1") { svc.ui.post { externalMenu(entries.indexOfFirst { it.label == name }) } } }
         }
