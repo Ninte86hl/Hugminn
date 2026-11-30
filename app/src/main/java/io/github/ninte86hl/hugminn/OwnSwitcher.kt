@@ -1277,14 +1277,17 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
 
         private fun selectedChanged(pkg: String?, cover: Bitmap?) {
-            if (pkg == glowFor) return
-            glowFor = pkg
+            // also when the cover arrives later for the same game
+            val key = "$pkg|${cover != null}"
+            if (key == glowFor) return
+            val samePkg = glowFor?.substringBefore('|') == pkg
+            glowFor = key
             val target = cover?.let { colourOf(it) } ?: 0x00000000
             glowAnim?.cancel()
             glowAnim = android.animation.ValueAnimator.ofArgb(glow, target).apply {
                 duration = 350; addUpdateListener { glow = it.animatedValue as Int; invalidate() }; start()
             }
-            android.animation.ValueAnimator.ofFloat(0.96f, 1.03f, 1f).apply {
+            if (!samePkg) android.animation.ValueAnimator.ofFloat(0.96f, 1.03f, 1f).apply {
                 duration = 260; addUpdateListener { pop = it.animatedValue as Float; invalidate() }; start()
             }
         }
