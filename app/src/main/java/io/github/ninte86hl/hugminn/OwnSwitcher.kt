@@ -31,6 +31,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 /** An app in Hugminn's own switcher: package and (if known) Android's task id. */
@@ -764,6 +765,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.logoOnly = kind == "logo"
             c.lastShot = svc.prefs.switcherLastShot
             c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
+            c.factsOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.factsFor(svc, pkg) { carousel?.invalidate() } }
+            c.systemOf = { pkg -> GameTitle.romPaths[pkg]?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() && Apps.typeOf(pkg) != AppType.APP } }
             c.infoOf = { pkg ->
                 if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
                     fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
@@ -1211,7 +1214,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = 0xDDFFFFFF.toInt() }
 
         private fun consoleFrame(i: Int): Pair<RectF, Float> {
-            val big = min(height * 0.66f, width * 0.36f)
+            val big = min(height * 0.58f, width * 0.34f)
             val small = 0.5f
             val gap = context.dp(26).toFloat()
             val d = i - pos
@@ -1221,14 +1224,84 @@ class OwnSwitcher(private val svc: HugminnService) {
             val next = big * small + gap
             val off = if (ad <= 1f) ad * first else first + (ad - 1f) * next
             val cx = width / 2f + Math.signum(d) * off
-            val cy = height * 0.42f
+            val cy = height * 0.45f
             val s2 = big * scale / 2f
             return RectF(cx - s2, cy - s2, cx + s2, cy + s2) to scale
+        }
+
+        // ---- look: a glow in the cover's colour, shadow and reflection, a system plate, a small pop
+        var factsOf: (String) -> String? = { null }
+        var systemOf: (String) -> String? = { null }
+        private val glowColors = HashMap<Bitmap, Int>()
+        private var glow = 0
+        private var glowAnim: android.animation.ValueAnimator? = null
+        private var glowFor: String? = null
+        private var pop = 1f
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt(); setShadowLayer(ctx.dp(18).toFloat(), 0f, ctx.dp(10).toFloat(), 0xAA000000.toInt()) }
+        private val reflectPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val fadePaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+        private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val plateText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = ctx.resources.displayMetrics.scaledDensity * 11f; typeface = android.graphics.Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
+        }
+        private val factPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xDDFFFFFF.toInt(); textAlign = Paint.Align.CENTER; textSize = ctx.resources.displayMetrics.scaledDensity * 12f
+            setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+        }
+        private val camera = android.graphics.Camera()
+        private val tilt = android.graphics.Matrix()
+
+        /** The cover's strongest colour (a few samples, once per picture). */
+        private fun colourOf(b: Bitmap): Int = glowColors.getOrPut(b) {
+            runCatching {
+                val small = Bitmap.createScaledBitmap(b, 12, 12, true)
+                var best = 0xFF4A6FA5.toInt(); var score = -1f
+                val hsv = FloatArray(3)
+                for (y in 0 until 12) for (x in 0 until 12) {
+                    val p = small.getPixel(x, y)
+                    android.graphics.Color.colorToHSV(p, hsv)
+                    val sc = hsv[1] * (0.35f + hsv[2]) * (if (hsv[2] < 0.2f) 0.2f else 1f)
+                    if (sc > score) { score = sc; best = p }
+                }
+                android.graphics.Color.colorToHSV(best, hsv); hsv[2] = hsv[2].coerceIn(0.45f, 0.85f)
+                android.graphics.Color.HSVToColor(hsv)
+            }.getOrDefault(0xFF4A6FA5.toInt())
+        }
+
+        private fun systemColour(sys: String): Int = when (sys.lowercase()) {
+            "nes", "fds", "famicom" -> 0xFFC0392B.toInt(); "snes", "sfc" -> 0xFF6C5CE7.toInt()
+            "gb" -> 0xFF7A8B3A.toInt(); "gbc" -> 0xFF8E44AD.toInt(); "gba" -> 0xFF3F51B5.toInt()
+            "n64" -> 0xFF2E8B57.toInt(); "nds" -> 0xFF607D8B.toInt(); "psx", "ps1" -> 0xFF546E7A.toInt()
+            "megadrive", "genesis", "md" -> 0xFF263238.toInt(); else -> 0xFF37474F.toInt()
+        }
+
+        private fun selectedChanged(pkg: String?, cover: Bitmap?) {
+            if (pkg == glowFor) return
+            glowFor = pkg
+            val target = cover?.let { colourOf(it) } ?: 0x00000000
+            glowAnim?.cancel()
+            glowAnim = android.animation.ValueAnimator.ofArgb(glow, target).apply {
+                duration = 350; addUpdateListener { glow = it.animatedValue as Int; invalidate() }; start()
+            }
+            android.animation.ValueAnimator.ofFloat(0.96f, 1.03f, 1f).apply {
+                duration = 260; addUpdateListener { pop = it.animatedValue as Float; invalidate() }; start()
+            }
         }
 
         private fun drawConsole(c: Canvas) {
             val order = apps.indices.sortedByDescending { abs(it - pos) }
             val rr = context.dp(26).toFloat()
+            // the glow behind the selected game, in its cover's colour
+            val selPkg = apps.getOrNull(Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0)))?.pkg
+            selectedChanged(selPkg, selPkg?.let { coverOf(it) })
+            if (android.graphics.Color.alpha(glow) > 0) {
+                val (gb, _) = consoleFrame(Math.round(pos))
+                val rad = max(width, height) * 0.55f
+                glowPaint.shader = android.graphics.RadialGradient(gb.centerX(), gb.centerY(), rad,
+                    intArrayOf((glow and 0x00FFFFFF) or 0x99000000.toInt(), (glow and 0x00FFFFFF) or 0x33000000, 0x00000000), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
+            }
             for (i in order) {
                 val (box, scale) = consoleFrame(i)
                 if (i == liftIndex && lift < 0f) box.offset(0f, lift)
@@ -1237,12 +1310,37 @@ class OwnSwitcher(private val svc: HugminnService) {
                 val near = abs(i - pos) < 0.5f
                 val cover = coverOf(pkg)
                 // the card takes the cover's own shape (a portrait box stays whole), inside the square slot
-                val r = if (cover != null && !logoOnly) {
+                val r0 = if (cover != null && !logoOnly) {
                     val a = (cover.width / cover.height.toFloat()).coerceIn(0.6f, 1.8f)
                     if (a < 1f) RectF(box.centerX() - box.height() * a / 2, box.top, box.centerX() + box.height() * a / 2, box.bottom)
                     else RectF(box.left, box.centerY() - box.width() / a / 2, box.right, box.centerY() + box.width() / a / 2)
                 } else box
+                val r = if (near) RectF(r0).apply { val dx = width() * (pop - 1f) / 2; val dy = height() * (pop - 1f) / 2; inset(-dx, -dy) } else r0
+                // the others lean back a little (cover flow)
+                val d = i - pos
+                c.save()
+                if (!near) {
+                    camera.save(); camera.rotateY(if (d > 0) -24f else 24f); camera.getMatrix(tilt); camera.restore()
+                    tilt.preTranslate(-r.centerX(), -r.centerY()); tilt.postTranslate(r.centerX(), r.centerY())
+                    c.concat(tilt)
+                }
                 val path = Path().apply { addRoundRect(r, rr * scale, rr * scale, Path.Direction.CW) }
+                if (near) {
+                    c.drawRoundRect(r, rr, rr, shadowPaint)
+                    // a soft reflection on the floor
+                    if (cover != null && !logoOnly) {
+                        val rh = r.height() * 0.28f
+                        val rf = RectF(r.left, r.bottom + context.dp(6), r.right, r.bottom + context.dp(6) + r.height())
+                        val layer = c.saveLayer(rf.left, rf.top, rf.right, rf.top + rh, null)
+                        c.save(); c.scale(1f, -1f, rf.centerX(), rf.centerY())
+                        reflectPaint.alpha = 90
+                        c.drawBitmap(cover, null, rf, reflectPaint)
+                        c.restore()
+                        fadePaint.shader = android.graphics.LinearGradient(0f, rf.top, 0f, rf.top + rh, 0x88000000.toInt(), 0x00000000, android.graphics.Shader.TileMode.CLAMP)
+                        c.drawRect(rf.left, rf.top, rf.right, rf.top + rh, fadePaint)
+                        c.restoreToCount(layer)
+                    }
+                }
                 c.save(); c.clipPath(path)
                 if (cover != null) {
                     if (logoOnly) { c.drawRect(r, cardFill); val fit = fitInto(cover, r, 0.12f); c.drawBitmap(cover, null, fit, bmpPaint) }
@@ -1260,6 +1358,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     dim.color = ((k * 130).toInt() shl 24)
                     c.drawRect(r, dim)
                 }
+                c.restore()
                 c.restore()
                 if (!near) {
                     val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
@@ -1292,8 +1391,20 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawRoundRect(br, h / 2, h / 2, badgeFill)
                     c.drawText(label, br.left + p, br.bottom - p * 0.9f, badgeText)
                 }
-                // play time under the cover
-                infoOf(pkg)?.let { c.drawText(it, box.centerX(), box.bottom + infoPaint.textSize * 2.1f, infoPaint) }
+                // the system's plate above the cover
+                systemOf(pkg)?.let { sys ->
+                    val label = sys.uppercase()
+                    val pw = plateText.measureText(label) + context.dp(16)
+                    val ph = plateText.textSize + context.dp(8)
+                    val pr = RectF(r.centerX() - pw / 2, r.top - ph - context.dp(10), r.centerX() + pw / 2, r.top - context.dp(10))
+                    platePaint.color = systemColour(sys)
+                    c.drawRoundRect(pr, ph / 2, ph / 2, platePaint)
+                    c.drawText(label, pr.centerX(), pr.bottom - (ph - plateText.textSize) / 2 - context.dp(1), plateText)
+                }
+                // play time and year · publisher under the cover (over the reflection)
+                var y = box.bottom + infoPaint.textSize * 2.1f
+                infoOf(pkg)?.let { c.drawText(it, box.centerX(), y, infoPaint); y += factPaint.textSize * 1.6f }
+                factsOf(pkg)?.let { c.drawText(it, box.centerX(), y, factPaint) }
             }
         }
 
@@ -1411,7 +1522,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Distance between two neighbouring cards (for dragging). */
         private fun pitch(): Float {
-            if (console) { val big = min(height * 0.66f, width * 0.36f); return big * 0.5f + context.dp(26) }
+            if (console) { val big = min(height * 0.58f, width * 0.34f); return big * 0.5f + context.dp(26) }
             val h = height * tall
             val w = min(h * 16f / 9f, width * wide)
             return w * 0.66f + context.dp(22)
