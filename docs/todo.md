@@ -121,3 +121,11 @@ See [tests.md](tests.md).
 - Next: Hugminn tracks sessions itself (both screens, two RetroArch apps), a queue file, entries written in the order the games ended, retried on failure; Cocoon's own Game Session off. Game found by ROM file name + system folder (`games.fileName`, `platformId`).
 - Unused screen dimmed with the game's artwork: `SD/Cocoon/downloaded_media/<system>/{hero,logo,icon}/<ROM name>.png|jpg` (also `games.heroLocal/logoLocal`).
 - Make the test entry robust: the switcher menu misses it while the game title is still being looked up.
+
+## RetroArch quick menu in the game switcher (like RDS)
+
+- Y on a RetroArch card: save state, load state, slot −/+, reset (core restart), RetroArch menu, maybe pause/fast forward.
+- Same way as the clean quit: bring RetroArch to the front, then press the hotkey combination on the real controller (`sendevent` to `/dev/input/eventN`, see `RetroArch.quit`). Injected keys from a "virtual" device are ignored by RetroArch.
+- The combinations come from `retroarch.cfg` (`input_enable_hotkey_btn`, `input_save_state_btn`, `input_load_state_btn`, `input_state_slot_increase/decrease_btn`, `input_reset_btn`, `input_menu_toggle_btn` …). Missing ones Hugminn could add itself – only while RetroArch is closed, it rewrites the file when it quits.
+- No answer from RetroArch this way: its own on-screen message shows whether it worked.
+- Later: look again whether something was missed with the network commands (`network_cmd_enable`, port 55355) – with them Hugminn could also ask for the state (`GET_STATUS`) and the current slot.
