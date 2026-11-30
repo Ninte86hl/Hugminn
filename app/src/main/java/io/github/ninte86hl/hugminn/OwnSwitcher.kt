@@ -772,15 +772,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.logoOnly = kind == "logo"
             c.lastShot = svc.prefs.switcherLastShot
             c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
-            c.infoOf = { pkg ->
-                if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
-                    fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
-                    listOfNotNull(
-                        if (today > 0) t("Heute ${hm(today)}", "Today ${hm(today)}") else null,
-                        if (total > 0) t("Gesamt ${hm(total)}", "Total ${hm(total)}") else null,
-                        if (week > 0) t("$week× diese Woche", "$week× this week") else null,
-                    ).joinToString(" · ").ifEmpty { null }
-                }
+            // no play time here: the switcher stays calm (the companion screen shows it)
             }
             // one picture only (no artwork background as well): calmer, and lighter on the device
         }
@@ -1261,7 +1253,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = 0xDDFFFFFF.toInt() }
 
         private fun consoleFrame(i: Int): Pair<RectF, Float> {
-            val big = min(height * 0.58f, width * 0.34f)
+            val big = min(height * 0.74f, width * 0.42f)
             val small = 0.5f
             val gap = context.dp(26).toFloat()
             val d = i - pos
@@ -1271,7 +1263,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             val next = big * small + gap
             val off = if (ad <= 1f) ad * first else first + (ad - 1f) * next
             val cx = width / 2f + Math.signum(d) * off
-            val cy = height * 0.45f
+            val cy = height * 0.47f
             val s2 = big * scale / 2f
             return RectF(cx - s2, cy - s2, cx + s2, cy + s2) to scale
         }
@@ -1300,7 +1292,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG)
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         /** The emulator's icon as a round mark on the covers. */
-        var badges = true
+        var badges = false
         private val tilt = android.graphics.Matrix()
 
         /** The cover's strongest colour (a few samples, once per picture). */
@@ -1572,7 +1564,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Distance between two neighbouring cards (for dragging). */
         private fun pitch(): Float {
-            if (console) { val big = min(height * 0.58f, width * 0.34f); return big * 0.5f + context.dp(26) }
+            if (console) { val big = min(height * 0.74f, width * 0.42f); return big * 0.5f + context.dp(26) }
             val h = height * tall
             val w = min(h * 16f / 9f, width * wide)
             return w * 0.66f + context.dp(22)
