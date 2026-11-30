@@ -767,7 +767,11 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.infoOf = { pkg ->
                 if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
                     fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
-                    t("Heute ${hm(today)} · Gesamt ${hm(total)}", "Today ${hm(today)} · Total ${hm(total)}") + if (week > 0) t(" · $week× diese Woche", " · $week× this week") else ""
+                    listOfNotNull(
+                        if (today > 0) t("Heute ${hm(today)}", "Today ${hm(today)}") else null,
+                        if (total > 0) t("Gesamt ${hm(total)}", "Total ${hm(total)}") else null,
+                        if (week > 0) t("$week× diese Woche", "$week× this week") else null,
+                    ).joinToString(" · ").ifEmpty { null }
                 }
             }
             // one picture only (no artwork background as well): calmer, and lighter on the device
@@ -1226,20 +1230,23 @@ class OwnSwitcher(private val svc: HugminnService) {
             val order = apps.indices.sortedByDescending { abs(it - pos) }
             val rr = context.dp(26).toFloat()
             for (i in order) {
-                val (r, scale) = consoleFrame(i)
-                if (i == liftIndex && lift < 0f) r.offset(0f, lift)
-                if (r.right < 0 || r.left > width) continue
+                val (box, scale) = consoleFrame(i)
+                if (i == liftIndex && lift < 0f) box.offset(0f, lift)
+                if (box.right < 0 || box.left > width) continue
                 val pkg = apps[i].pkg
                 val near = abs(i - pos) < 0.5f
+                val cover = coverOf(pkg)
+                // the card takes the cover's own shape (a portrait box stays whole), inside the square slot
+                val r = if (cover != null && !logoOnly) {
+                    val a = (cover.width / cover.height.toFloat()).coerceIn(0.6f, 1.8f)
+                    if (a < 1f) RectF(box.centerX() - box.height() * a / 2, box.top, box.centerX() + box.height() * a / 2, box.bottom)
+                    else RectF(box.left, box.centerY() - box.width() / a / 2, box.right, box.centerY() + box.width() / a / 2)
+                } else box
                 val path = Path().apply { addRoundRect(r, rr * scale, rr * scale, Path.Direction.CW) }
                 c.save(); c.clipPath(path)
-                val cover = coverOf(pkg)
                 if (cover != null) {
-                    val sr = cover.width / cover.height.toFloat()
-                    val src = if (sr > 1f) { val w = cover.height; Rect((cover.width - w) / 2, 0, (cover.width + w) / 2, cover.height) }
-                        else { val h = cover.width; Rect(0, (cover.height - h) / 2, cover.width, (cover.height + h) / 2) }
                     if (logoOnly) { c.drawRect(r, cardFill); val fit = fitInto(cover, r, 0.12f); c.drawBitmap(cover, null, fit, bmpPaint) }
-                    else c.drawBitmap(cover, src, r, bmpPaint)
+                    else c.drawBitmap(cover, null, r, bmpPaint)
                 } else {
                     c.drawRect(r, cardFill)
                     val icon = icons.getOrPut(pkg) { Apps.icon(context, pkg) }
@@ -1255,8 +1262,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 c.restore()
                 if (!near) {
-                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, r.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
-                    c.drawText(label, r.centerX(), r.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
+                    c.drawText(label, box.centerX(), box.bottom + labelPaint.textSize * 1.5f, labelPaint)
                     continue
                 }
                 if (marked) {
@@ -1286,7 +1293,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawText(label, br.left + p, br.bottom - p * 0.9f, badgeText)
                 }
                 // play time under the cover
-                infoOf(pkg)?.let { c.drawText(it, r.centerX(), r.bottom + infoPaint.textSize * 2.1f, infoPaint) }
+                infoOf(pkg)?.let { c.drawText(it, box.centerX(), box.bottom + infoPaint.textSize * 2.1f, infoPaint) }
             }
         }
 
