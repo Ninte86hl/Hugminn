@@ -441,74 +441,84 @@ chown "${'$'}U:${'$'}U" "${'$'}O"/c.db* && chmod 600 "${'$'}O"/c.db* && echo ok
     /**
      * Test builds: writes ONE play session of 5 minutes for the game [pkg] is running into Cocoon's own
      * database, the way Cocoon writes its sessions (table game_sessions, plus the game's totals). Before
-     * that the whole database is copied to the SD card (Cocoon/hugminn-backup). Cocoon's folder is opened
-     * for Hugminn only for the moment of writing; owner and rights are put back afterwards.
+     * that the whole database is copied to the SD card (Cocoon/hugminn-backup). Android hides other apps'
+     * folders from Hugminn, so the writing runs as root: Hugminn's own code started with app_process
+     * ([CocoonDbTool]); afterwards the files get Cocoon's owner back.
      */
     fun cocoonTestSession(svc: HugminnService, pkg: String) {
         fun say(s: String) { Glyphs.note("cocoon-test: $s"); Notice.show(svc, s, corner = true) }
         val rom = GameTitle.romPaths[pkg] ?: return say("Cocoon-Test: kein Spiel erkannt")
         val file = rom.substringAfterLast('/')
         val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
-        val uid = android.os.Process.myUid()
-        val cmd = Root.script("cocoonopen", """
+        val job = java.io.File(svc.cacheDir, "cocoon_job.txt")
+        val end = System.currentTimeMillis()
+        val tz = java.util.TimeZone.getDefault().getOffset(end) / 60_000
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(end - 5 * 60_000L))
+        job.writeText(listOf(file, platform, pkg, (end - 5 * 60_000L).toString(), end.toString(), "5", day, tz.toString()).joinToString("\n"))
+        job.setReadable(true, false)
+        val apk = svc.applicationInfo.sourceDir
+        val cmd = Root.script("cocoonwrite", """
 P=/data/data/rip.moth.cocoonshell
 D=${'$'}P/databases
-case "${'$'}1" in
-open)
-  B=""; for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] && { B="${'$'}c/hugminn-backup/${'$'}(date +%Y%m%d-%H%M%S)"; break; }; done
-  [ -n "${'$'}B" ] || { echo "kein Cocoon-Ordner"; exit 1; }
-  mkdir -p "${'$'}B" && cp ${'$'}D/cocoon_db* "${'$'}B/" || { echo "Sicherung fehlgeschlagen"; exit 1; }
-  stat -c "%a %u" ${'$'}P ${'$'}D ${'$'}D/cocoon_db ${'$'}D/cocoon_db-wal ${'$'}D/cocoon_db-shm > ${'$'}D/../hugminn-modes 2>/dev/null
-  chmod o+x ${'$'}P ${'$'}D && chmod o+rw ${'$'}D/cocoon_db ${'$'}D/cocoon_db-wal ${'$'}D/cocoon_db-shm && chmod o+w ${'$'}D && echo "ok ${'$'}B"
-  ;;
-close)
-  O=${'$'}(stat -c %u ${'$'}P)
-  chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
-  chmod 700 ${'$'}P; chmod 771 ${'$'}D; chmod 660 ${'$'}D/cocoon_db; chmod 600 ${'$'}D/cocoon_db-wal ${'$'}D/cocoon_db-shm 2>/dev/null
-  rm -f ${'$'}D/../hugminn-modes
-  ls -la ${'$'}D | head -n 8
-  ;;
-esac
+B=""; for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] && { B="${'$'}c/hugminn-backup/${'$'}(date +%Y%m%d-%H%M%S)"; break; }; done
+[ -n "${'$'}B" ] || { echo "kein Cocoon-Ordner"; exit 1; }
+mkdir -p "${'$'}B" && cp ${'$'}D/cocoon_db* "${'$'}B/" || { echo "Sicherung fehlgeschlagen"; exit 1; }
+echo "Sicherung: ${'$'}B"
+O=${'$'}(stat -c %u ${'$'}P)
+CLASSPATH="${'$'}1" app_process /system/bin io.github.ninte86hl.hugminn.CocoonDbTool "${'$'}2" 2>&1 | tail -n 15
+chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
+ls -ln ${'$'}D | tail -n 3
 """.trimIndent() + "\n") ?: return say("Cocoon-Test: kein Root")
-        val opened = Root.execLong("$cmd open", 20_000) ?: ""
-        Glyphs.note("cocoon-test: öffnen → ${opened.take(200)}")
-        if (!opened.startsWith("ok")) { Root.execLong("$cmd close", 10_000); return say("Cocoon-Test: ${opened.ifBlank { "Öffnen fehlgeschlagen" }}") }
+        val out = Root.execLong("$cmd ${Root.quote(apk)} ${Root.quote(job.absolutePath)}", 30_000) ?: ""
+        out.lines().filter { it.isNotBlank() }.forEach { Glyphs.note("cocoon-test: ${it.take(200)}") }
+        val res = out.lines().firstOrNull { it.startsWith("ERGEBNIS") }?.removePrefix("ERGEBNIS ")
+        say("Cocoon-Test: " + (res ?: out.lines().lastOrNull { it.isNotBlank() }?.take(120) ?: "keine Antwort"))
+        job.delete()
+    }
+}
+
+/**
+ * Test builds: runs as root through app_process (no app context) and writes one session into Cocoon's
+ * database. Arguments: a job file with file name, system, emulator, start, end, minutes, day, UTC offset.
+ */
+object CocoonDbTool {
+    @JvmStatic
+    fun main(args: Array<String>) {
         try {
+            val (file, platform, pkg, start, end, minutes, day, tz) = java.io.File(args[0]).readLines().let {
+                Job(it[0], it[1], it[2], it[3].toLong(), it[4].toLong(), it[5].toInt(), it[6], it[7].toInt())
+            }
             val db = android.database.sqlite.SQLiteDatabase.openDatabase("/data/data/rip.moth.cocoonshell/databases/cocoon_db", null,
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
             try {
-                // the game: same file name, preferably on the same system
                 val game = db.rawQuery("SELECT id, displayName, platformId, fileName, subfolder, hashCrc32, hashMd5, hashSha1, hiveGameKey FROM games " +
                     "WHERE fileName = ? ORDER BY (platformId = ?) DESC LIMIT 1", arrayOf(file, platform)).use { c ->
                     if (!c.moveToFirst()) null else (0 until c.columnCount).associate { c.getColumnName(it) to c.getString(it) }
-                } ?: return say("Cocoon-Test: Spiel nicht in Cocoon gefunden ($file)")
-                val end = System.currentTimeMillis()
-                val start = end - 5 * 60_000L
+                }
+                if (game == null) { println("ERGEBNIS Spiel nicht in Cocoon gefunden ($file)"); return }
                 val sid = java.util.UUID.randomUUID().toString()
-                val tz = java.util.TimeZone.getDefault().getOffset(end) / 60_000
-                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(start))
                 val v = android.content.ContentValues().apply {
                     put("clientSessionId", sid); put("syncRevision", 1); put("hiveSyncSource", "tracked")
                     put("hiveGameKey", game["hiveGameKey"] ?: "cocoon:$sid"); put("hiveMayResurrect", 0); put("hiveUtcOffsetMinutes", tz)
                     put("gameId", game["id"]!!.toLong()); put("gameName", game["displayName"]); put("platformId", game["platformId"])
                     put("gameFileName", game["fileName"]); put("gameSubfolder", game["subfolder"])
                     put("gameHashCrc32", game["hashCrc32"]); put("gameHashMd5", game["hashMd5"]); put("gameHashSha1", game["hashSha1"])
-                    put("emulatorPackage", pkg); put("startTime", start); put("endTime", end); put("durationMinutes", 5)
+                    put("emulatorPackage", pkg); put("startTime", start); put("endTime", end); put("durationMinutes", minutes)
                     put("date", day); put("achievementUnlocksJson", "[]")
                 }
                 db.beginTransaction()
                 try {
                     val row = db.insertOrThrow("game_sessions", null, v)
-                    db.execSQL("UPDATE games SET lastPlayed = ?, playCount = playCount + 1, playTimeMinutes = playTimeMinutes + 5 WHERE id = ?", arrayOf<Any>(start, game["id"]!!.toLong()))
+                    db.execSQL("UPDATE games SET lastPlayed = ?, playCount = playCount + 1, playTimeMinutes = playTimeMinutes + ? WHERE id = ?",
+                        arrayOf<Any>(start, minutes, game["id"]!!.toLong()))
                     db.setTransactionSuccessful()
-                    Glyphs.note("cocoon-test: Sitzung $row für ${game["displayName"]} (id ${game["id"]})")
+                    println("ERGEBNIS $minutes min für ${game["displayName"]} eingetragen (Sitzung $row)")
                 } finally { db.endTransaction() }
-                say("Cocoon-Test: 5 min für ${game["displayName"]} eingetragen")
             } finally { db.close() }
         } catch (t: Throwable) {
-            say("Cocoon-Test: ${t.javaClass.simpleName}: ${t.message}")
-        } finally {
-            Glyphs.note("cocoon-test: schließen → ${Root.execLong("$cmd close", 10_000)?.take(400)}")
+            println("ERGEBNIS Fehler: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
+
+    private data class Job(val file: String, val platform: String, val pkg: String, val start: Long, val end: Long, val minutes: Int, val day: String, val tz: Int)
 }
