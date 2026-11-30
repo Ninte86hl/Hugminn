@@ -19,11 +19,36 @@ object FeedbackBubble {
     private var wmNow: WindowManager? = null
     private var shownOn = -1
     private var goNow: (() -> Unit)? = null
+    private var sendingHook: (() -> Unit)? = null
+
+    private var paintAs: ((Int) -> Unit)? = null
+    private var normal = 0
+
+    /** Tapped: red until the report is up. */
+    private fun sending(svc: HugminnService) {
+        val v = view ?: return
+        v.animate().cancel()
+        v.alpha = 1f
+        paintAs?.invoke(0xFFD93A3A.toInt())
+        svc.ui.removeCallbacksAndMessages(this)
+    }
+
+    /** Called by the report (test builds) when the upload is done: red slowly turns green, then back. */
+    fun uploaded(svc: HugminnService, ok: Boolean) = svc.ui.post {
+        val paint = paintAs ?: return@post
+        if (ok) android.animation.ValueAnimator.ofArgb(0xFFD93A3A.toInt(), 0xFF2EAD5B.toInt()).apply {
+            duration = 1500
+            addUpdateListener { paint(it.animatedValue as Int) }
+            start()
+        }
+        svc.ui.postAtTime({ paint(normal); view?.alpha = 0.75f }, this, android.os.SystemClock.uptimeMillis() + if (ok) 5_000 else 8_000)
+    }
 
     /** Report as with a tap (Select in the game switcher). False when there is no button (release builds). */
     fun trigger(): Boolean {
         val go = goNow ?: return false
         view?.animate()?.scaleX(0.8f)?.scaleY(0.8f)?.setDuration(80)?.withEndAction { view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start() }?.start()
+        sendingHook?.invoke()
         runCatching { go() }
         return true
     }
@@ -55,6 +80,7 @@ object FeedbackBubble {
         if (view != null) return
         val go = report(svc) ?: return
         goNow = go
+        sendingHook = { sending(svc) }
         val pal = Palette(svc)
         val px = Look.pixel(svc)
         val size = svc.dp(44)
@@ -64,6 +90,8 @@ object FeedbackBubble {
             addView(IconView(svc, IconView.Kind.CAMERA, 20).styled(pal, px).apply { setColor(pal.onSurface) },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
+        normal = pal.surfaceHigh
+        paintAs = { c -> v.background = Look.shape(svc, px, c, size / 2f, svc.dp(1), if (c == normal) pal.primary else c) }
         val lp = WindowManager.LayoutParams(
             size, size,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -90,6 +118,7 @@ object FeedbackBubble {
                     if (moved) svc.prefs.bubbleY = lp.y
                     else {
                         v.animate().scaleX(0.8f).scaleY(0.8f).setDuration(80).withEndAction { v.animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+                        sending(svc)
                         runCatching { go() }.onFailure { Crash.note(svc, it) }
                     }
                 }
