@@ -959,18 +959,28 @@ class OwnSwitcher(private val svc: HugminnService) {
         val m = menu
         val a = apps.getOrNull(sel)
         if (m != null) {
-            b.addView(text(a?.let { Apps.label(svc, it.pkg) } ?: tr("Optionen"), 15f, pal.onSurface, bold = true).apply { setPadding(0, 0, svc.dp(16), 0) })
-            val items = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
-            m.forEachIndexed { i, (label, _) ->
-                val on = i == menuSel
-                items.addView(text(label, 14f, if (on) pal.onPrimaryContainer else pal.onSurfaceVariant, bold = on).apply {
-                    setPadding(svc.dp(16), svc.dp(9), svc.dp(16), svc.dp(9))
-                    background = Look.shape(svc, Look.pixel(svc), if (on) pal.primaryContainer else pal.surfaceHigh, svc.dp(20).toFloat())
-                    setOnClickListener { menuSel = i; key(KeyEvent.KEYCODE_BUTTON_A) }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(8) })
+            // one option at a time, large; the others as dots below it (◀ ▶ or L1 R1 move on)
+            menuSel = menuSel.coerceIn(0, (m.size - 1).coerceAtLeast(0))
+            val big = true
+            fun arrow(s: String, d: Int) = text(s, if (big) 22f else 18f, if ((d < 0 && menuSel > 0) || (d > 0 && menuSel < m.lastIndex)) pal.onSurface else pal.outline, bold = true).apply {
+                setPadding(svc.dp(10), svc.dp(4), svc.dp(10), svc.dp(4))
+                setOnClickListener { key(if (d < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
             }
-            b.addView(android.widget.HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(items) },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
+            row.addView(arrow("‹", -1))
+            row.addView(text(m.getOrNull(menuSel)?.first ?: "", if (big) 19f else 16f, pal.onPrimaryContainer, bold = true).apply {
+                maxLines = 1
+                setPadding(svc.dp(22), svc.dp(8), svc.dp(22), svc.dp(8))
+                background = Look.shape(svc, Look.pixel(svc), pal.primaryContainer, svc.dp(22).toFloat())
+                setOnClickListener { key(KeyEvent.KEYCODE_BUTTON_A) }
+            })
+            row.addView(arrow("›", 1))
+            col.addView(row)
+            if (m.size > 1) col.addView(text(m.indices.joinToString("  ") { if (it == menuSel) "●" else "○" }, if (big) 11f else 9f, pal.onSurfaceVariant).apply {
+                gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, 0)
+            })
+            b.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Ausführen")))
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
             return
