@@ -631,6 +631,12 @@ class MainActivity : Activity() {
         row(sw, t("Konsolen-Ansicht", "Console view"), t("Das gewählte Spiel groß mit Cover, Artwork als Hintergrund und Spielzeit – die anderen nur angedeutet. Aus: die bisherige Kartenansicht mit Vorschaubildern.",
             "The selected game big with its cover, artwork as background and play time – the others only hinted. Off: the previous cards with previews."),
             { if (prefs.switcherConsole) tr("An") else tr("Aus") }) { prefs.switcherConsole = !prefs.switcherConsole }
+        if (prefs.switcherConsole) {
+            row(sw, t("Bild im Switcher", "Picture in the switcher"), t("Welches Artwork aus dem Cocoon- oder ES-DE-Ordner die Spiele zeigen.", "Which artwork from the Cocoon or ES-DE folder the games show."),
+                { when (prefs.switcherArt) { 1 -> t("Großes Bild", "Big picture"); 2 -> "Logo"; else -> "Cover" } }) { prefs.switcherArt = cycle(listOf(0, 1, 2), prefs.switcherArt) }
+            row(sw, t("Letzten Stand zeigen", "Show the last picture"), t("Das Bildschirmfoto vom letzten Stand klein in der Ecke des gewählten Spiels.", "The screenshot of where you left off, small in the corner of the selected game."),
+                { if (prefs.switcherLastShot) tr("An") else tr("Aus") }) { prefs.switcherLastShot = !prefs.switcherLastShot }
+        }
         val swa = advanced("switcher")
         row(swa, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
             prefs.autoSwitcher = !prefs.autoSwitcher
