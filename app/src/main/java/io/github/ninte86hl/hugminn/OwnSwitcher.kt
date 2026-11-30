@@ -1251,20 +1251,33 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val ghostFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x14FFFFFF }
         private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = 0xDDFFFFFF.toInt() }
 
+        /** How much wider than the square slot a card may grow: wide pictures (large image) up to 1.45×. */
+        private fun wideOf(i: Int): Float {
+            if (logoOnly || i !in apps.indices) return 1f
+            val b = coverOf(apps[i].pkg) ?: return 1f
+            return (b.width / b.height.toFloat()).coerceIn(1f, 1.45f)
+        }
+
+        private fun consoleBig() = min(height * 0.86f, width * 0.40f)
+
         private fun consoleFrame(i: Int): Pair<RectF, Float> {
-            val big = min(height * 0.74f, width * 0.42f)
+            val big = consoleBig()
             val small = 0.5f
             val gap = context.dp(26).toFloat()
             val d = i - pos
             val ad = abs(d)
             val scale = if (ad <= 1f) 1f - (1f - small) * ad else small
-            val first = big / 2f + gap + big * small / 2f
+            // the selected card may be wider; the neighbours move aside for it
+            val lo = kotlin.math.floor(pos).toInt(); val t = pos - lo
+            val fc = wideOf(lo) * (1f - t) + wideOf(lo + 1) * t
+            val first = big * fc / 2f + gap + big * small / 2f
             val next = big * small + gap
             val off = if (ad <= 1f) ad * first else first + (ad - 1f) * next
             val cx = width / 2f + Math.signum(d) * off
-            val cy = height * 0.47f
+            val cy = height * 0.46f
             val s2 = big * scale / 2f
-            return RectF(cx - s2, cy - s2, cx + s2, cy + s2) to scale
+            val w2 = s2 * (1f + (wideOf(i) - 1f) * max(0f, 1f - ad))
+            return RectF(cx - w2, cy - s2, cx + w2, cy + s2) to scale
         }
 
         // ---- look: a glow in the cover's colour, shadow and reflection, a system plate, a small pop
@@ -1355,7 +1368,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 val r0 = if (cover != null && !logoOnly) {
                     val a = (cover.width / cover.height.toFloat()).coerceIn(0.6f, 1.8f)
                     if (a < 1f) RectF(box.centerX() - box.height() * a / 2, box.top, box.centerX() + box.height() * a / 2, box.bottom)
-                    else RectF(box.left, box.centerY() - box.width() / a / 2, box.right, box.centerY() + box.width() / a / 2)
+                    else { val h2 = min(box.height(), box.width() / a) / 2; val w2 = h2 * a; RectF(box.centerX() - w2, box.centerY() - h2, box.centerX() + w2, box.centerY() + h2) }
                 } else box
                 val r = if (near) RectF(r0).apply { val dx = width() * (pop - 1f) / 2; val dy = height() * (pop - 1f) / 2; inset(-dx, -dy) } else r0
                 // the others lean back a little (cover flow)
@@ -1563,7 +1576,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Distance between two neighbouring cards (for dragging). */
         private fun pitch(): Float {
-            if (console) { val big = min(height * 0.74f, width * 0.42f); return big * 0.5f + context.dp(26) }
+            if (console) { val big = consoleBig(); return big * 0.5f + context.dp(26) }
             val h = height * tall
             val w = min(h * 16f / 9f, width * wide)
             return w * 0.66f + context.dp(22)
