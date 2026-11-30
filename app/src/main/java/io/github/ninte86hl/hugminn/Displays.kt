@@ -187,4 +187,10 @@ object Displays {
             beforeOpen = "Vor dem Öffnen ($where, $t):\n" + runCatching { describe(ctx, svc) }.getOrDefault("")
         }.start()
     }
+
+    /** The screen with the input focus (keys of the controller go there), as root; null when unknown. */
+    fun focusedNow(): Int? = Root.execNow("dumpsys window | grep -m1 mTopFocusedDisplayId")?.substringAfter('=')?.trim()?.toIntOrNull()
+
+    /** Moves the input focus to [display]: a touch in its very corner (as root). */
+    fun focusTo(display: Int) { Root.execNow("input -d $display tap 1 1") }
 }

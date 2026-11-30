@@ -373,6 +373,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("cocoonSessions", false)
         set(v) = p.edit().putBoolean("cocoonSessions", v).apply()
 
+    /** Two screens: a game started on one screen while the launcher stays on the other gets the controller's focus. */
+    var focusFollowsGame: Boolean
+        get() = p.getBoolean("focusFollowsGame", true)
+        set(v) = p.edit().putBoolean("focusFollowsGame", v).apply()
+
     /** Two screens: the unused screen while a game runs – 0 as it is, 1 dimmed with artwork, 2 only dimmed. */
     var cocoonDim: Int
         get() = p.getInt("cocoonDim", 0)

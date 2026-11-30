@@ -349,6 +349,8 @@ class HugminnService : AccessibilityService() {
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             dualMedia?.kick()
+            ui.removeCallbacks(focusFollow)
+            ui.postDelayed(focusFollow, 700)
             ui.removeCallbacks(landscapeCheck)
             ui.postDelayed(landscapeCheck, 150)
         }
@@ -839,6 +841,31 @@ class HugminnService : AccessibilityService() {
 
     /** Android's task of [pkg] (-1 if unknown), for bringing it back to the front. */
     fun taskOf(pkg: String): Int = if (::own.isInitialized) own.taskOf(pkg) else -1
+
+    /**
+     * Two screens: a game started on one screen (e.g. by Cocoon) while the launcher stays on the other –
+     * the controller's focus moves to the game, once per start, so its keys do not end up in the launcher.
+     */
+    private var focusedFor: String? = null
+    private val focusFollow = Runnable {
+        val other = Displays.second(this) ?: return@Runnable
+        if (!prefs.focusFollowsGame || overlayBusy() || !Root.available()) return@Runnable
+        val top = topAppOn(android.view.Display.DEFAULT_DISPLAY)
+        val low = topAppOn(other.id)
+        fun game(p: String?) = p != null && Apps.typeOf(p) != AppType.APP
+        val (pkg, target) = when {
+            game(low) && top == null -> low!! to other.id
+            game(top) && low == null -> top!! to android.view.Display.DEFAULT_DISPLAY
+            else -> { focusedFor = null; return@Runnable }
+        }
+        val key = "$pkg@$target"
+        if (key == focusedFor) return@Runnable
+        focusedFor = key
+        Thread {
+            val f = Displays.focusedNow()
+            if (f != null && f != target) { Displays.focusTo(target); Glyphs.note("fokus → Bildschirm $target für $pkg (war $f)") }
+        }.start()
+    }
 
     /** The Control Center or a switcher is open. */
     fun overlayBusy() = controlCenterOpen() || anySwitcherOpen

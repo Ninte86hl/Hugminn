@@ -708,6 +708,10 @@ class MainActivity : Activity() {
                     "Hugminn records how long you play – also two games at once on both screens – and adds the sessions to Cocoon's Log pod once a game is closed. " +
                         "Turn Cocoon's own Game Session off for this, or it counts twice. Hugminn backs up Cocoon's database to the SD card once a day first (Cocoon/hugminn-backup)."),
                 { if (prefs.cocoonSessions) tr("An") else tr("Aus") }) { prefs.cocoonSessions = !prefs.cocoonSessions }
+            if (Displays.second(this) != null) row(co, t("Fokus folgt dem Spiel", "Focus follows the game"),
+                t("Startet Cocoon ein Spiel auf dem anderen Bildschirm, bekommt es sofort den Controller – sonst landen die Tasten im Launcher.",
+                    "When Cocoon starts a game on the other screen, it gets the controller right away – otherwise the buttons end up in the launcher."),
+                { if (prefs.focusFollowsGame) tr("An") else tr("Aus") }) { prefs.focusFollowsGame = !prefs.focusFollowsGame }
             if (Displays.second(this) != null) row(co, t("Freien Bildschirm abdunkeln", "Dim the free screen"),
                 t("Läuft ein Spiel nur auf einem Bildschirm und der andere zeigt den Launcher, wird dieser abgedunkelt – auf Wunsch mit dem Artwork des Spiels aus Cocoons Ordner. Antippen blendet es aus.",
                     "When a game runs on one screen only and the other shows the launcher, that one is dimmed – with the game's artwork from Cocoon's folder if you like. A tap hides it."),
