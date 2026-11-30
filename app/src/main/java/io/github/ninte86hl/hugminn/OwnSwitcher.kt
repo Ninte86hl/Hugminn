@@ -773,7 +773,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.lastShot = svc.prefs.switcherLastShot
             c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
             // no play time here: the switcher stays calm (the companion screen shows it)
-            }
             // one picture only (no artwork background as well): calmer, and lighter on the device
         }
         c.set(apps, sel, animate = false)
