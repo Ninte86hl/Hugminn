@@ -284,6 +284,8 @@ object CocoonArt {
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
             else -> return hide()
         }
+        // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
+        if (usesBoth(svc, pkg, target)) return hide()
         val rom = GameTitle.romPaths[pkg]
         // the game is not known yet (no switcher opened): look it up; nothing shown for up to 3 s meanwhile,
         // so the artwork comes at once instead of first a dark screen
@@ -571,6 +573,33 @@ object CocoonArt {
     }
 
     fun hide() { hideArt(); hidePill() }
+
+    private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+
+    /**
+     * Does [pkg] have a window of its own on [display] (e.g. the DS lower screen as a presentation under
+     * Cocoon's screen)? Asked as root from the window list (by the app's user id), at most every 10 s;
+     * until the first answer the app counts as using both, so nothing flashes up.
+     */
+    private fun usesBoth(svc: HugminnService, pkg: String, display: Int): Boolean {
+        val now = System.currentTimeMillis()
+        val c = dualUse[pkg]
+        if (c == null || now - c.first > 10_000) {
+            dualUse[pkg] = now to (c?.second ?: true)
+            Thread {
+                val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
+                val both = if (uid == null) false else {
+                    val name = "u${uid / 100_000}a${uid % 100_000 - 10_000}"
+                    val cmd = Root.script("dualuse", "dumpsys window windows | grep -c \"mDisplayId=\$1 mSession=Session{[^ ]* [0-9]*:\$2}\"\n")
+                    (cmd?.let { Root.exec("$it $display $name") }?.trim()?.toIntOrNull() ?: 0) > 0
+                }
+                val before = dualUse[pkg]?.second
+                dualUse[pkg] = System.currentTimeMillis() to both
+                if (before != both || c == null) { Glyphs.note("beide Bildschirme: $pkg #$display → $both"); svc.ui.post { tick(svc) } }
+            }.start()
+        }
+        return dualUse[pkg]?.second ?: true
+    }
 
     // ---- the game bar on the launcher: folded to a small pill in the middle, opens on a tap, folds again by itself
 
