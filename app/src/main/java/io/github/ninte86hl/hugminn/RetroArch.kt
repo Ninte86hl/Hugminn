@@ -140,7 +140,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
     @Volatile var quitting = false
     private var nodeOf: Pair<String, String>? = null
 
-    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, then: (Boolean) -> Unit) {
+    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, display: Int = android.view.Display.DEFAULT_DISPLAY, then: (Boolean) -> Unit) {
         Thread {
             quitting = true
             try {
@@ -151,7 +151,14 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     ?: intArrayOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_START)
                 val pad = padName()
                 val node = nodeFor(pad)
-                Glyphs.note("retroarch quit · vorne: ${svc.windowPkg} · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
+                // keys go to the screen with the focus: RetroArch on the lower screen, the focus still on top
+                // (the launcher there) → a touch in the corner of RetroArch's screen moves the focus over
+                val focused = Root.execNow("dumpsys window | grep -m1 mTopFocusedDisplayId")?.substringAfter('=')?.trim()?.toIntOrNull()
+                if (display != android.view.Display.DEFAULT_DISPLAY && focused != display) {
+                    Root.execNow("input -d $display tap 2 2")
+                    Thread.sleep(250)
+                }
+                Glyphs.note("retroarch quit · vorne: ${svc.windowPkg} · Bildschirm $display, Fokus vorher $focused · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
                 if (!node.isNullOrBlank() && node.startsWith("/dev/input/")) {
                     val codes = combo.map { BTN.getValue(it) }
                     fun press() = codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +

@@ -392,7 +392,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         Thread {
             svc.ui.post { Notice.show(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true) }
             Thread.sleep(if (front) 300 else 1_500)
-            RetroArch.quit(svc, a.pkg) { ok ->
+            RetroArch.quit(svc, a.pkg, display = svc.lastScreenOf[a.pkg] ?: android.view.Display.DEFAULT_DISPLAY) { ok ->
                 if (ok) {
                     // the process is gone, its card in Android's recents too
                     removeTask(a)
