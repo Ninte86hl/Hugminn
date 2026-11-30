@@ -492,7 +492,7 @@ object CocoonArt {
         val cover = svc.prefs.cocoonArtKind == 1
         (if (cover) bmp("icon") ?: bmp("hero") else bmp("hero") ?: bmp("icon"))?.let { b ->
             root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = if (cover) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; alpha = level(); pic = this },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { if (cover) { val m = svc.dp(24); setMargins(m, m, m, svc.dp(110)) } })
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { if (cover) { val m = svc.dp(24); setMargins(m, svc.dp(18), m, svc.dp(140)) } })
         }
         // no game (the emulator's own menus) or no picture: the app's icon and name in the middle
         if (pic == null && (cover || bmp("logo") == null)) {
@@ -507,51 +507,102 @@ object CocoonArt {
             })
             root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { bottomMargin = svc.dp(90) })
         }
+        // the cover: its own colour, dark, behind it (no black edges)
+        if (cover) pic?.let { v -> (v.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b ->
+            val c = colourOf(b)
+            root.background = android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT; gradientRadius = svc.dp(420).toFloat(); setGradientCenter(0.5f, 0.35f)
+                colors = intArrayOf(mix(c, 0xFF000000.toInt(), 0.45f), mix(c, 0xFF000000.toInt(), 0.82f))
+            }
+        } }
+        // the big picture: the logo small in the corner, the picture stays free
         if (!cover) bmp("logo")?.let { b ->
-            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { val m = svc.dp(60); setMargins(m, svc.dp(40), m, svc.dp(130)) })
+            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_START },
+                FrameLayout.LayoutParams(svc.dp(200), svc.dp(72), Gravity.TOP or Gravity.START).apply { setMargins(svc.dp(18), svc.dp(16), 0, 0) })
         }
-        fun label(t: String, sp: Float, c: Int, bold: Boolean = false, lines: Int = 1) = android.widget.TextView(svc).apply {
+        val style = svc.prefs.uiStyle
+        val pixel = style == UiStyle.PIXEL
+        val glass = style == UiStyle.GLASS
+        val face = Look.font(svc, pixel, false)
+        val bold = Look.font(svc, pixel, true)
+        fun label(t: String, sp: Float, c: Int, isBold: Boolean = false, lines: Int = 1) = android.widget.TextView(svc).apply {
             text = t; textSize = sp; setTextColor(c); maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END
-            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = if (isBold) bold else face
             setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
         }
-        // the bottom bar in three: game info · launcher · shortcuts
-        val bar = android.widget.LinearLayout(svc).apply {
-            gravity = Gravity.BOTTOM
-            setPadding(svc.dp(16), svc.dp(28), svc.dp(16), svc.dp(14))
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
+        // a soft shade at the bottom, so the writing stays readable on any picture
+        root.addView(View(svc).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE0000000.toInt(), 0x00000000))
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(190), Gravity.BOTTOM))
+        // the game: name and facts on the left, emulator and system on the right
+        val strip = android.widget.LinearLayout(svc).apply { gravity = Gravity.BOTTOM }
+        val facts = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        facts.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 17f, 0xFFFFFFFF.toInt(), true))
+        factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { facts.addView(label(it.joinToString(" · "), 12f, 0xFFD0D5DC.toInt())) }
+        strip.addView(facts, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        strip.addView(label(listOfNotNull(Apps.label(svc, pkg), Apps.platform(pkg)).distinct().joinToString(" · "), 12f, 0xFFD0D5DC.toInt()).apply { setPadding(svc.dp(12), 0, 0, svc.dp(2)) })
+        root.addView(strip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(22), 0, svc.dp(22), svc.dp(76)) })
+        // a panel over the buttons (game info or the shortcuts): one at a time
+        val sheet = android.widget.LinearLayout(svc).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE
+            setPadding(svc.dp(18), svc.dp(14), svc.dp(18), svc.dp(14))
+            background = Look.shape(svc, pixel, if (glass) 0xCC1A1E25.toInt() else 0xF2141820.toInt(), svc.dp(16).toFloat(), svc.dp(1), if (glass) 0x80FFFFFF.toInt() else 0x22FFFFFF)
+            isClickable = true
         }
-        fun third() = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL }
-        val left = third().apply { gravity = Gravity.START or Gravity.BOTTOM }
-        left.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 15f, 0xFFFFFFFF.toInt(), true))
-        CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 }?.let { left.addView(label(t("$it min gespielt", "$it min played"), 12f, 0xFFDDDDDD.toInt())) }
-        factsOf(svc, rom).forEach { left.addView(label(it, 12f, 0xFFBBBBBB.toInt())) }
-        val mid = third().apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM }
-        mid.addView(android.widget.TextView(svc).apply {
-            text = "⌂"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(svc.dp(2), pal.primary) }
-            layoutParams = android.widget.LinearLayout.LayoutParams(svc.dp(52), svc.dp(52))
-            contentDescription = t("Launcher", "Launcher")
-            setOnClickListener { dismissedKey = key; hideArt(); tick(svc) }
-        })
-        mid.addView(label(t("Launcher", "Launcher"), 11f, 0xFFDDDDDD.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, 0) })
-        val right = third().apply { gravity = Gravity.END or Gravity.BOTTOM }
-        listOf(Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.MENU).forEach { act ->
-            val c = Hotkeys.comboOf(svc, pkg, act)
-            if (c.isNotEmpty()) right.addView(label("${Hotkeys.text(c)}  ${act.label}", 11f, 0xFFDDDDDD.toInt()).apply { gravity = Gravity.END })
+        root.addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(14), 0, svc.dp(14), svc.dp(72)) })
+        var open = ""
+        fun showSheet(which: String, fill: () -> Unit) {
+            sheet.removeAllViews()
+            if (open == which) { open = ""; sheet.visibility = View.GONE; strip.visibility = View.VISIBLE; return }
+            open = which; fill(); sheet.visibility = View.VISIBLE; strip.visibility = View.INVISIBLE
         }
-        fun lp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        bar.addView(left, lp()); bar.addView(mid, lp()); bar.addView(right, lp())
-        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
+            setPadding(0, svc.dp(3), 0, svc.dp(3))
+            addView(label(k, 12f, 0xFFA8B0BC.toInt()), android.widget.LinearLayout.LayoutParams(svc.dp(150), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(label(v, 13f, 0xFFFFFFFF.toInt(), true), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        // three buttons like the 3DS's Select · Home · Start, in the chosen style
+        val bar = android.widget.LinearLayout(svc)
+        fun button(icon: String, text: String, main: Boolean, act: () -> Unit) = android.widget.TextView(svc).apply {
+            this.text = "$icon  $text"; textSize = if (pixel) 12f else 14f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            typeface = if (main) bold else face
+            val fill = when { glass -> if (main) 0x52FFFFFF else 0x24FFFFFF; style == UiStyle.DOTS -> if (main) 0x26FFCF4A else 0x00000000; else -> if (main) 0xFF2A3140.toInt() else 0xE61C2028.toInt() }
+            val edge = when { glass -> if (main) 0xC0FFFFFF.toInt() else 0x5CFFFFFF; style == UiStyle.DOTS -> if (main) 0xFFFFCF4A.toInt() else 0x59FFFFFF; else -> if (main) pal.primary else 0x1FFFFFFF }
+            background = Look.shape(svc, pixel, fill, svc.dp(if (glass) 25 else 12).toFloat(), svc.dp(if (main) 2 else 1), edge)
+            if (style == UiStyle.DOTS && main) setTextColor(0xFFFFCF4A.toInt())
+            setOnClickListener { act(); wake(svc) }
+        }
+        fun blp() = android.widget.LinearLayout.LayoutParams(0, svc.dp(48), 1f).apply { setMargins(svc.dp(4), 0, svc.dp(4), 0) }
+        bar.addView(button("ⓘ", t("Spielinfo", "Game info"), false) {
+            showSheet("info") {
+                sheet.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 18f, 0xFFFFFFFF.toInt(), true).apply { setPadding(0, 0, 0, svc.dp(6)) })
+                factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { sheet.addView(row(t("Jahr · Publisher · Genre", "Year · Publisher · Genre"), it.joinToString(" · "))) }
+                sheet.addView(row(t("Emulator · System", "Emulator · System"), listOfNotNull(Apps.label(svc, pkg), Apps.platform(pkg)).distinct().joinToString(" · ")))
+                CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 }?.let { sheet.addView(row(t("Gespielt", "Played"), t("$it min", "$it min"))) }
+                rom?.substringAfterLast('/')?.let { sheet.addView(row(t("Datei", "File"), it)) }
+            }
+        }, blp())
+        bar.addView(button("⌂", t("Home", "Home"), true) { dismissedKey = key; hideArt(); tick(svc) }, blp())
+        bar.addView(button("✚", t("Tasten", "Buttons"), false) {
+            showSheet("keys") {
+                sheet.addView(label(t("Tasten im Spiel", "In-game buttons"), 16f, 0xFFFFFFFF.toInt(), true).apply { setPadding(0, 0, 0, svc.dp(6)) })
+                var any = false
+                listOf(Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.MENU).forEach { act ->
+                    val c = Hotkeys.comboOf(svc, pkg, act)
+                    if (c.isNotEmpty()) { any = true; sheet.addView(row(Hotkeys.text(c), act.label)) }
+                }
+                if (!any) sheet.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, 0xFFD0D5DC.toInt(), lines = 2))
+            }
+        }, blp())
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(48), Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(14)) })
         // settings: what the view shows and how it dims
         val panel = android.widget.LinearLayout(svc).apply {
             orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE
             setPadding(svc.dp(14), svc.dp(10), svc.dp(14), svc.dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = svc.dp(18).toFloat(); setColor(0xF0121619.toInt()); setStroke(svc.dp(1), pal.primary) }
+            background = Look.shape(svc, pixel, 0xF0121619.toInt(), svc.dp(18).toFloat(), svc.dp(1), pal.primary)
         }
         fun option(name: String, value: () -> String, next: () -> Unit) = android.widget.TextView(svc).apply {
-            textSize = 14f; setTextColor(0xFFFFFFFF.toInt()); minHeight = svc.dp(44); gravity = Gravity.CENTER_VERTICAL
+            textSize = 14f; typeface = face; setTextColor(0xFFFFFFFF.toInt()); minHeight = svc.dp(44); gravity = Gravity.CENTER_VERTICAL
             fun upd() { text = "$name:  ${value()}" }
             upd(); setOnClickListener { next(); upd(); wake(svc) }
         }
@@ -570,8 +621,13 @@ object CocoonArt {
         })
         root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, svc.dp(64), m, m) })
         root.addView(android.widget.TextView(svc).apply {
-            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x66000000) }
+            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(if (style == UiStyle.DOTS) 0xFFE8E8E8.toInt() else 0xFFFFFFFF.toInt())
+            background = when {
+                glass -> Look.shape(svc, false, 0x24FFFFFF, svc.dp(22).toFloat(), svc.dp(1), 0x5CFFFFFF)
+                style == UiStyle.DOTS -> Look.shape(svc, false, 0x00000000, svc.dp(22).toFloat(), svc.dp(2), 0x59FFFFFF)
+                pixel -> Look.shape(svc, true, 0xFF2A2A2A.toInt(), svc.dp(8).toFloat())
+                else -> android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x73000000) }
+            }
             contentDescription = t("Einstellungen", "Settings")
             setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE; wake(svc) }
         }, FrameLayout.LayoutParams(svc.dp(44), svc.dp(44), Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, m, m, m) })
@@ -601,6 +657,11 @@ object CocoonArt {
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc) }
             .onFailure { Crash.note(svc, it) }
     }
+
+    private fun mix(a: Int, b: Int, t: Float): Int = android.graphics.Color.rgb(
+        (android.graphics.Color.red(a) * (1 - t) + android.graphics.Color.red(b) * t).toInt(),
+        (android.graphics.Color.green(a) * (1 - t) + android.graphics.Color.green(b) * t).toInt(),
+        (android.graphics.Color.blue(a) * (1 - t) + android.graphics.Color.blue(b) * t).toInt())
 
     private val bgOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private var recolor: ((Int) -> Unit)? = null
