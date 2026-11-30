@@ -109,13 +109,18 @@ object GameTitle {
             "/data/data/$pkg/files/RetroArch/playlists/builtin/content_history.lpl",
         )
         fun field(e: String, k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(e)?.groupValues?.get(1)
+        // one small script reads all of them (long commands come back empty from the root service)
+        val cmd = Root.script("rahist", "for f in \"\$@\"; do t=\$(stat -c %Y \"\$f\" 2>/dev/null) || continue; echo \"@@FILE \$t \$f\"; head -c 24000 \"\$f\"; echo; done\n")
+            ?: return null
+        val out = Root.execLong(cmd + " " + files.joinToString(" ") { Root.quote(it) }, 4_000) ?: return null
         var best: Pair<Long, String>? = null
-        for (f in files) {
-            val out = Root.execLong("stat -c %Y ${Root.quote(f)} 2>/dev/null; head -c 24000 ${Root.quote(f)} 2>/dev/null", 3_000) ?: continue
-            if (!out.contains("\"path\"")) continue
-            val time = out.lineSequence().firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+        for (part in out.split("@@FILE ").drop(1)) {
+            val head = part.substringBefore('\n')
+            val time = head.substringBefore(' ').toLongOrNull() ?: 0L
+            val f = head.substringAfter(' ')
+            if (!part.contains("\"path\"")) continue
             // entries in order (newest first)
-            val entries = out.split(Regex("\\}\\s*,\\s*\\{")).filter { it.contains("\"path\"") }
+            val entries = part.split(Regex("\\}\\s*,\\s*\\{")).filter { it.contains("\"path\"") }
             val mine = entries.firstOrNull { field(it, "core_path")?.contains("/$pkg/") == true }
                 // a history only this app writes to (its own folder) without core paths
                 ?: entries.firstOrNull()?.takeIf { f.contains("/$pkg/") && field(it, "core_path").isNullOrBlank() }
