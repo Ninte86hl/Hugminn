@@ -589,9 +589,10 @@ object CocoonArt {
             Thread {
                 val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
                 val both = if (uid == null) false else {
-                    val name = "u${uid / 100_000}a${uid % 100_000 - 10_000}"
-                    val cmd = Root.script("dualuse", "dumpsys window windows | grep -c \"mDisplayId=\$1 mSession=Session{[^ ]* [0-9]*:\$2}\"\n")
-                    (cmd?.let { Root.exec("$it $display $name") }?.trim()?.toIntOrNull() ?: 0) > 0
+                    // the session shows the app as u0a10123 on some systems, u0a123 on others
+                    val app = uid % 100_000
+                    val cmd = Root.script("dualuse", "dumpsys window windows | grep -cE \"mDisplayId=\$1 mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
+                    (cmd?.let { Root.exec("$it $display $app ${app - 10_000}") }?.trim()?.toIntOrNull() ?: 0) > 0
                 }
                 val before = dualUse[pkg]?.second
                 dualUse[pkg] = System.currentTimeMillis() to both
