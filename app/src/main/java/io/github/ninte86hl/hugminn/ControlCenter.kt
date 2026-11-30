@@ -3019,8 +3019,6 @@ class ControlCenter(private val svc: HugminnService) {
         LedFxItem(LedEffect.RAINBOW, tr("Farbwechsel"), tr("Alle Lichter wechseln gemeinsam durch alle Farben.")),
         LedFxItem(LedEffect.BATTERY, tr("Akku"), tr("Die Farbe zeigt den Ladestand – ein Blick genügt."), true),
         LedFxItem(LedEffect.TEMP, tr("Temperatur"), tr("Die Farbe zeigt, wie warm das Gerät gerade ist."), true),
-        LedFxItem(LedEffect.GAME, t("Spielfarbe", "Game colour"), t("Die Sticks leuchten in der Hauptfarbe des Covers des laufenden Spiels – ohne Spiel in der gewählten Farbe.",
-            "The sticks glow in the main colour of the running game's cover – without a game in the chosen colour."), true),
     )
 
     /**

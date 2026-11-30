@@ -708,8 +708,15 @@ class OwnSwitcher(private val svc: HugminnService) {
         val tv = text("", 22f, pal.onSurface, bold = true).apply { gravity = Gravity.CENTER; setPadding(svc.dp(24), 0, svc.dp(24), 0) }
         r.addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, titleH, Gravity.TOP).apply { topMargin = top + headH })
         titleView = tv
+        // console style: a second line under the title (emulator · system · year · publisher)
+        val subH = if (svc.prefs.switcherConsole) svc.dp(22) else 0
+        if (subH > 0) {
+            val st = text("", 13f, pal.onSurfaceVariant).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(svc.dp(24), 0, svc.dp(24), 0) }
+            r.addView(st, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, subH, Gravity.TOP).apply { topMargin = top + headH + titleH - svc.dp(6) })
+            subView = st
+        }
         r.addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-            topMargin = top + headH + titleH
+            topMargin = top + headH + titleH + subH
             bottomMargin = barH
         })
         val b = LinearLayout(svc).apply {
@@ -765,8 +772,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.logoOnly = kind == "logo"
             c.lastShot = svc.prefs.switcherLastShot
             c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
-            c.factsOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.factsFor(svc, pkg) { carousel?.invalidate() } }
-            c.systemOf = { pkg -> GameTitle.romPaths[pkg]?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() && Apps.typeOf(pkg) != AppType.APP } }
             c.infoOf = { pkg ->
                 if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
                     fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
@@ -928,9 +933,15 @@ class OwnSwitcher(private val svc: HugminnService) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    private fun hint(key: Int, label: String, small: Boolean = false) = LinearLayout(svc).apply {
+    private fun hint(key: Int, label: String, small: Boolean = false, big: Boolean = false) = LinearLayout(svc).apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(Glyphs.chip(svc, svc.prefs, pal, key, if (small) 20 else 24))
+        val wdp = svc.resources.displayMetrics.widthPixels / svc.resources.displayMetrics.density
+        val large = big && wdp >= 630
+        addView(Glyphs.chip(svc, svc.prefs, pal, key, if (small) 20 else if (large) 30 else 24))
+        if (large) {
+            addView(text(label, 16f, pal.onSurface).apply { maxLines = 1; setPadding(svc.dp(9), 0, svc.dp(22), 0) })
+            return@apply
+        }
         // narrow 4:3 screens (Pocket Nova): smaller labels and gaps, so the app name keeps its room
         val w = svc.resources.displayMetrics.widthPixels / svc.resources.displayMetrics.density
         val narrow = small || w < 720
@@ -953,12 +964,37 @@ class OwnSwitcher(private val svc: HugminnService) {
     private var titleView: TextView? = null
 
     /** Shows the game of the selected card (if Hugminn could find out which one it is). */
+    private var subView: TextView? = null
+
+    private fun systemName(sys: String): String = when (sys.lowercase()) {
+        "nes", "famicom" -> "NES"; "fds" -> "Famicom Disk System"; "snes", "sfc" -> "SNES"; "n64" -> "Nintendo 64"
+        "gb" -> "Game Boy"; "gbc" -> "Game Boy Color"; "gba" -> "Game Boy Advance"; "nds" -> "Nintendo DS"; "n3ds", "3ds" -> "Nintendo 3DS"
+        "gc", "gamecube", "ngc" -> "GameCube"; "wii" -> "Wii"; "switch" -> "Switch"
+        "psx", "ps1" -> "PlayStation"; "ps2" -> "PlayStation 2"; "psp" -> "PSP"; "psvita", "vita" -> "PS Vita"
+        "megadrive", "genesis", "md" -> "Mega Drive"; "mastersystem", "sms" -> "Master System"; "gamegear", "gg" -> "Game Gear"
+        "saturn" -> "Saturn"; "dreamcast", "dc" -> "Dreamcast"; "arcade", "mame", "fbneo" -> "Arcade"
+        else -> sys.uppercase()
+    }
+
     private fun renderTitle() {
         val tv = titleView ?: return
         val pkg = apps.getOrNull(sel)?.pkg
-        val title = pkg?.let { GameTitle.titles[it] }
+        val console = svc.prefs.switcherConsole
+        val game = pkg?.let { GameTitle.titles[it] }
+        // console style: apps show their own name as the title too
+        val title = game ?: if (console && pkg != null) Apps.label(svc, pkg) else null
         tv.text = title ?: ""
         tv.visibility = if (title == null || menu != null) View.INVISIBLE else View.VISIBLE
+        val st = subView ?: return
+        if (pkg == null || menu != null) { st.text = ""; return }
+        val parts = mutableListOf<String>()
+        if (game != null) {
+            parts += Apps.label(svc, pkg)
+            GameTitle.romPaths[pkg]?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { parts += systemName(it) }
+            CocoonArt.factsFor(svc, pkg) { if (isOpen) renderTitle() }?.let { parts += it }
+        } else parts += Apps.typeOf(pkg).label
+        if (Hotkeys.isPinned(svc, pkg)) parts += t("angeheftet", "pinned")
+        st.text = parts.joinToString(" · ")
     }
 
     private fun renderBar() {
@@ -1033,6 +1069,17 @@ class OwnSwitcher(private val svc: HugminnService) {
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
             return
         }
+        if (svc.prefs.switcherConsole) {
+            // console style: the bar holds only the buttons, centred and a bit larger
+            b.gravity = Gravity.CENTER
+            if (apps.size > 1) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln"), big = true))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Öffnen"), big = true))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen"), big = true))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen"), big = true))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), big = true))
+            return
+        }
+        b.gravity = Gravity.CENTER_VERTICAL
         b.addView(ImageView(svc).apply { setImageDrawable(Apps.icon(svc, a.pkg)) }, LinearLayout.LayoutParams(svc.dp(40), svc.dp(40)))
         b.addView(LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
@@ -1250,6 +1297,10 @@ class OwnSwitcher(private val svc: HugminnService) {
             setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
         }
         private val camera = android.graphics.Camera()
+        private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        /** The emulator's icon as a round mark on the covers. */
+        var badges = true
         private val tilt = android.graphics.Matrix()
 
         /** The cover's strongest colour (a few samples, once per picture). */
@@ -1282,11 +1333,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             if (key == glowFor) return
             val samePkg = glowFor?.substringBefore('|') == pkg
             glowFor = key
-            val target = cover?.let { colourOf(it) } ?: 0x00000000
-            glowAnim?.cancel()
-            glowAnim = android.animation.ValueAnimator.ofArgb(glow, target).apply {
-                duration = 350; addUpdateListener { glow = it.animatedValue as Int; invalidate() }; start()
-            }
             if (!samePkg) android.animation.ValueAnimator.ofFloat(0.96f, 1.03f, 1f).apply {
                 duration = 260; addUpdateListener { pop = it.animatedValue as Float; invalidate() }; start()
             }
@@ -1295,15 +1341,17 @@ class OwnSwitcher(private val svc: HugminnService) {
         private fun drawConsole(c: Canvas) {
             val order = apps.indices.sortedByDescending { abs(it - pos) }
             val rr = context.dp(26).toFloat()
-            // the glow behind the selected game, in its cover's colour
             val selPkg = apps.getOrNull(Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0)))?.pkg
-            selectedChanged(selPkg, selPkg?.let { coverOf(it) })
-            if (android.graphics.Color.alpha(glow) > 0) {
-                val (gb, _) = consoleFrame(Math.round(pos))
-                val rad = max(width, height) * 0.55f
-                glowPaint.shader = android.graphics.RadialGradient(gb.centerX(), gb.centerY(), rad,
-                    intArrayOf((glow and 0x00FFFFFF) or 0x99000000.toInt(), (glow and 0x00FFFFFF) or 0x33000000, 0x00000000), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
+            selectedChanged(selPkg, null)
+            // where in the list: dots at the bottom (instead of "3 of 5")
+            if (apps.size > 1) {
+                val dr = context.dp(4).toFloat(); val step = context.dp(16).toFloat()
+                val x0 = width / 2f - (apps.size - 1) * step / 2f
+                val y0 = height - context.dp(12).toFloat()
+                for (k in apps.indices) {
+                    dotPaint.color = if (k == Math.round(pos)) android.graphics.Color.WHITE else 0x55FFFFFF
+                    c.drawCircle(x0 + k * step, y0, dr, dotPaint)
+                }
             }
             for (i in order) {
                 val (box, scale) = consoleFrame(i)
@@ -1362,6 +1410,17 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawRect(r, dim)
                 }
                 c.restore()
+                // the emulator's own icon on a round mark at the lower right corner (games only)
+                if (badges && Apps.typeOf(pkg) != AppType.APP) {
+                    val bs = (r.width() * (if (near) 0.22f else 0.26f)).coerceAtLeast(context.dp(22).toFloat())
+                    val cx = r.right - bs * 0.32f; val cy = r.bottom - bs * 0.32f
+                    badgeRing.color = 0xFF1B1F27.toInt(); c.drawCircle(cx, cy, bs / 2 + context.dp(3), badgeRing)
+                    badgeRing.color = android.graphics.Color.WHITE; c.drawCircle(cx, cy, bs / 2, badgeRing)
+                    val ic = icons.getOrPut(pkg) { Apps.icon(context, pkg) }
+                    val isz = bs * 0.72f
+                    ic?.setBounds((cx - isz / 2).toInt(), (cy - isz / 2).toInt(), (cx + isz / 2).toInt(), (cy + isz / 2).toInt())
+                    ic?.draw(c)
+                }
                 c.restore()
                 if (!near) {
                     val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
@@ -1394,20 +1453,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawRoundRect(br, h / 2, h / 2, badgeFill)
                     c.drawText(label, br.left + p, br.bottom - p * 0.9f, badgeText)
                 }
-                // the system's plate above the cover
-                systemOf(pkg)?.let { sys ->
-                    val label = sys.uppercase()
-                    val pw = plateText.measureText(label) + context.dp(16)
-                    val ph = plateText.textSize + context.dp(8)
-                    val pr = RectF(r.centerX() - pw / 2, r.top - ph - context.dp(10), r.centerX() + pw / 2, r.top - context.dp(10))
-                    platePaint.color = systemColour(sys)
-                    c.drawRoundRect(pr, ph / 2, ph / 2, platePaint)
-                    c.drawText(label, pr.centerX(), pr.bottom - (ph - plateText.textSize) / 2 - context.dp(1), plateText)
-                }
-                // play time and year · publisher under the cover (over the reflection)
-                var y = box.bottom + infoPaint.textSize * 2.1f
-                infoOf(pkg)?.let { c.drawText(it, box.centerX(), y, infoPaint); y += factPaint.textSize * 1.6f }
-                factsOf(pkg)?.let { c.drawText(it, box.centerX(), y, factPaint) }
+                // play time under the cover
+                infoOf(pkg)?.let { c.drawText(it, box.centerX(), box.bottom + infoPaint.textSize * 2.1f, infoPaint) }
             }
         }
 
