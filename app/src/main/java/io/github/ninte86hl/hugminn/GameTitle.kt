@@ -93,33 +93,41 @@ object GameTitle {
         return hit?.let { fromPath(it) }
     }
 
-    /** RetroArch keeps a history of started games; the newest entry is the running one. */
+    /**
+     * RetroArch keeps a history of started games; the newest entry is the running one. Two RetroArch apps
+     * can share a history or each keep their own: every history found is read, the entries started with
+     * this app's own cores count, and the most recently written file wins.
+     */
     private fun fromRetroArchHistory(pkg: String, d: StringBuilder?): String? {
         if (!pkg.startsWith("com.retroarch")) return null
-        for (f in listOf(
+        val files = listOf(
             "/storage/emulated/0/RetroArch/playlists/builtin/content_history.lpl",
             "/storage/emulated/0/Android/data/$pkg/files/playlists/builtin/content_history.lpl",
+            "/storage/emulated/0/Android/data/$pkg/files/RetroArch/playlists/builtin/content_history.lpl",
             "/data/data/$pkg/playlists/builtin/content_history.lpl",
             "/data/data/$pkg/files/playlists/builtin/content_history.lpl",
-        )) {
-            val out = Root.execLong("head -c 24000 ${Root.quote(f)} 2>/dev/null", 3_000) ?: continue
+            "/data/data/$pkg/files/RetroArch/playlists/builtin/content_history.lpl",
+        )
+        fun field(e: String, k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(e)?.groupValues?.get(1)
+        var best: Pair<Long, String>? = null
+        for (f in files) {
+            val out = Root.execLong("stat -c %Y ${Root.quote(f)} 2>/dev/null; head -c 24000 ${Root.quote(f)} 2>/dev/null", 3_000) ?: continue
             if (!out.contains("\"path\"")) continue
-            // entries in order (newest first); two RetroArch apps can share one history: the newest entry
-            // whose core belongs to this app wins
+            val time = out.lineSequence().firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+            // entries in order (newest first)
             val entries = out.split(Regex("\\}\\s*,\\s*\\{")).filter { it.contains("\"path\"") }
-            fun field(e: String, k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(e)?.groupValues?.get(1)
             val mine = entries.firstOrNull { field(it, "core_path")?.contains("/$pkg/") == true }
-            val others = entries.any { e -> field(e, "core_path")?.let { c -> c.contains("/com.retroarch") && !c.contains("/$pkg/") } == true }
-            // shared history, but nothing of this app in it: better no title than the other app's game
-            val e = mine ?: if (others) { d?.append("  RetroArch-Verlauf: nichts von $pkg\n"); return null } else entries.firstOrNull() ?: continue
-            val path = field(e, "path")?.takeIf { !isBios(it) }
-            val label = field(e, "label")
-            d?.append("  RetroArch-Verlauf: ")?.append(label)?.append(" | ")?.append(path?.takeLast(120))?.append(" | Kern ")?.append(field(e, "core_path")?.takeLast(80))?.append('\n')
-            val fromLabel = label?.takeIf { it.isNotBlank() && it != "N/A" }?.let { clean(it) }
-            return fromLabel ?: path?.substringBefore('#')?.let { fromPath(it) }
+                // a history only this app writes to (its own folder) without core paths
+                ?: entries.firstOrNull()?.takeIf { f.contains("/$pkg/") && field(it, "core_path").isNullOrBlank() }
+            d?.append("  RetroArch-Verlauf ")?.append(f.substringBefore("/playlists").takeLast(40))?.append(" (")?.append(time)?.append("): ")
+                ?.append(mine?.let { field(it, "path")?.substringAfterLast('/') } ?: "nichts von $pkg")?.append('\n')
+            if (mine != null && (best == null || time > best.first)) best = time to mine
         }
-        d?.append("  RetroArch-Verlauf: nicht gefunden\n")
-        return null
+        val e = best?.second ?: run { d?.append("  RetroArch-Verlauf: nicht gefunden\n"); return null }
+        val path = field(e, "path")?.takeIf { !isBios(it) }
+        val label = field(e, "label")
+        val fromLabel = label?.takeIf { it.isNotBlank() && it != "N/A" }?.let { clean(it) }
+        return fromLabel ?: path?.substringBefore('#')?.let { fromPath(it) }
     }
 
     private fun ext(p: String) = p.substringAfterLast('/').substringAfterLast('.', "").lowercase()

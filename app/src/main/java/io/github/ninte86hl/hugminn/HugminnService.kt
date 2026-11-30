@@ -48,7 +48,8 @@ class HugminnService : AccessibilityService() {
     private val snapshotTick = object : Runnable {
         override fun run() {
             ui.postDelayed(this, 7000)
-            if (!prefs.ownSwitcher || anySwitcherOpen || controlCenter.isOpen) return
+            // also with Android's switcher chosen: the combination (switcher + Control Center) is always Hugminn's own
+            if (anySwitcherOpen || controlCenter.isOpen) return
             val pkg = foregroundPkg ?: return
             val pm = getSystemService(android.os.PowerManager::class.java)
             if (pm?.isInteractive != true) return
@@ -77,7 +78,6 @@ class HugminnService : AccessibilityService() {
             ui.postDelayed(this, 15_000)
             val other = Displays.second(this@HugminnService) ?: return
             fun why(s: String) { if (s != snapWhy) { snapWhy = s; Glyphs.note("bildtakt: $s") } }
-            if (!prefs.ownSwitcher) return why("eigener Switcher aus")
             if (anySwitcherOpen) return why("Switcher gilt als offen (alt=${::switcher.isInitialized && switcher.isOpen} eigen=${own.isOpen})")
             if (::controlCenter.isInitialized && controlCenter.isOpen) return why("Control Center gilt als offen")
             if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return why("Bildschirm aus")
@@ -460,7 +460,7 @@ class HugminnService : AccessibilityService() {
             KeyEvent.ACTION_DOWN -> {
                 if (e.repeatCount > 0) return true
                 // picture of the game right now, before anything covers it (own switcher)
-                if (!overlayOpen && p.ownSwitcher && !pendingSingle) foregroundPkg?.let { fg ->
+                if (!overlayOpen && !pendingSingle) foregroundPkg?.let { fg ->
                     if (windowPkg == fg && onTopScreen(fg)) Snapshots.capture(this, fg)
                 }
                 if (!overlayOpen) Displays.second(this)?.let { topAppOn(android.view.Display.DEFAULT_DISPLAY); topAppOn(it.id) }
@@ -532,7 +532,7 @@ class HugminnService : AccessibilityService() {
         when (e.action) {
             KeyEvent.ACTION_DOWN -> if (e.repeatCount == 0 && double) {
                 // picture of the game right now, before the switcher covers it
-                if (!controlCenter.isOpen && !anySwitcherOpen && prefs.ownSwitcher) foregroundPkg?.let { fg ->
+                if (!controlCenter.isOpen && !anySwitcherOpen) foregroundPkg?.let { fg ->
                     if (windowPkg == fg && onTopScreen(fg)) Snapshots.capture(this, fg)
                 }
                 // right away on the press: the firmware's release comes ~80 ms later
