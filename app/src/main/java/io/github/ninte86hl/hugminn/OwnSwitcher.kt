@@ -508,17 +508,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (RetroArch.isRa(a.pkg) && Root.available()) {
             items += t("Spiel sauber beenden", "Quit game cleanly") to { raQuit(a) }
         }
-        // test builds: a test entry in Cocoon's play log (Feedback exists only there)
-        val cocoonTest = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback") }.getOrNull()
-        if (cocoonTest != null && GameTitle.romPaths[a.pkg] != null && Root.available()) items += "Cocoon: Testsitzung (5 min) eintragen" to {
-            close(back = false)
-            Thread {
-                runCatching {
-                    val inst = cocoonTest.getField("INSTANCE").get(null)
-                    cocoonTest.getMethod("cocoonTestSession", HugminnService::class.java, String::class.java).invoke(inst, svc, a.pkg)
-                }.onFailure { e -> svc.ui.post { Notice.show(svc, "Cocoon-Test: ${e.cause?.message ?: e.message}", corner = true) } }
-            }.start()
-        }
         items += tr("App-Info") to {
             close(back = false)
             svc.startApp(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))

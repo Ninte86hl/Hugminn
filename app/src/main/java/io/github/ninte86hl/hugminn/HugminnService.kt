@@ -174,6 +174,7 @@ class HugminnService : AccessibilityService() {
         Lang.init(this)
         watchScreenshots()
         ui.postDelayed(dualSnaps, 20_000)
+        ui.postDelayed(cocoonTick, 6_000)
         switcher = Switcher(this)
         own = OwnSwitcher(this)
         own.refresh()
@@ -297,6 +298,8 @@ class HugminnService : AccessibilityService() {
 
     override fun onDestroy() {
         ui.removeCallbacks(dualSnaps)
+        ui.removeCallbacks(cocoonTick)
+        CocoonArt.hide()
         dualMedia?.stop()
         landscape?.hide()
         FeedbackBubble.stop(this)
@@ -855,6 +858,18 @@ class HugminnService : AccessibilityService() {
 
     /** Android's task of [pkg] (-1 if unknown), for bringing it back to the front. */
     fun taskOf(pkg: String): Int = if (::own.isInitialized) own.taskOf(pkg) else -1
+
+    /** The Control Center or a switcher is open. */
+    fun overlayBusy() = controlCenterOpen() || anySwitcherOpen
+
+    /** Cocoon: play sessions and the dimmed unused screen (every 2 s). */
+    private val cocoonTick = object : Runnable {
+        override fun run() {
+            ui.postDelayed(this, 2_000)
+            if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+            runCatching { CocoonSync.tick(this@HugminnService); CocoonArt.tick(this@HugminnService) }.onFailure { Crash.note(this@HugminnService, it) }
+        }
+    }
 
     fun controlCenterOpen() = ::controlCenter.isInitialized && controlCenter.isOpen
 }
