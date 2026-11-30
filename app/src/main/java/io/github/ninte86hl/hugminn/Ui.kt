@@ -157,7 +157,7 @@ object Glyphs {
             val where = Throwable().stackTrace.drop(1).take(2).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }
             trace.addLast("${java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())} " +
                 "${KeyEvent.keyCodeToString(code)} → ${KeyEvent.keyCodeToString(out)} · nin=${nintendoLayout()} · $where")
-            while (trace.size > 30) trace.pollFirst()
+            while (trace.size > 120) trace.pollFirst()
         }
     }
 
