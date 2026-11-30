@@ -139,3 +139,9 @@ Goal: features affect each other less when one fails; load low and even.
 4. One scheduler instead of many timers (now 2, 7, 15, 60 s); everything sleeps while the screen is off.
 5. Settings: status page (each module running / paused / error, switch per module) and "Experimental" (new modules off until proven); the status page goes into the reports too.
 Order: framework + shared services, then the new features (Cocoon, artwork, focus, clean quit), then the older ones step by step; a test build after each step, behaviour unchanged.
+
+## Second-screen companion + RetroArch actions (planned, after test.345)
+
+1. Companion (one module instead of DualMedia + CocoonArt side by side): views "music/video" (as now) and "game" (Cocoon artwork + logo, small: game name, play time today, clock, battery); shared: when the screen is free, the shade that falls after a while, tap brightens/dims, ⌂ lets the launcher through, the switcher lies over it. Works without Cocoon too (Thor).
+2. RetroArch actions as their own module: key bindings from `retroarch.cfg`, RetroArch in front with the focus (focus back from the companion screen), press the combination, report; save/load state, slot ±, reset, menu.
+3. Front ends: buttons in the companion's game view (two screens), a "RetroArch" page in the Control Center (one screen). Both only call the actions module.
