@@ -209,6 +209,8 @@ object CocoonArt {
             else -> return hide()
         }
         val rom = GameTitle.romPaths[pkg]
+        // the game is not known yet (no switcher opened): look it up, meanwhile only dark
+        if (rom == null && mode == 1 && loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg) } } }.start()
         val key = "$target|${rom ?: pkg}|$mode"
         if (key == dismissedKey) return
         dismissedKey = null
