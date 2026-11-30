@@ -3019,6 +3019,8 @@ class ControlCenter(private val svc: HugminnService) {
         LedFxItem(LedEffect.RAINBOW, tr("Farbwechsel"), tr("Alle Lichter wechseln gemeinsam durch alle Farben.")),
         LedFxItem(LedEffect.BATTERY, tr("Akku"), tr("Die Farbe zeigt den Ladestand – ein Blick genügt."), true),
         LedFxItem(LedEffect.TEMP, tr("Temperatur"), tr("Die Farbe zeigt, wie warm das Gerät gerade ist."), true),
+        LedFxItem(LedEffect.GAME, t("Spielfarbe", "Game colour"), t("Die Sticks leuchten in der Hauptfarbe des Covers des laufenden Spiels – ohne Spiel in der gewählten Farbe.",
+            "The sticks glow in the main colour of the running game's cover – without a game in the chosen colour."), true),
     )
 
     /**
@@ -3389,6 +3391,12 @@ class ControlCenter(private val svc: HugminnService) {
                             }, lp(0, WRAP, 1f))
                         }
                         p.addView(lg)
+                        body.addView(p, lp(MATCH, WRAP))
+                    }
+                    LedEffect.GAME -> {
+                        val (p, _) = panel(t("Farbe", "Colour"), "")
+                        p.addView(text(t("Kommt aus dem Cover im Cocoon- oder ES-DE-Ordner (Zugriff unter Einstellungen → Emulatoren → Cocoon).",
+                            "Comes from the cover in the Cocoon or ES-DE folder (access under Settings → Emulators → Cocoon)."), 11f, pal.onSurfaceVariant))
                         body.addView(p, lp(MATCH, WRAP))
                     }
                     LedEffect.NONE -> {
