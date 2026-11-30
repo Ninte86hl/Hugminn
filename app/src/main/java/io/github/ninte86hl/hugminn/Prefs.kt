@@ -383,6 +383,21 @@ class Prefs(private val ctx: Context) {
         get() = p.getString("cocoonTree", null)
         set(v) = p.edit().putString("cocoonTree", v).apply()
 
+    /** Artwork view: 0 the big hero picture, 1 the cover. */
+    var cocoonArtKind: Int
+        get() = p.getInt("cocoonArtKind", 0)
+        set(v) = p.edit().putInt("cocoonArtKind", v).apply()
+
+    /** Artwork view: 0 bright, 1 medium, 2 dark. */
+    var cocoonArtLevel: Int
+        get() = p.getInt("cocoonArtLevel", 1)
+        set(v) = p.edit().putInt("cocoonArtLevel", v).apply()
+
+    /** Artwork view: seconds without a touch until it goes dark (0 never). */
+    var cocoonShadeAfter: Int
+        get() = p.getInt("cocoonShadeAfter", 60)
+        set(v) = p.edit().putInt("cocoonShadeAfter", v).apply()
+
     /** Two screens: the unused screen while a game runs – 0 as it is, 1 dimmed with artwork, 2 only dimmed. */
     var cocoonDim: Int
         get() = p.getInt("cocoonDim", 0)
