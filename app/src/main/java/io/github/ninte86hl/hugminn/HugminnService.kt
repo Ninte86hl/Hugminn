@@ -175,7 +175,9 @@ class HugminnService : AccessibilityService() {
         watchScreenshots()
         ui.postDelayed(dualSnaps, 20_000)
         ui.postDelayed(cocoonTick, 6_000)
-        if (Root.available()) RetroArch.warmUp()
+        // Hugminn's own root helper (parallel, full answers); then the controller for RetroArch's quit
+        Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp() } }.start()
+        ui.postDelayed(helperWatch, 60_000)
         switcher = Switcher(this)
         own = OwnSwitcher(this)
         own.refresh()
@@ -300,6 +302,7 @@ class HugminnService : AccessibilityService() {
     override fun onDestroy() {
         ui.removeCallbacks(dualSnaps)
         ui.removeCallbacks(cocoonTick)
+        ui.removeCallbacks(helperWatch)
         CocoonArt.hide()
         dualMedia?.stop()
         landscape?.hide()
@@ -885,6 +888,14 @@ class HugminnService : AccessibilityService() {
             val f = Displays.focusedNow()
             if (f != null && f != target) { Displays.focusTo(target); Glyphs.note("fokus → Bildschirm $target für $pkg (war $f)") }
         }.start()
+    }
+
+    /** Every minute: the root helper still there? Otherwise started again (at most every 30 s). */
+    private val helperWatch = object : Runnable {
+        override fun run() {
+            ui.postDelayed(this, 60_000)
+            if (!RootHelper.ready() && Root.availableViaFirmware()) Thread { RootHelper.ensure(this@HugminnService) }.start()
+        }
     }
 
     /** The Control Center or a switcher is open. */

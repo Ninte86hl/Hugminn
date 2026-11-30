@@ -20,10 +20,23 @@ object Root {
         null
     }
 
-    fun available(): Boolean = binder() != null
+    fun available(): Boolean = RootHelper.ready() || binder() != null
+
+    /** The firmware's root service is there (needed once, to start Hugminn's own [RootHelper]). */
+    fun availableViaFirmware(): Boolean = binder() != null
+
+    /** Straight through the firmware service (starting the helper). */
+    fun execFirmware(cmd: String, timeoutMs: Long = 4_000): String? = runCatching {
+        pool.submit<String?> { direct(cmd) }.get(timeoutMs, TimeUnit.MILLISECONDS)
+    }.getOrNull()
+
+    /** Through Hugminn's own root helper when it runs: whole output, no length limit, in parallel. */
+    private fun viaHelper(cmd: String, timeoutMs: Long): String? =
+        if (RootHelper.ready()) RootHelper.call(RootHelper.OP_SHELL, cmd, timeoutMs)?.second else null
 
     /** Runs [cmd] as root and returns the first line of its output (null without root or on timeout). */
     fun exec(cmd: String, timeoutMs: Long = 4_000): String? {
+        if (RootHelper.ready()) viaHelper(cmd, timeoutMs)?.let { return it.lineSequence().firstOrNull()?.trimEnd('\r') ?: "" }
         val t0 = android.os.SystemClock.uptimeMillis()
         val f = pool.submit<String?> { direct(cmd) }
         return try {
@@ -39,7 +52,8 @@ object Root {
      * Runs [cmd] right away on the calling thread, past the queue (where a long script may be running).
      * For what cannot wait, like pressing RetroArch's quit hotkey while it is in front.
      */
-    fun execNow(cmd: String): String? = direct(cmd)
+    fun execNow(cmd: String): String? =
+        if (RootHelper.ready()) viaHelper(cmd, 4_000)?.lineSequence()?.firstOrNull() else direct(cmd)
 
     /** Fire and forget, for settings changes from the UI thread. */
     fun run(vararg cmds: String, then: (() -> Unit)? = null) {
@@ -73,7 +87,8 @@ object Root {
      */
     private val longLock = Any()
 
-    fun execLong(cmd: String, timeoutMs: Long = 20_000): String? = synchronized(longLock) { execLongLocked(cmd, timeoutMs) }
+    fun execLong(cmd: String, timeoutMs: Long = 20_000): String? =
+        viaHelper(cmd, timeoutMs)?.trimEnd() ?: synchronized(longLock) { execLongLocked(cmd, timeoutMs) }
 
     private fun execLongLocked(cmd: String, timeoutMs: Long): String? {
         if (!available()) return null
