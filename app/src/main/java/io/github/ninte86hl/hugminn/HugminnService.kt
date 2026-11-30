@@ -70,15 +70,20 @@ class HugminnService : AccessibilityService() {
      * like Cocoon cover both apps on Home, so the moment of opening the switcher is often too late.
      */
     private var snapTurn = 0
+    private var snapWhy = ""
     private val dualSnaps = object : Runnable {
         override fun run() {
             ui.removeCallbacks(this)
             ui.postDelayed(this, 15_000)
             val other = Displays.second(this@HugminnService) ?: return
-            if (!prefs.ownSwitcher || anySwitcherOpen || (::controlCenter.isInitialized && controlCenter.isOpen)) return
-            if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+            fun why(s: String) { if (s != snapWhy) { snapWhy = s; Glyphs.note("bildtakt: $s") } }
+            if (!prefs.ownSwitcher) return why("eigener Switcher aus")
+            if (anySwitcherOpen) return why("Switcher gilt als offen (alt=${::switcher.isInitialized && switcher.isOpen} eigen=${own.isOpen})")
+            if (::controlCenter.isInitialized && controlCenter.isOpen) return why("Control Center gilt als offen")
+            if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return why("Bildschirm aus")
             val id = if (snapTurn++ % 2 == 0) android.view.Display.DEFAULT_DISPLAY else other.id
-            val app = topAppOn(id) ?: return
+            val app = topAppOn(id) ?: return why("keine App auf #$id")
+            why("läuft")
             Snapshots.capture(this@HugminnService, app, id)
         }
     }
