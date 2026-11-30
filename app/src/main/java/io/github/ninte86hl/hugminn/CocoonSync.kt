@@ -323,6 +323,32 @@ object CocoonArt {
 
     private val bitmaps = android.util.LruCache<String, android.graphics.Bitmap>(12)
 
+    /** The strongest colour of a picture (a few samples), kept a little bright: for glows and the stick LEDs. */
+    fun colourOf(b: android.graphics.Bitmap): Int = runCatching {
+        val small = android.graphics.Bitmap.createScaledBitmap(b, 12, 12, true)
+        var best = 0; var score = -1f
+        val hsv = FloatArray(3)
+        for (y in 0 until 12) for (x in 0 until 12) {
+            val p = small.getPixel(x, y)
+            android.graphics.Color.colorToHSV(p, hsv)
+            val sc = hsv[1] * (0.35f + hsv[2]) * (if (hsv[2] < 0.2f) 0.2f else 1f)
+            if (sc > score) { score = sc; best = p }
+        }
+        android.graphics.Color.colorToHSV(best, hsv); hsv[1] = hsv[1].coerceAtLeast(0.6f); hsv[2] = 1f
+        android.graphics.Color.HSVToColor(hsv)
+    }.getOrDefault(0)
+
+    /** Stick LEDs "game colour": the colour of the game in front (none: 0). Called every 2 s. */
+    fun ledTick(svc: HugminnService) {
+        if (svc.prefs.ledEffect != LedEffect.GAME) return
+        val other = Displays.second(svc)
+        val pkg = listOfNotNull(svc.topAppOn(android.view.Display.DEFAULT_DISPLAY), other?.let { svc.topAppOn(it.id) })
+            .firstOrNull { Apps.typeOf(it) != AppType.APP }
+        // the game not known yet: look it up once
+        if (pkg != null && GameTitle.romPaths[pkg] == null && loading.add("led:$pkg")) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove("led:$pkg") } } }.start()
+        LedFx.gameColor = pkg?.let { artFor(svc, it, "icon") {} }?.let { colourOf(it) } ?: 0
+    }
+
     /**
      * A game's picture ("hero", "icon" or "logo") for the game switcher: from the cache, else fetched in
      * the background (granted folder, else root) and [ready] called on the main thread when it is there.

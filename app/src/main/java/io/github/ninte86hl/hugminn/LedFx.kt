@@ -16,13 +16,15 @@ enum class LedEffect(private val labelDe: String) {
     /** Not effects but displays: the sticks show the battery charge or the temperature as a colour. */
     BATTERY("Akku"),
     TEMP("Temperatur"),
+    /** The running game's colour (the strongest colour of its cover); without a game the chosen colour. */
+    GAME("Spielfarbe"),
     /** Former controller-side effects (kept so saved choices still load). */
     MARQUEE("Marquee"),
     CHASE("Lauflicht"),
     GAMING("Gaming");
 
     val label get() = tr(labelDe)
-    val indicator get() = this == BATTERY || this == TEMP
+    val indicator get() = this == BATTERY || this == TEMP || this == GAME
 }
 
 /**
@@ -234,6 +236,7 @@ object LedFx {
         running = true
         val app = ctx.applicationContext
         val (left, right) = colors ?: Device.ledColors(app) ?: (Color.WHITE to Color.WHITE)
+        fallbackColor = left
         if (odin) { startOdin(app, e, colors); return }
         val gen = generation
         val t = Thread {
@@ -387,6 +390,7 @@ object LedFx {
             intArrayOf(scale(left, k), scale(right, k))
         }
         LedEffect.BATTERY, LedEffect.TEMP -> indicatorColor(e).let { intArrayOf(it, it) }
+        LedEffect.GAME -> gameColor.takeIf { it != 0 }?.let { intArrayOf(it, it) } ?: intArrayOf(left, right)
         LedEffect.NONE, LedEffect.MARQUEE, LedEffect.CHASE, LedEffect.GAMING -> intArrayOf(left, right)
     }
 
@@ -398,7 +402,12 @@ object LedFx {
      * Battery: green, yellow from 50 %, red from 20 %. Temperature (hottest CPU core): green,
      * yellow from 60 °C, red from 75 °C.
      */
+    /** The running game's cover colour (0: no game); set by the service, read by [LedEffect.GAME]. */
+    @Volatile var gameColor = 0
+    @Volatile private var fallbackColor = Color.WHITE
+
     private fun indicatorColor(e: LedEffect): Int = when (e) {
+        LedEffect.GAME -> gameColor.takeIf { it != 0 } ?: fallbackColor
         LedEffect.BATTERY -> batPct.let { if (it < 0) GREEN else if (it <= 20) RED else if (it <= 50) YELLOW else GREEN }
         else -> cpuTemp().let { if (it >= 75f) RED else if (it >= 60f) YELLOW else GREEN }
     }
