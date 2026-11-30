@@ -227,8 +227,7 @@ object CocoonArt {
     private var dismissedKey: String? = null
     private val loading = HashSet<String>()
     private val waitingSince = HashMap<String, Long>()
-    /** The artwork brightened by a tap (stays so for the next games too). */
-    private var bright = false
+
 
     fun tick(svc: HugminnService) {
         val mode = svc.prefs.cocoonDim
@@ -276,8 +275,7 @@ object CocoonArt {
                 return
             }
         }
-        show(svc, target, key, if (mode == 1 && base != null) File(svc.cacheDir, "art/hero_$base") else null,
-            if (mode == 1 && base != null) File(svc.cacheDir, "art/logo_$base") else null)
+        show(svc, target, key, pkg, rom, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, mode == 1 && base != null)
     }
 
     /** The user granted the Cocoon folder (and the grant is still there). */
@@ -305,43 +303,149 @@ object CocoonArt {
         return any
     }
 
-    private fun show(svc: HugminnService, display: Int, key: String, hero: File?, logo: File?) {
+    /** Game facts from Cocoon's game list (year, publisher …), read once per game through the granted folder. */
+    private val facts = HashMap<String, List<String>>()
+
+    private fun factsOf(svc: HugminnService, rom: String?): List<String> {
+        rom ?: return emptyList()
+        facts[rom]?.let { return it }
+        facts[rom] = emptyList()
+        Thread {
+            val r = runCatching { readFacts(svc, rom) }.getOrDefault(emptyList())
+            Glyphs.note("cocoon-art: Spielinfo ${rom.substringAfterLast('/')} → ${r.ifEmpty { listOf("nichts") }}")
+            if (r.isNotEmpty()) svc.ui.post { facts[rom] = r; if (shownKey != null) { val k = shownKey; shownKey = null; dismissedKey = null; k?.let { tick(svc) } } }
+        }.start()
+        return emptyList()
+    }
+
+    /** gamelist.xml (EmulationStation style) under Cocoon/gamelists/<system>/: the entry of this file. */
+    private fun readFacts(svc: HugminnService, rom: String): List<String> {
+        if (!hasTree(svc)) return emptyList()
+        val tree = android.net.Uri.parse(svc.prefs.cocoonTree)
+        val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
+        val file = rom.substringAfterLast('/')
+        val xml = listOf("$root/gamelists/$platform/gamelist.xml", "$root/gamelists/$platform.xml", "$root/gamelists/$platform/$platform.xml").firstNotNullOfOrNull { id ->
+            runCatching { svc.contentResolver.openInputStream(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+        } ?: return emptyList()
+        val esc = Regex.escape(file.replace("&", "&amp;"))
+        val game = Regex("<game[^>]*>(?:(?!</game>).)*?<path>[^<]*$esc</path>(?:(?!</game>).)*</game>", RegexOption.DOT_MATCHES_ALL).find(xml)?.value
+            ?: Regex("<game[^>]*>(?:(?!</game>).)*?" + Regex.escape(file.substringBeforeLast('.')) + "(?:(?!</game>).)*</game>", RegexOption.DOT_MATCHES_ALL).find(xml)?.value
+            ?: return emptyList()
+        fun tag(n: String) = Regex("<$n>([^<]*)</$n>").find(game)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            ?.replace("&amp;", "&")?.replace("&apos;", "'")?.replace("&quot;", "\"")
+        val year = tag("releasedate")?.take(4)?.takeIf { it.all(Char::isDigit) }
+        return listOfNotNull(listOfNotNull(year, tag("publisher") ?: tag("developer")).joinToString(" · ").ifEmpty { null }, tag("genre"))
+    }
+
+    /** The shade that falls after a while without a touch (battery, OLED); a touch lifts it. */
+    private val shadeDown = Runnable { shade?.animate()?.alpha(0.92f)?.setDuration(800)?.start() }
+    private var shade: View? = null
+
+    private fun wake(svc: HugminnService) {
+        shade?.animate()?.alpha(0f)?.setDuration(200)?.start()
+        svc.ui.removeCallbacks(shadeDown)
+        val after = svc.prefs.cocoonShadeAfter
+        if (after > 0) svc.ui.postDelayed(shadeDown, after * 1000L)
+    }
+
+    private fun show(svc: HugminnService, display: Int, key: String, pkg: String, rom: String?, gameDisplay: Int, art: Boolean) {
         hideArt()
         val ctx = Displays.wmFor(svc, display)
-        val root = FrameLayout(svc).apply {
-            // fully opaque: nothing of the launcher shines through; the artwork itself is dimmed
-            setBackgroundColor(0xFF000000.toInt())
-        }
-        var heroView: ImageView? = null
-        hero?.takeIf { it.exists() }?.let { f ->
-            runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
-                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (bright) 1f else 0.55f; heroView = this },
-                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            }
-        }
-        logo?.takeIf { it.exists() }?.let { f ->
-            runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
-                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 1f },
-                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                        val m = svc.dp(60); setMargins(m, m, m, m)
-                    })
-            }
-        }
-        // a tap: the artwork brighter or dimmed again
-        root.setOnClickListener {
-            bright = !bright
-            heroView?.animate()?.alpha(if (bright) 1f else 0.55f)?.setDuration(250)?.start()
-        }
-        // the launcher symbol: lets the launcher through to start another game (until something changes)
         val pal = Palette(svc)
-        root.addView(android.widget.TextView(svc).apply {
-            text = "⌂"
-            textSize = 26f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
+        val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
+        val dir = File(svc.cacheDir, "art")
+        fun bmp(kind: String) = if (art && base != null) File(dir, "${kind}_$base").takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() } else null
+        val levels = floatArrayOf(1f, 0.7f, 0.45f)
+        fun level() = levels[svc.prefs.cocoonArtLevel.coerceIn(0, 2)]
+        val root = FrameLayout(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
+        var pic: ImageView? = null
+        // the picture: the big hero picture, or the cover centred
+        val cover = svc.prefs.cocoonArtKind == 1
+        (if (cover) bmp("icon") ?: bmp("hero") else bmp("hero") ?: bmp("icon"))?.let { b ->
+            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = if (cover) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; alpha = level(); pic = this },
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { if (cover) { val m = svc.dp(24); setMargins(m, m, m, svc.dp(110)) } })
+        }
+        if (!cover) bmp("logo")?.let { b ->
+            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER },
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { val m = svc.dp(60); setMargins(m, svc.dp(40), m, svc.dp(130)) })
+        }
+        fun label(t: String, sp: Float, c: Int, bold: Boolean = false, lines: Int = 1) = android.widget.TextView(svc).apply {
+            text = t; textSize = sp; setTextColor(c); maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END
+            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+        }
+        // the bottom bar in three: game info · launcher · shortcuts
+        val bar = android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.BOTTOM
+            setPadding(svc.dp(16), svc.dp(28), svc.dp(16), svc.dp(14))
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
+        }
+        fun third() = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        val left = third().apply { gravity = Gravity.START or Gravity.BOTTOM }
+        left.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 15f, 0xFFFFFFFF.toInt(), true))
+        CocoonSync.playedMinutes(pkg)?.let { left.addView(label(t("$it min gespielt", "$it min played"), 12f, 0xFFDDDDDD.toInt())) }
+        factsOf(svc, rom).forEach { left.addView(label(it, 12f, 0xFFBBBBBB.toInt())) }
+        val mid = third().apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM }
+        mid.addView(android.widget.TextView(svc).apply {
+            text = "⌂"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(svc.dp(2), pal.primary) }
+            layoutParams = android.widget.LinearLayout.LayoutParams(svc.dp(52), svc.dp(52))
+            contentDescription = t("Launcher", "Launcher")
             setOnClickListener { dismissedKey = key; hideArt(); tick(svc) }
-        }, FrameLayout.LayoutParams(svc.dp(56), svc.dp(56), Gravity.BOTTOM or Gravity.END).apply { val m = svc.dp(18); setMargins(m, m, m, m) })
+        })
+        mid.addView(label(t("Launcher", "Launcher"), 11f, 0xFFDDDDDD.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, 0) })
+        val right = third().apply { gravity = Gravity.END or Gravity.BOTTOM }
+        listOf(Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.MENU).forEach { act ->
+            val c = Hotkeys.comboOf(svc, pkg, act)
+            if (c.isNotEmpty()) right.addView(label("${Hotkeys.text(c)}  ${act.label}", 11f, 0xFFDDDDDD.toInt()).apply { gravity = Gravity.END })
+        }
+        fun lp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        bar.addView(left, lp()); bar.addView(mid, lp()); bar.addView(right, lp())
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // settings: what the view shows and how it dims
+        val panel = android.widget.LinearLayout(svc).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE
+            setPadding(svc.dp(14), svc.dp(10), svc.dp(14), svc.dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = svc.dp(18).toFloat(); setColor(0xF0121619.toInt()); setStroke(svc.dp(1), pal.primary) }
+        }
+        fun option(name: String, value: () -> String, next: () -> Unit) = android.widget.TextView(svc).apply {
+            textSize = 14f; setTextColor(0xFFFFFFFF.toInt()); minHeight = svc.dp(44); gravity = Gravity.CENTER_VERTICAL
+            fun upd() { text = "$name:  ${value()}" }
+            upd(); setOnClickListener { next(); upd(); wake(svc) }
+        }
+        val kinds = listOf(t("Großes Bild", "Big picture"), t("Cover", "Cover"))
+        val lvlNames = listOf(t("Hell", "Bright"), t("Mittel", "Medium"), t("Dunkel", "Dark"))
+        val afters = listOf(0, 30, 60, 300)
+        fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 30 -> "30 s"; 60 -> "1 min"; else -> "5 min" }
+        panel.addView(option(t("Artwork", "Artwork"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 1)] }) {
+            svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 2; svc.ui.post { shownKey = null; tick(svc) }
+        })
+        panel.addView(option(t("Helligkeit", "Brightness"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
+            svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic?.animate()?.alpha(level())?.setDuration(200)?.start()
+        })
+        panel.addView(option(t("Dunkel nach", "Dark after"), { afterName(svc.prefs.cocoonShadeAfter) }) {
+            svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
+        })
+        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, svc.dp(64), m, m) })
+        root.addView(android.widget.TextView(svc).apply {
+            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x66000000) }
+            contentDescription = t("Einstellungen", "Settings")
+            setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE; wake(svc) }
+        }, FrameLayout.LayoutParams(svc.dp(44), svc.dp(44), Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, m, m, m) })
+        // the shade on top of everything, falls after the chosen time
+        val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f; isClickable = false }
+        root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        shade = sh
+        // a tap anywhere else: brighter / darker (one step), and the shade lifts
+        root.setOnClickListener {
+            if (sh.alpha > 0.1f) { wake(svc); return@setOnClickListener }
+            panel.visibility = View.GONE
+            svc.prefs.cocoonArtLevel = if (svc.prefs.cocoonArtLevel == 0) 2 else 0
+            pic?.animate()?.alpha(level())?.setDuration(250)?.start()
+            wake(svc)
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -349,7 +453,7 @@ object CocoonArt {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         root.alpha = 0f
-        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start() }
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc) }
             .onFailure { Crash.note(svc, it) }
     }
 
@@ -404,7 +508,8 @@ object CocoonArt {
                 row.addView(iconView(svc.dp(44)))
                 row.addView(label(name, 14f, 0xFFFFFFFF.toInt(), true).apply { setPadding(svc.dp(10), 0, svc.dp(8), 0); maxWidth = svc.dp(260) })
                 row.addView(label(where, 12f, pal.primary))
-                row.setOnClickListener { pillOpen = true; pillRender?.invoke() }
+                // a tap brings the artwork back
+                row.setOnClickListener { dismissedKey = null; hidePill(); tick(svc) }
             } else {
                 row.background = bg(svc.dp(22))
                 row.setPadding(svc.dp(12), svc.dp(10), svc.dp(10), svc.dp(10))
@@ -444,6 +549,7 @@ object CocoonArt {
     }
 
     private fun hideArt() {
+        shade = null
         val v = view ?: run { shownKey = null; return }
         view = null
         shownKey = null
