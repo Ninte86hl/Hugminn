@@ -28,6 +28,7 @@ object RootHelper {
     private const val IDLE_MS = 10 * 60_000L
     const val OP_SHELL: Byte = 1
     const val OP_COCOON: Byte = 2
+    const val OP_COCOON_STATS: Byte = 3
 
     // ---------------------------------------------------------------- root side (app_process)
 
@@ -69,6 +70,7 @@ object RootHelper {
                     when (op) {
                         OP_SHELL -> shell(String(payload), timeout.toLong())
                         OP_COCOON -> 0 to CocoonDbTool.run(String(payload).lines())
+                        OP_COCOON_STATS -> 0 to CocoonDbTool.stats(String(payload).lines())
                         else -> -3 to "unknown op"
                     }
                 } catch (t: Throwable) { -1 to "${t.javaClass.simpleName}: ${t.message}" }

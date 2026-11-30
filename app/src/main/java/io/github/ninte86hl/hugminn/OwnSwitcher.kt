@@ -210,7 +210,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
         }
         // the game titles need a few more root calls: in the background, the list is shown at once
-        thread { runCatching { GameTitle.update(svc, data) }; svc.ui.post { renderTitle(); renderLower() } }
+        thread { runCatching { GameTitle.update(svc, data) }; svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
         diag = "Taskliste: ${starts.size} Tasks, ${res.size} Apps: ${res.joinToString { it.pkg }}" +
             (if (skipped.isNotEmpty()) "\nÜbergangen: ${skipped.distinct().joinToString()}" else "")
         return res
@@ -256,6 +256,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     }
                     sel = apps.indexOfFirst { it.pkg == cur }.takeIf { it >= 0 } ?: 0
                     carousel?.set(apps, sel, animate = false)
+                    applyHero()
                     renderBar()
                     markScreens()
                 }
@@ -320,6 +321,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         val r = root
         root = null
         carousel = null
+        heroView = null
+        heroFor = null
         titleView = null
         bar = null
         // removed at once: a fade-out left a ghost of the cards over the home screen
@@ -587,6 +590,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (n == sel) return
         sel = n
         carousel?.set(apps, sel, animate = true)
+        applyHero()
         renderBar()
     }
 
@@ -670,8 +674,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (mode == StatusBar.OVERLAY) r.addView(StatusBand(svc, pal, "Muninn · Game Switcher"), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, statusH))
         val barH = svc.dp(76)
         val c = Carousel(svc, pal,
-            onTap = { i -> if (i == sel) openSelected() else { sel = i; carousel?.set(apps, sel, true); renderBar() } },
-            onScroll = { i -> sel = i; carousel?.set(apps, sel, true); renderBar() },
+            onTap = { i -> if (i == sel) openSelected() else { sel = i; carousel?.set(apps, sel, true); applyHero(); renderBar() } },
+            onScroll = { i -> sel = i; carousel?.set(apps, sel, true); applyHero(); renderBar() },
             onSwipeUp = { i -> sel = i; closeSelected() },
         )
         // header like the Control Center's: "Muninn · Game Switcher", clock and battery on the right
@@ -754,8 +758,41 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.wide = 0.60f
             c.tall = 0.84f
         }
+        if (svc.prefs.switcherConsole) {
+            c.console = true
+            c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, "icon") { carousel?.invalidate(); applyHero() } }
+            c.infoOf = { pkg ->
+                if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
+                    fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
+                    t("Heute ${hm(today)} · Gesamt ${hm(total)}", "Today ${hm(today)} · Total ${hm(total)}") + if (week > 0) t(" · $week× diese Woche", " · $week× this week") else ""
+                }
+            }
+            // the selected game's artwork as the whole background, dimmed
+            val hero = ImageView(svc).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+            r.addView(hero, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            r.addView(View(svc).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66000000, 0xCC000000.toInt())) }, 1,
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            heroView = hero
+        }
         c.set(apps, sel, animate = false)
         renderBar()
+        applyHero()
+    }
+
+    private var heroView: ImageView? = null
+    private var heroFor: String? = null
+
+    /** Console style: the background follows the selected game (crossfade). */
+    private fun applyHero() {
+        val hv = heroView ?: return
+        val pkg = apps.getOrNull(sel)?.pkg
+        val b = pkg?.takeIf { Apps.typeOf(it) != AppType.APP }?.let { p -> CocoonArt.artFor(svc, p, "hero") { if (isOpen) applyHero() } }
+        val key = if (b != null) "$pkg" else null
+        if (key == heroFor) return
+        heroFor = key
+        hv.animate().cancel()
+        if (b == null) { hv.animate().alpha(0f).setDuration(200).start(); return }
+        hv.animate().alpha(0f).setDuration(110).withEndAction { hv.setImageBitmap(b); hv.animate().alpha(1f).setDuration(220).start() }.start()
     }
 
     // ---------- second screen (AYN Thor and other dual-screen handhelds) ----------
@@ -1145,7 +1182,103 @@ class OwnSwitcher(private val svc: HugminnService) {
             return floatArrayOf(1f, 8f / 7f, 4f / 3f, 3f / 2f, 16f / 9f).minByOrNull { abs(it - a) }!!.let { if (abs(it - a) / it < 0.05f) it else a }
         }
 
+        /** Console style: the selected game as a big cover, the others only hinted (no pictures). */
+        var console = false
+        var coverOf: (String) -> Bitmap? = { null }
+        var infoOf: (String) -> String? = { null }
+        private val infoPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = ctx.resources.displayMetrics.scaledDensity * 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+        }
+        private val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = 0x66FFFFFF }
+        private val ghostFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x14FFFFFF }
+        private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = 0xDDFFFFFF.toInt() }
+
+        private fun consoleFrame(i: Int): Pair<RectF, Float> {
+            val big = min(height * 0.66f, width * 0.36f)
+            val small = 0.5f
+            val gap = context.dp(26).toFloat()
+            val d = i - pos
+            val ad = abs(d)
+            val scale = if (ad <= 1f) 1f - (1f - small) * ad else small
+            val first = big / 2f + gap + big * small / 2f
+            val next = big * small + gap
+            val off = if (ad <= 1f) ad * first else first + (ad - 1f) * next
+            val cx = width / 2f + Math.signum(d) * off
+            val cy = height * 0.42f
+            val s2 = big * scale / 2f
+            return RectF(cx - s2, cy - s2, cx + s2, cy + s2) to scale
+        }
+
+        private fun drawConsole(c: Canvas) {
+            val order = apps.indices.sortedByDescending { abs(it - pos) }
+            val rr = context.dp(26).toFloat()
+            for (i in order) {
+                val (r, scale) = consoleFrame(i)
+                if (i == liftIndex && lift < 0f) r.offset(0f, lift)
+                if (r.right < 0 || r.left > width) continue
+                val pkg = apps[i].pkg
+                val near = abs(i - pos) < 0.5f
+                if (!near) {
+                    // only hinted: a frame and the name, no picture (light on the service)
+                    c.drawRoundRect(r, rr * scale, rr * scale, ghostFill)
+                    c.drawRoundRect(r, rr * scale, rr * scale, ghost)
+                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, r.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
+                    c.drawText(label, r.centerX(), r.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                    continue
+                }
+                val path = Path().apply { addRoundRect(r, rr, rr, Path.Direction.CW) }
+                c.save(); c.clipPath(path)
+                val cover = coverOf(pkg)
+                if (cover != null) {
+                    val sr = cover.width / cover.height.toFloat()
+                    val src = if (sr > 1f) { val w = cover.height; Rect((cover.width - w) / 2, 0, (cover.width + w) / 2, cover.height) }
+                        else { val h = cover.width; Rect(0, (cover.height - h) / 2, cover.width, (cover.height + h) / 2) }
+                    c.drawBitmap(cover, src, r, bmpPaint)
+                } else {
+                    c.drawRect(r, cardFill)
+                    val icon = icons.getOrPut(pkg) { Apps.icon(context, pkg) }
+                    val s = r.height() * 0.42f
+                    icon?.setBounds((r.centerX() - s / 2).toInt(), (r.centerY() - s / 2).toInt(), (r.centerX() + s / 2).toInt(), (r.centerY() + s / 2).toInt())
+                    icon?.draw(c)
+                }
+                c.restore()
+                if (marked) {
+                    val g = context.dp(7).toFloat()
+                    if (pal.focusCorners) drawMark(c, i, RectF(r).apply { inset(-g, -g) }, rr + g)
+                    else c.drawRoundRect(RectF(r).apply { inset(-g / 2, -g / 2) }, rr + g / 2, rr + g / 2, edge)
+                }
+                // where you left off: the last picture small at the corner
+                Snapshots.get(context, pkg)?.let { shot ->
+                    val tw = r.width() * 0.46f
+                    val th = tw * 9f / 16f
+                    val tr = RectF(r.right - tw * 0.8f, r.bottom - th * 0.7f, r.right - tw * 0.8f + tw, r.bottom - th * 0.7f + th)
+                    val tp = Path().apply { addRoundRect(tr, context.dp(8).toFloat(), context.dp(8).toFloat(), Path.Direction.CW) }
+                    c.save(); c.clipPath(tp)
+                    val cr = contentOf(shot)
+                    c.drawBitmap(shot, cr, tr, bmpPaint)
+                    c.restore()
+                    c.drawRoundRect(tr, context.dp(8).toFloat(), context.dp(8).toFloat(), thumbEdge)
+                }
+                screenOf[pkg]?.let { sc ->
+                    val label = if (sc == 2) t("▼ Unten", "▼ Bottom") else t("▲ Oben", "▲ Top")
+                    val p = context.dp(6).toFloat()
+                    val w = badgeText.measureText(label) + p * 2
+                    val h = badgeText.textSize + p * 1.4f
+                    val br = RectF(r.left + p * 1.5f, r.top + p * 1.5f, r.left + p * 1.5f + w, r.top + p * 1.5f + h)
+                    c.drawRoundRect(br, h / 2, h / 2, badgeFill)
+                    c.drawText(label, br.left + p, br.bottom - p * 0.9f, badgeText)
+                }
+                // play time under the cover
+                infoOf(pkg)?.let { c.drawText(it, r.centerX(), r.bottom + infoPaint.textSize * 2.1f, infoPaint) }
+            }
+        }
+
         private fun frame(i: Int): Pair<RectF, Float> {
+            if (console) return consoleFrame(i)
             val h = height * tall
             // the slot every card sits in: 16:9, as wide as allowed
             val w = min(h * 16f / 9f, width * wide)
@@ -1172,6 +1305,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 c.drawText(tr("Keine offenen Apps"), width / 2f, height / 2f, emptyPaint)
                 return
             }
+            if (console) { drawConsole(c); return }
             val order = apps.indices.sortedByDescending { abs(it - pos) }
             for (i in order) {
                 val (r, scale) = frame(i)
@@ -1257,6 +1391,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Distance between two neighbouring cards (for dragging). */
         private fun pitch(): Float {
+            if (console) { val big = min(height * 0.66f, width * 0.36f); return big * 0.5f + context.dp(26) }
             val h = height * tall
             val w = min(h * 16f / 9f, width * wide)
             return w * 0.66f + context.dp(22)
