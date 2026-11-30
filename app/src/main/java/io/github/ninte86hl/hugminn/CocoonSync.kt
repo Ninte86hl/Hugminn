@@ -380,6 +380,19 @@ object CocoonArt {
     /** Game facts from Cocoon's game list (year, publisher …), read once per game through the granted folder. */
     private val facts = HashMap<String, List<String>>()
 
+    /** Year · publisher (first line of the game list's facts) for the game switcher; [ready] once read. */
+    private val factWaiters = HashMap<String, MutableList<() -> Unit>>()
+    fun factsFor(svc: HugminnService, pkg: String, ready: () -> Unit): String? {
+        val rom = GameTitle.romPaths[pkg] ?: return null
+        facts[rom]?.let { return it.firstOrNull() }
+        factWaiters.getOrPut(rom) { mutableListOf() }.add(ready)
+        if (factWaiters[rom]!!.size == 1) Thread {
+            val r = runCatching { readFacts(svc, rom) }.getOrDefault(emptyList())
+            svc.ui.post { facts[rom] = r; factWaiters.remove(rom)?.forEach { it() } }
+        }.start()
+        return null
+    }
+
     private fun factsOf(svc: HugminnService, rom: String?): List<String> {
         rom ?: return emptyList()
         facts[rom]?.let { return it }
