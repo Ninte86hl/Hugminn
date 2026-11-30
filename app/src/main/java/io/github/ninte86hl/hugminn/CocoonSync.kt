@@ -671,11 +671,15 @@ object CocoonArt {
     private val menuScreen = Regex("(?i)main|gallery|library|home|launcher|defaulticon|setting|browser|splash|menu|picker")
 
     /** true: the emulator shows its own menus; false: a game; null: unknown (its screen names tell nothing). */
-    fun inMenu(svc: HugminnService, pkg: String): Boolean? {
-        val c = svc.activityOf[pkg]?.substringAfterLast('.') ?: return null
+    fun inMenu(svc: HugminnService, pkg: String): Boolean? = svc.activityOf[pkg]?.let { kindOf(it) }
+
+    /** true: a menu screen, false: a game screen, null: the name tells nothing. */
+    fun kindOf(cls: String): Boolean? {
+        val c = cls.substringAfterLast('.')
         return when { gameScreen.containsMatchIn(c) -> false; menuScreen.containsMatchIn(c) -> true; else -> null }
     }
 
+    private val lastKind = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val needsFresh = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val changedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var kickSvc: HugminnService? = null
@@ -683,6 +687,10 @@ object CocoonArt {
 
     /** The app changed screens (menu ↔ game): ask anew whether it draws on both screens, and update at once. */
     fun activityChanged(svc: HugminnService, pkg: String) {
+        val kind = inMenu(svc, pkg)
+        // menu to menu (main list ↔ settings): the screen below stays as it is, only its colour may change
+        if (kind == true && lastKind[pkg] == true) { lastKind[pkg] = true; refreshColour(svc, pkg); return }
+        if (kind == null) lastKind.remove(pkg) else lastKind[pkg] = kind
         dualUse.remove(pkg)
         changedAt[pkg] = System.currentTimeMillis()
         if (inMenu(svc, pkg) == false) needsFresh.add(pkg) else needsFresh.remove(pkg)

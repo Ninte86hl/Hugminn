@@ -337,7 +337,10 @@ class HugminnService : AccessibilityService() {
             if (pkg != null && pkg != packageName && pkg != "com.android.systemui") windowPkg = pkg
             // which screen of the app is in front (an emulator's menu or its game): the free screen follows at once
             val cls = event.className?.toString()
-            if (pkg != null && pkg != packageName && cls != null && cls.contains('.') && !cls.startsWith("android.") && activityOf[pkg] != cls) {
+            // dialogs and pop-ups lie over the screen below them: they change nothing (unknown names keep the known state)
+            if (pkg != null && pkg != packageName && cls != null && cls.contains('.') && !cls.startsWith("android.") && activityOf[pkg] != cls
+                && !Regex("(?i)dialog|popup|bottomsheet|toast").containsMatchIn(cls.substringAfterLast('.'))
+                && (CocoonArt.kindOf(cls) != null || activityOf[pkg] == null)) {
                 activityOf[pkg] = cls
                 CocoonArt.activityChanged(this, pkg)
             }
