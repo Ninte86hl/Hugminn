@@ -324,7 +324,7 @@ object Feedback {
         }
         runCatching { svc.own.diag + svc.own.removeDiag }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Eigener Switcher:"); appendLine(it) }
         appendLine(); appendLine("Spieltitel: ${GameTitle.titles}"); if (GameTitle.diag.isNotEmpty()) appendLine(GameTitle.diag)
-        if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()) }
+        if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()); appendLine(cocoonRows(svc)) }
         appendLine(); appendLine("Musik: Listener ${Media.listenerInfo} · spielt=${Media.playing} · app=${Media.app} · titel=${Media.title} · cover=${Media.art != null}"); if (Media.diag.isNotEmpty()) appendLine(Media.diag)
         if (FrameRate.diag.isNotEmpty()) { appendLine(); appendLine("FPS (${svc.foregroundPkg}):"); appendLine(FrameRate.diag) }
         if (Wifi.diag.isNotEmpty() || Bt.diag.isNotEmpty()) { appendLine(); appendLine("WLAN/Bluetooth:"); appendLine(Wifi.diag); appendLine(Bt.diag) }
@@ -394,4 +394,47 @@ for r in /storage/emulated/0 /storage/*-*; do for c in ${'$'}(find "${'$'}r" -ma
         val out = Root.execLong(cmd, 15_000) ?: return "Cocoon: keine Antwort"
         return "Cocoon (nur gelesen):\n" + out.take(30_000)
     }
+
+    /**
+     * Test builds: a few rows of Cocoon's database, from a copy in Hugminn's cache (the original is not
+     * touched): the newest game sessions and the games they belong to, to learn the values Cocoon writes.
+     */
+    private fun cocoonRows(svc: HugminnService): String = runCatching {
+        val dir = java.io.File(svc.cacheDir, "cocoondb").apply { deleteRecursively(); mkdirs() }
+        val uid = android.os.Process.myUid()
+        val cmd = Root.script("cocoondb", """
+D=/data/data/rip.moth.cocoonshell/databases/cocoon_db
+O="${'$'}1"; U="${'$'}2"
+cp "${'$'}D" "${'$'}O/c.db" && cp "${'$'}D-wal" "${'$'}O/c.db-wal" 2>/dev/null
+chown "${'$'}U:${'$'}U" "${'$'}O"/c.db* && chmod 600 "${'$'}O"/c.db* && echo ok
+""".trimIndent() + "\n") ?: return@runCatching "Cocoon-Datenbank: kein Root"
+        val r = Root.execLong("$cmd ${Root.quote(dir.absolutePath)} $uid", 15_000)
+        val f = java.io.File(dir, "c.db")
+        if (!f.exists()) return@runCatching "Cocoon-Datenbank: Kopie fehlgeschlagen ($r)"
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+        val sb = StringBuilder("Cocoon-Datenbank (Kopie):\n")
+        fun dump(title: String, sql: String) {
+            sb.append("== ").append(title).append('\n')
+            runCatching {
+                db.rawQuery(sql, null).use { c ->
+                    while (c.moveToNext()) {
+                        for (i in 0 until c.columnCount) {
+                            val v = runCatching { c.getString(i) }.getOrNull()
+                            if (v != null && v.isNotEmpty()) sb.append("  ").append(c.getColumnName(i)).append('=').append(v.take(160)).append('\n')
+                        }
+                        sb.append("  --\n")
+                    }
+                }
+            }.onFailure { sb.append("  Fehler: ").append(it.message).append('\n') }
+        }
+        dump("Anzahl", "SELECT (SELECT count(*) FROM game_sessions) AS sessions, (SELECT count(*) FROM games) AS games, (SELECT count(*) FROM pending_game_sessions) AS pending, (SELECT count(*) FROM retained_game_history) AS retained")
+        dump("game_sessions (neueste 3)", "SELECT * FROM game_sessions ORDER BY id DESC LIMIT 3")
+        dump("games dazu", "SELECT id, uri, fileName, platformId, playerId, displayName, title, subfolder, heroLocal, logoLocal, boxArtLocal, lastPlayed, playCount, playTimeMinutes, trackPlaytime, hashCrc32 FROM games WHERE id IN (SELECT gameId FROM game_sessions ORDER BY id DESC LIMIT 3)")
+        dump("pending_game_sessions", "SELECT * FROM pending_game_sessions ORDER BY updatedAtMs DESC LIMIT 2")
+        dump("launcher_game_changes (neueste 3)", "SELECT * FROM launcher_game_changes ORDER BY seq DESC LIMIT 3")
+        dump("players RetroArch", "SELECT id, platformId, name, intentPackage FROM players WHERE intentPackage LIKE 'com.retroarch%' LIMIT 6")
+        db.close()
+        dir.deleteRecursively()
+        sb.toString()
+    }.getOrElse { "Cocoon-Datenbank: ${it.javaClass.simpleName}: ${it.message}" }
 }
