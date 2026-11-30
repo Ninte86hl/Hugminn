@@ -603,43 +603,46 @@ object CocoonArt {
     }
 
     private val bgOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private var recolor: ((Int) -> Unit)? = null
+
+    /** Azahar's design may have changed (its settings): read it again and colour the screen shown. */
+    private fun refreshColour(svc: HugminnService, pkg: String) {
+        if (!pkg.startsWith("org.azahar_emu")) return
+        Thread {
+            val c = azaharBackground(svc, pkg) ?: return@Thread
+            bgOf[pkg] = c
+            svc.ui.post { recolor?.invoke(c) }
+        }.start()
+    }
     private fun textOn(c: Int): Int {
         val l = 0.299 * android.graphics.Color.red(c) + 0.587 * android.graphics.Color.green(c) + 0.114 * android.graphics.Color.blue(c)
         return if (l > 150) 0xFF1B1B1F.toInt() else 0xFFFFFFFF.toInt()
     }
 
     /**
-     * The background colour of the app on its own screen (its theme: light, dark or black): a screenshot of that
-     * screen, the colour most of a few points along its edges share (the middle has the content).
+     * Azahar's own design (for now only Azahar): its settings say light, dark or system, and whether dark has
+     * black backgrounds. Its background colours: light #FEFBFF, dark #1B1B1F, black.
      */
-    private fun lookAtApp(svc: HugminnService, pkg: String, display: Int, tries: Int, done: (Int) -> Unit) {
-        if (android.os.Build.VERSION.SDK_INT < 30) return
-        fun again() { if (tries > 0) svc.ui.postDelayed({ lookAtApp(svc, pkg, display, tries - 1, done) }, 1_200) }
-        runCatching {
-            svc.takeScreenshot(display, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
-                override fun onSuccess(result: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
-                    val b = runCatching { android.graphics.Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()
-                    result.hardwareBuffer.close()
-                    if (b == null) return again()
-                    val pts = listOf(0.02f to 0.5f, 0.98f to 0.5f, 0.02f to 0.8f, 0.98f to 0.8f, 0.5f to 0.97f, 0.25f to 0.97f, 0.75f to 0.97f, 0.02f to 0.3f, 0.98f to 0.3f)
-                    val cols = pts.map { (x, y) -> b.getPixel((b.width * x).toInt().coerceIn(0, b.width - 1), (b.height * y).toInt().coerceIn(0, b.height - 1)) or 0xFF000000.toInt() }
-                    // the same colour within a little (shades of one background)
-                    fun near(a: Int, c: Int) = kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(c)) + kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(c)) + kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(c)) < 24
-                    val best = cols.maxByOrNull { c -> cols.count { near(it, c) } } ?: return
-                    b.recycle()
-                    Glyphs.note("app-farbe $pkg #$display → #${Integer.toHexString(best).takeLast(6)}")
-                    bgOf[pkg] = best
-                    done(best)
-                }
-                override fun onFailure(errorCode: Int) { again() }
-            })
-        }.onFailure { again() }
+    private fun azaharBackground(svc: HugminnService, pkg: String): Int? {
+        val cmd = Root.script("apptheme", "grep -oE 'name=\"(ThemeMode|BlackBackgrounds)\" value=\"[^\"]*\"' \"/data/data/\$1/shared_prefs/\$1_preferences.xml\" | tr '\\n' ' '\n") ?: return null
+        val out = Root.exec("$cmd $pkg") ?: ""
+        fun v(k: String) = Regex("name=\"$k\" value=\"([^\"]*)\"").find(out)?.groupValues?.get(1)
+        val mode = v("ThemeMode")?.toIntOrNull() ?: -1
+        val black = v("BlackBackgrounds") == "true"
+        val night = when (mode) {
+            1 -> false
+            2 -> true
+            else -> svc.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val c = when { !night -> 0xFFFEFBFF.toInt(); black -> 0xFF000000.toInt(); else -> 0xFF1B1B1F.toInt() }
+        Glyphs.note("app-farbe $pkg: Modus=$mode schwarz=$black → #${Integer.toHexString(c).takeLast(6)}")
+        return c
     }
 
     /** The emulator is in its own menus (no game): black, its icon and name in the middle, nothing else (like WatermelonDS does it). */
     private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String, gameDisplay: Int) {
         // the app's own background (light, dark or black), as last seen; looked at again below
-        val bg0 = bgOf[pkg] ?: 0xFF000000.toInt()
+        val bg0 = (if (pkg.startsWith("org.azahar_emu")) bgOf[pkg] else null) ?: 0xFF000000.toInt()
         val root = FrameLayout(svc).apply { setBackgroundColor(bg0); isClickable = true }  // taps stay here (Cocoon lies under it)
         val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
@@ -650,7 +653,8 @@ object CocoonArt {
             setPadding(0, svc.dp(16), 0, 0)
         })
         val name = col.getChildAt(col.childCount - 1) as android.widget.TextView
-        svc.ui.postDelayed({ lookAtApp(svc, pkg, gameDisplay, 1) { c -> if (view === root) { root.setBackgroundColor(c); name.setTextColor(textOn(c)) } } }, 350)
+        recolor = { c -> if (view === root) { root.setBackgroundColor(c); name.setTextColor(textOn(c)) } }
+        refreshColour(svc, pkg)
         root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -682,6 +686,7 @@ object CocoonArt {
         dualUse.remove(pkg)
         changedAt[pkg] = System.currentTimeMillis()
         if (inMenu(svc, pkg) == false) needsFresh.add(pkg) else needsFresh.remove(pkg)
+        if (inMenu(svc, pkg) == true) refreshColour(svc, pkg)
         Glyphs.note("bildschirm: $pkg → ${svc.activityOf[pkg]?.substringAfterLast('.')} (${when (inMenu(svc, pkg)) { true -> "Menü"; false -> "Spiel"; null -> "?" }})")
         kickSvc = svc
         svc.ui.removeCallbacks(kick)
