@@ -153,11 +153,8 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 val node = nodeFor(pad)
                 // keys go to the screen with the focus: RetroArch on the lower screen, the focus still on top
                 // (the launcher there) → a touch in the corner of RetroArch's screen moves the focus over
-                val focused = Root.execNow("dumpsys window | grep -m1 mTopFocusedDisplayId")?.substringAfter('=')?.trim()?.toIntOrNull()
-                if (display != android.view.Display.DEFAULT_DISPLAY && focused != display) {
-                    Root.execNow("input -d $display tap 2 2")
-                    Thread.sleep(250)
-                }
+                val focused = Displays.focusedNow()
+                if (display != android.view.Display.DEFAULT_DISPLAY && focused != display) { Displays.focusTo(display); Thread.sleep(250) }
                 Glyphs.note("retroarch quit · vorne: ${svc.windowPkg} · Bildschirm $display, Fokus vorher $focused · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
                 if (!node.isNullOrBlank() && node.startsWith("/dev/input/")) {
                     val codes = combo.map { BTN.getValue(it) }
