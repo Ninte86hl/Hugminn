@@ -368,6 +368,16 @@ class Prefs(private val ctx: Context) {
 
     /** Duo: last brightness of the lower screen in %. */
     /** Two screens: Home brings the launcher to the top screen (true) or acts on the screen with the focus. */
+    /** Cocoon: Hugminn hands the play sessions to Cocoon's play log (see CocoonSync). */
+    var cocoonSessions: Boolean
+        get() = p.getBoolean("cocoonSessions", false)
+        set(v) = p.edit().putBoolean("cocoonSessions", v).apply()
+
+    /** Two screens: the unused screen while a game runs – 0 as it is, 1 dimmed with artwork, 2 only dimmed. */
+    var cocoonDim: Int
+        get() = p.getInt("cocoonDim", 0)
+        set(v) = p.edit().putInt("cocoonDim", v).apply()
+
     /** RetroArch: Home quits the game cleanly first (faster next start from the launcher). */
     var raQuitOnHome: Boolean
         get() = p.getBoolean("raQuitOnHome", false)

@@ -181,7 +181,7 @@ class MainActivity : Activity() {
         tr("Home-Taste") -> "home"
         t("Zusatztasten", "Extra buttons"), tr("Tastensymbole"), t("Externer Controller", "External controller") -> "controller"
         tr("Ausprobieren") -> "status"
-        t("Tastenkürzel", "Emulator shortcuts"), t("Profile pro App", "Profiles per app") -> "emus"
+        t("Tastenkürzel", "Emulator shortcuts"), t("Profile pro App", "Profiles per app"), "Cocoon" -> "emus"
         tr("Darstellung"), t("Hintergrund & Kacheln", "Background & tiles") -> "look"
         "Game Switcher" -> "switcher"
         "Control Center" -> "cc"
@@ -698,6 +698,23 @@ class MainActivity : Activity() {
         tr.addView(View(this), LinearLayout.LayoutParams(d(12), 1))
         tr.addView(button(tr("Control Center öffnen")) { HugminnService.instance?.perform(Action.CONTROL_CENTER) ?: notRunning() })
         t.addView(tr)
+
+        // Cocoon: play sessions and the dimmed unused screen
+        if (CocoonSync.installed(this)) {
+            val co = section("Cocoon")
+            if (Root.available()) row(co, t("Spielzeit an Cocoon geben", "Hand play time to Cocoon"),
+                t("Hugminn zeichnet auf, wie lange du spielst – auch zwei Spiele gleichzeitig auf beiden Bildschirmen – und trägt die Sitzungen in Cocoons Log-Pod ein, sobald ein Spiel beendet ist. " +
+                    "Schalte dafür in Cocoon die eigene Game Session aus, sonst zählt es doppelt. Vorher sichert Hugminn Cocoons Datenbank einmal am Tag auf die SD-Karte (Cocoon/hugminn-backup).",
+                    "Hugminn records how long you play – also two games at once on both screens – and adds the sessions to Cocoon's Log pod once a game is closed. " +
+                        "Turn Cocoon's own Game Session off for this, or it counts twice. Hugminn backs up Cocoon's database to the SD card once a day first (Cocoon/hugminn-backup)."),
+                { if (prefs.cocoonSessions) tr("An") else tr("Aus") }) { prefs.cocoonSessions = !prefs.cocoonSessions }
+            if (Displays.second(this) != null) row(co, t("Freien Bildschirm abdunkeln", "Dim the free screen"),
+                t("Läuft ein Spiel nur auf einem Bildschirm und der andere zeigt den Launcher, wird dieser abgedunkelt – auf Wunsch mit dem Artwork des Spiels aus Cocoons Ordner. Antippen blendet es aus.",
+                    "When a game runs on one screen only and the other shows the launcher, that one is dimmed – with the game's artwork from Cocoon's folder if you like. A tap hides it."),
+                { when (prefs.cocoonDim) { 1 -> t("Mit Artwork", "With artwork"); 2 -> t("Nur dunkel", "Dark only"); else -> tr("Aus") } }) {
+                prefs.cocoonDim = cycle(listOf(0, 1, 2), prefs.cocoonDim)
+            }
+        }
 
         // Performance and fan per app
         HugminnService.instance?.let { svc ->

@@ -1,0 +1,294 @@
+package io.github.ninte86hl.hugminn
+
+import android.annotation.SuppressLint
+import android.graphics.BitmapFactory
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import java.io.File
+
+/**
+ * Cocoon (launcher, rip.moth.cocoonshell) works with Hugminn:
+ * - Hugminn records how long games run – also two at once on two screens, which Cocoon's own tracking
+ *   cannot – and hands the sessions to Cocoon's play log ([CocoonDbTool], as root).
+ * - The unused screen is dimmed with the running game's artwork from Cocoon's media folder ([CocoonArt]).
+ * Cocoon's own "Game Session" should be off then, or sessions would count twice.
+ */
+object CocoonSync {
+    const val PKG = "rip.moth.cocoonshell"
+
+    fun installed(ctx: android.content.Context) = runCatching { ctx.packageManager.getPackageInfo(PKG, 0) }.isSuccess
+
+    /** A game being played: emulator, game file, when it started, how long it was on screen. */
+    private class Session(val pkg: String, val rom: String, val start: Long) {
+        var activeMs = 0L
+        var lastSeen = start
+    }
+
+    private val open = HashMap<String, Session>()
+    private var lastTick = 0L
+    private var lastRomCheck = HashMap<String, Long>()
+    @Volatile private var busy = false
+
+    private fun queueFile(ctx: android.content.Context) = File(ctx.filesDir, "cocoon_queue.txt")
+
+    /** Every few seconds from the service (main thread): which games are on screen, sessions start and end. */
+    fun tick(svc: HugminnService) {
+        if (!svc.prefs.cocoonSessions || !Root.available()) { open.clear(); return }
+        val now = System.currentTimeMillis()
+        val step = (now - lastTick).coerceIn(0, 10_000)
+        lastTick = now
+        // games visible on the screens (an open switcher or Control Center keeps the game behind it)
+        val shown = buildSet {
+            svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)?.let { add(it) }
+            Displays.second(svc)?.let { d -> svc.topAppOn(d.id)?.let { add(it) } }
+        }.filter { Apps.typeOf(it) != AppType.APP }
+        for (pkg in shown) open[pkg]?.let { it.activeMs += step; it.lastSeen = now }
+        if (busy) return
+        val starting = shown.filter { it !in open || now - (lastRomCheck[it] ?: 0) > 60_000 }
+        val hidden = open.keys.filter { it !in shown }
+        if (starting.isEmpty() && hidden.isEmpty()) return
+        busy = true
+        Thread {
+            try {
+                // new games, and every minute: still the same game? (a new game in the same emulator ends the old session)
+                for (pkg in starting) {
+                    lastRomCheck[pkg] = System.currentTimeMillis()
+                    GameTitle.current(pkg)
+                    val rom = GameTitle.romPaths[pkg] ?: continue
+                    svc.ui.post {
+                        val s = open[pkg]
+                        if (s == null) { open[pkg] = Session(pkg, rom, System.currentTimeMillis()); Glyphs.note("cocoon: Sitzung beginnt $pkg ${rom.substringAfterLast('/')}") }
+                        else if (s.rom != rom) { finish(svc, s); open[pkg] = Session(pkg, rom, System.currentTimeMillis()) }
+                    }
+                }
+                // games out of sight: closed? (the process is gone)
+                for (pkg in hidden) {
+                    val alive = !Root.exec("pidof ${Root.quote(pkg)}").isNullOrBlank()
+                    if (!alive) svc.ui.post { open.remove(pkg)?.let { finish(svc, it) } }
+                }
+            } finally { busy = false }
+        }.start()
+    }
+
+    /** A session ended: into the queue (at least a minute played), then on to Cocoon. */
+    private fun finish(svc: HugminnService, s: Session) {
+        val minutes = ((s.activeMs + 30_000) / 60_000).toInt()
+        Glyphs.note("cocoon: Sitzung endet ${s.rom.substringAfterLast('/')} · ${s.activeMs / 1000} s")
+        if (minutes < 1) return
+        add(svc, s.pkg, s.rom, s.start, s.lastSeen, minutes)
+    }
+
+    /** One session for Cocoon: kept in Hugminn's queue until Cocoon has it. */
+    fun add(svc: HugminnService, pkg: String, rom: String, start: Long, end: Long, minutes: Int) {
+        val tz = java.util.TimeZone.getDefault().getOffset(start) / 60_000
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(start))
+        val file = rom.substringAfterLast('/')
+        val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
+        val line = listOf(file, platform, pkg, start, end, minutes, day, tz).joinToString("\t")
+        synchronized(this) { queueFile(svc).appendText(line + "\n") }
+        flush(svc)
+    }
+
+    /** Writes the queue into Cocoon's database, in the order the games ended (background, root). */
+    fun flush(svc: HugminnService, then: ((String) -> Unit)? = null) = Thread {
+        synchronized(this) {
+            val q = queueFile(svc)
+            val lines = runCatching { q.readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }
+            if (lines.isEmpty()) { then?.invoke("nichts zu schreiben"); return@Thread }
+            // next to the root scripts: the root command itself stays short (long ones come back empty)
+            val job = File(File(svc.filesDir, "root-scripts").apply { mkdirs() }, "cocoon_job.txt")
+            job.writeText((listOf(svc.applicationInfo.sourceDir) + lines).joinToString("\n"))
+            job.setReadable(true, false)
+            val cmd = Root.script("cocoonwrite", SCRIPT) ?: return@Thread
+            val out = Root.execLong(cmd, 60_000) ?: ""
+            out.lines().filter { it.isNotBlank() }.forEach { Glyphs.note("cocoon: ${it.take(200)}") }
+            // written or not found in Cocoon: out of the queue; errors stay for the next attempt
+            val done = out.lines().mapNotNull { l -> Regex("^(OK|MISS) (\\d+)").find(l)?.groupValues?.get(2)?.toIntOrNull() }.toSet()
+            q.writeText(lines.filterIndexed { i, _ -> i !in done }.joinToString("") { it + "\n" })
+            job.delete()
+            then?.invoke(out.lines().filter { it.startsWith("OK") || it.startsWith("MISS") || it.startsWith("ERR") }.joinToString("\n").ifBlank { out.takeLast(200) })
+        }
+    }.start()
+
+    /** Root: a backup once a day, then Hugminn's own [CocoonDbTool] through app_process; owner back to Cocoon. */
+    private val SCRIPT = """
+P=/data/data/$PKG
+D=${'$'}P/databases
+J="${'$'}(dirname "${'$'}0")/cocoon_job.txt"
+APK=${'$'}(sed -n 1p "${'$'}J")
+for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] || continue
+  B="${'$'}c/hugminn-backup/${'$'}(date +%Y%m%d)"
+  [ -d "${'$'}B" ] || { mkdir -p "${'$'}B" && cp ${'$'}D/cocoon_db* "${'$'}B/" && echo "Sicherung ${'$'}B"; }
+  break
+done
+O=${'$'}(stat -c %u ${'$'}P)
+CLASSPATH="${'$'}APK" app_process /system/bin io.github.ninte86hl.hugminn.CocoonDbTool "${'$'}J" 2>&1 | tail -n 40
+chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
+""".trimIndent() + "\n"
+}
+
+/**
+ * Runs as root through app_process (no app context): writes the sessions of a job file into Cocoon's
+ * database the way Cocoon writes its own (game_sessions + the game's totals). Line 1 of the job is the
+ * APK, every further line one session: file, system, emulator, start, end, minutes, day, UTC offset.
+ * Answers "OK n", "MISS n" (game unknown to Cocoon) or "ERR n …" per session (n counts from 0).
+ */
+object CocoonDbTool {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val jobs = File(args[0]).readLines().drop(1).filter { it.isNotBlank() }
+        val db = try {
+            android.database.sqlite.SQLiteDatabase.openDatabase("/data/data/${CocoonSync.PKG}/databases/cocoon_db", null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
+        } catch (t: Throwable) { println("ERR -1 ${t.javaClass.simpleName}: ${t.message}"); return }
+        try {
+            jobs.forEachIndexed { i, line ->
+                try {
+                    val f = line.split('\t')
+                    val (file, platform, pkg) = Triple(f[0], f[1], f[2])
+                    val start = f[3].toLong(); val end = f[4].toLong(); val minutes = f[5].toInt(); val day = f[6]; val tz = f[7].toInt()
+                    val game = db.rawQuery("SELECT id, displayName, platformId, fileName, subfolder, hashCrc32, hashMd5, hashSha1, hiveGameKey FROM games " +
+                        "WHERE fileName = ? ORDER BY (platformId = ?) DESC LIMIT 1", arrayOf(file, platform)).use { c ->
+                        if (!c.moveToFirst()) null else (0 until c.columnCount).associate { c.getColumnName(it) to c.getString(it) }
+                    }
+                    if (game == null) { println("MISS $i $file"); return@forEachIndexed }
+                    val sid = java.util.UUID.randomUUID().toString()
+                    val v = android.content.ContentValues().apply {
+                        put("clientSessionId", sid); put("syncRevision", 1); put("hiveSyncSource", "tracked")
+                        put("hiveGameKey", game["hiveGameKey"] ?: "cocoon:$sid"); put("hiveMayResurrect", 0); put("hiveUtcOffsetMinutes", tz)
+                        put("gameId", game["id"]!!.toLong()); put("gameName", game["displayName"]); put("platformId", game["platformId"])
+                        put("gameFileName", game["fileName"]); put("gameSubfolder", game["subfolder"])
+                        put("gameHashCrc32", game["hashCrc32"]); put("gameHashMd5", game["hashMd5"]); put("gameHashSha1", game["hashSha1"])
+                        put("emulatorPackage", pkg); put("startTime", start); put("endTime", end); put("durationMinutes", minutes)
+                        put("date", day); put("achievementUnlocksJson", "[]")
+                    }
+                    db.beginTransaction()
+                    try {
+                        val row = db.insertOrThrow("game_sessions", null, v)
+                        db.execSQL("UPDATE games SET lastPlayed = ?, playCount = playCount + 1, playTimeMinutes = playTimeMinutes + ? WHERE id = ?",
+                            arrayOf<Any>(start, minutes, game["id"]!!.toLong()))
+                        db.setTransactionSuccessful()
+                        println("OK $i $minutes min ${game["displayName"]} (Sitzung $row)")
+                    } finally { db.endTransaction() }
+                } catch (t: Throwable) {
+                    println("ERR $i ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+        } finally { db.close() }
+    }
+}
+
+/**
+ * Two screens: while a game runs on one screen and the other shows only the launcher, that one is
+ * dimmed – with the game's artwork from Cocoon's media folder (hero picture, logo on top) if wanted.
+ * A tap on it lets the launcher through again until something changes.
+ */
+@SuppressLint("StaticFieldLeak")
+object CocoonArt {
+    private var view: View? = null
+    private var wm: WindowManager? = null
+    /** What is shown: screen + game file (null: nothing). */
+    private var shownKey: String? = null
+    private var dismissedKey: String? = null
+    private val loading = HashSet<String>()
+
+    fun tick(svc: HugminnService) {
+        val mode = svc.prefs.cocoonDim
+        val other = Displays.second(svc)
+        if (mode == 0 || other == null || svc.overlayBusy()) return hide()
+        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
+        val low = svc.topAppOn(other.id)
+        fun game(p: String?) = p != null && Apps.typeOf(p) != AppType.APP
+        val (pkg, target) = when {
+            game(top) && low == null -> top!! to other.id
+            game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
+            else -> return hide()
+        }
+        val rom = GameTitle.romPaths[pkg]
+        val key = "$target|${rom ?: pkg}|$mode"
+        if (key == dismissedKey) return
+        dismissedKey = null
+        if (key == shownKey) return
+        val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
+        val platform = rom?.substringBeforeLast('/')?.substringAfterLast('/')?.lowercase()
+        if (mode == 1 && base != null && platform != null) {
+            val dir = File(svc.cacheDir, "art")
+            val hero = File(dir, "hero_$base")
+            if (!hero.exists() && !File(dir, "none_$base").exists()) {
+                // fetch the pictures first (root copies them out of the SD card), then show
+                if (loading.add(base)) Thread {
+                    try {
+                        dir.mkdirs()
+                        Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
+                            ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
+                        if (!hero.exists()) File(dir, "none_$base").writeText("")
+                    } finally { svc.ui.post { loading.remove(base) } }
+                }.start()
+                return
+            }
+        }
+        show(svc, target, key, if (mode == 1 && base != null) File(svc.cacheDir, "art/hero_$base") else null,
+            if (mode == 1 && base != null) File(svc.cacheDir, "art/logo_$base") else null)
+    }
+
+    private fun show(svc: HugminnService, display: Int, key: String, hero: File?, logo: File?) {
+        hide()
+        val ctx = Displays.wmFor(svc, display)
+        val root = FrameLayout(svc).apply {
+            setBackgroundColor(0xF0000000.toInt())
+            setOnClickListener { dismissedKey = key; hide() }
+        }
+        hero?.takeIf { it.exists() }?.let { f ->
+            runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
+                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.45f },
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        logo?.takeIf { it.exists() }?.let { f ->
+            runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
+                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.9f },
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                        val m = svc.dp(60); setMargins(m, m, m, m)
+                    })
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        root.alpha = 0f
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(400).start() }
+            .onFailure { Crash.note(svc, it) }
+    }
+
+    fun hide() {
+        val v = view ?: run { shownKey = null; return }
+        view = null
+        shownKey = null
+        runCatching { wm?.removeViewImmediate(v) }
+        wm = null
+    }
+
+    /** Root: hero and logo of a game out of Cocoon's media folder into Hugminn's cache (args: name, system). */
+    private val ART = """
+OUT="${'$'}(dirname "${'$'}0")/../../cache/art"
+mkdir -p "${'$'}OUT"
+U=${'$'}(stat -c %u "${'$'}OUT/..")
+for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c/downloaded_media" ] || continue
+  for kind in hero logo; do
+    f=""
+    for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e"; break; }; done
+    [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
+    [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
+  done
+  break
+done
+chown -R ${'$'}U:${'$'}U "${'$'}OUT" 2>/dev/null
+""".trimIndent() + "\n"
+}
