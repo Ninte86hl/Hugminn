@@ -888,7 +888,7 @@ class HugminnService : AccessibilityService() {
         override fun run() {
             ui.postDelayed(this, 2_000)
             if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
-            runCatching { CocoonSync.tick(this@HugminnService); CocoonArt.tick(this@HugminnService); CocoonArt.ledTick(this@HugminnService) }.onFailure { Crash.note(this@HugminnService, it) }
+            runCatching { CocoonSync.tick(this@HugminnService); CocoonArt.tick(this@HugminnService) }.onFailure { Crash.note(this@HugminnService, it) }
         }
     }
 
