@@ -65,7 +65,7 @@ object Snapshots {
     fun capture(svc: HugminnService, pkg: String, display: Int = Display.DEFAULT_DISPLAY, then: (() -> Unit)? = null) {
         val now = SystemClock.uptimeMillis()
         // Android allows about one screenshot per second
-        if (now - lastShot < 1050) { then?.invoke(); return }
+        if (now - lastShot < 1050) { Glyphs.note("bild $pkg #$display übersprungen (zu kurz nach dem letzten)"); then?.invoke(); return }
         lastShot = now
         var done = false
         val finish = { if (!done) { done = true; then?.invoke() } }
@@ -81,6 +81,7 @@ object Snapshots {
                         runCatching { Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), w, h, true) }.getOrNull()
                     }
                     result.hardwareBuffer.close()
+                    Glyphs.note("bild $pkg #$display " + if (small != null) "ok ${small.width}x${small.height}" else "leer (hw=${hw != null})")
                     if (small != null) {
                         synchronized(mem) { mem[pkg] = small; missing -= pkg }
                         thread { runCatching { file(svc, pkg).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) } } }
@@ -88,9 +89,10 @@ object Snapshots {
                     finish()
                 }
 
-                override fun onFailure(errorCode: Int) = finish()
+                override fun onFailure(errorCode: Int) { Glyphs.note("bild $pkg #$display fehlgeschlagen: Code $errorCode"); finish() }
             })
         } catch (t: Throwable) {
+            Glyphs.note("bild $pkg #$display Fehler: $t")
             finish()
         }
     }
