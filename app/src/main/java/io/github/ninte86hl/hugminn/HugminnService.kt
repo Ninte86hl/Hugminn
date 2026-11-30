@@ -362,6 +362,9 @@ class HugminnService : AccessibilityService() {
                 homeInFront = true
             }
         }
+        // Azahar redraws itself when its design changes: the screen below follows at once
+        if (event.packageName?.startsWith("org.azahar_emu") == true && event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED)
+            CocoonArt.themeMaybeChanged(this, event.packageName.toString())
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             dualMedia?.kick()
             ui.removeCallbacks(focusFollow)

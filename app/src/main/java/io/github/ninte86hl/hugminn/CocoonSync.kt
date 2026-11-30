@@ -605,13 +605,25 @@ object CocoonArt {
     private val bgOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private var recolor: ((Int) -> Unit)? = null
 
+    private var themePkg: String? = null
+    private var themeSvc: HugminnService? = null
+    private val themeRead = Runnable { val p = themePkg; val sv = themeSvc; if (p != null && sv != null) refreshColour(sv, p) }
+
+    /** Something happened in Azahar while its menu screen is shown below: read its design again (a moment later, once). */
+    fun themeMaybeChanged(svc: HugminnService, pkg: String) {
+        if (recolor == null || view == null) return
+        themePkg = pkg; themeSvc = svc
+        svc.ui.removeCallbacks(themeRead)
+        svc.ui.postDelayed(themeRead, 250)
+    }
+
     /** Azahar's design may have changed (its settings): read it again and colour the screen shown. */
     private fun refreshColour(svc: HugminnService, pkg: String) {
         if (!pkg.startsWith("org.azahar_emu")) return
         Thread {
             val c = azaharBackground(svc, pkg) ?: return@Thread
-            bgOf[pkg] = c
-            svc.ui.post { recolor?.invoke(c) }
+            val before = bgOf.put(pkg, c)
+            if (before != c) svc.ui.post { recolor?.invoke(c) }
         }.start()
     }
     private fun textOn(c: Int): Int {
@@ -635,7 +647,7 @@ object CocoonArt {
             else -> svc.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
         val c = when { !night -> 0xFFFEFBFF.toInt(); black -> 0xFF000000.toInt(); else -> 0xFF1B1B1F.toInt() }
-        Glyphs.note("app-farbe $pkg: Modus=$mode schwarz=$black → #${Integer.toHexString(c).takeLast(6)}")
+        if (bgOf[pkg] != c) Glyphs.note("app-farbe $pkg: Modus=$mode schwarz=$black → #${Integer.toHexString(c).takeLast(6)}")
         return c
     }
 
@@ -823,7 +835,7 @@ object CocoonArt {
     }
 
     private fun hideArt() {
-        shade = null
+        shade = null; recolor = null
         val v = view ?: run { shownKey = null; return }
         view = null
         shownKey = null
