@@ -32,6 +32,7 @@ object CocoonSync {
     private var lastTick = 0L
     private var lastRomCheck = HashMap<String, Long>()
     @Volatile private var busy = false
+    private var lastHiddenCheck = 0L
 
     private fun queueFile(ctx: android.content.Context) = File(ctx.filesDir, "cocoon_queue.txt")
 
@@ -47,7 +48,10 @@ object CocoonSync {
             Displays.second(svc)?.let { d -> svc.topAppOn(d.id)?.let { add(it) } }
         }.filter { Apps.typeOf(it) != AppType.APP }
         for (pkg in shown) open[pkg]?.let { it.activeMs += step; it.lastSeen = now }
-        if (busy) return
+        if (busy || RetroArch.quitting) return
+        // closed games are noticed every 6 s: the root queue is shared with everything else
+        if (now - lastHiddenCheck < 6_000 && shown.all { it in open && now - (lastRomCheck[it] ?: 0) <= 60_000 }) return
+        lastHiddenCheck = now
         val starting = shown.filter { it !in open || now - (lastRomCheck[it] ?: 0) > 60_000 }
         val hidden = open.keys.filter { it !in shown }
         if (starting.isEmpty() && hidden.isEmpty()) return

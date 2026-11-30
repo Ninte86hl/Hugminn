@@ -124,25 +124,24 @@ rm -f /data/local/tmp/hugminn-ra.cfg
      * in the background Android pauses it and it reads no commands. [then] gets true when it closed.
      * Runs on its own thread; [then] on the UI thread.
      */
+    /** A quit is under way: other root work (Cocoon play time) waits, the root queue is serial. */
+    @Volatile var quitting = false
+    private var nodeOf: Pair<String, String>? = null
+
     fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, then: (Boolean) -> Unit) {
         Thread {
-            val t0 = android.os.SystemClock.uptimeMillis()
-            val st = status(pkg)
-            // the config may not say it yet (RetroArch writes it only when it quits): try anyway
-            if (!st.netCmd) Glyphs.note("retroarch quit · laut Konfiguration aus, versuche trotzdem · $st")
-            // the ports RetroArch really listens on (UDP sockets of its uid) – right even if the config is old
-            val live = Root.script("ra-ports", PORTS)?.let { Root.execLong("$it ${Root.quote(pkg)}", 4_000) }.orEmpty()
-                .split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
-            Glyphs.note("retroarch quit · lauscht auf UDP: ${live.ifEmpty { listOf("nichts") }}")
-            if (live.isEmpty()) Root.script("ra-diag", DIAG)?.let { Root.execLong("$it ${Root.quote(pkg)}", 6_000) }?.lines()?.forEach { Glyphs.note("retroarch diag · ${it.take(200)}") }
-            // no command port open (this RetroArch build ignores network commands): RetroArch's own quit hotkey,
-            // pressed on the real controller (injected into its input node, so RetroArch sees its known pad)
-            if (live.isEmpty()) {
+            quitting = true
+            try {
+                val t0 = android.os.SystemClock.uptimeMillis()
+                // first and fast: RetroArch's own quit hotkey on the real controller. Its network commands
+                // open no port on Android, and every second of waiting lets it fall behind the launcher again.
                 val combo = Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).takeIf { k -> k.isNotEmpty() && k.all { it in BTN } }
                     ?: intArrayOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_START)
                 val pad = padName()
-                val node = pad?.let { Root.script("ra-node", NODE)?.let { sc -> Root.execLong("$sc ${Root.quote(it)}", 3_000) } }?.trim()?.lines()?.firstOrNull()
-                Glyphs.note("retroarch quit · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
+                val node = pad?.let { p -> nodeOf?.takeIf { it.first == p }?.second
+                    ?: Root.script("ra-node", NODE)?.let { sc -> Root.execLong("$sc ${Root.quote(p)}", 3_000) }?.trim()?.lines()?.firstOrNull()
+                        ?.also { n -> if (n.startsWith("/dev/input/")) nodeOf = p to n } }
+                Glyphs.note("retroarch quit · vorne: ${svc.windowPkg} · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
                 if (!node.isNullOrBlank() && node.startsWith("/dev/input/")) {
                     val codes = combo.map { BTN.getValue(it) }
                     fun press() = codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +
@@ -153,18 +152,16 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     Thread.sleep(300) // the last events may still be on their way
                     injecting = false
                 }
-            }
-            val ports = (live + st.port).distinct().joinToString(" ")
-            val sent = Root.exec("for p in $ports; do echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 \$p; done; echo sent", 4_000)
-            Glyphs.note("retroarch quit · gesendet ($ports) → ${sent?.takeLast(20)} · $st")
-            var gone = false
-            while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
-                Thread.sleep(300)
-                // gone: the process ended, or its window left (Android may keep the process cached)
-                if (!running(pkg) || svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != pkg) { gone = true; break }
-            }
-            Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
-            svc.ui.post { then(gone) }
+                // in case its network commands do work after all (no waiting for an answer)
+                Root.exec("echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 55355; echo sent", 3_000)
+                var gone = false
+                while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
+                    Thread.sleep(500)
+                    if (!running(pkg)) { gone = true; break }
+                }
+                Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
+                svc.ui.post { then(gone) }
+            } finally { quitting = false; injecting = false }
         }.start()
     }
 }
