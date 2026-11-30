@@ -284,18 +284,25 @@ object CocoonArt {
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
             else -> return hide()
         }
+        // the emulator's own menus (by its screen in front): icon and name at once, no game
+        val menu = inMenu(svc, pkg) == true
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
-        if (usesBoth(svc, pkg, target)) return hide()
-        val rom = GameTitle.romPaths[pkg]
+        if (!menu && usesBoth(svc, pkg, target)) return hide()
+        // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
+        if (!menu && pkg in needsFresh) {
+            if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); needsFresh.remove(pkg); tick(svc) } } }.start()
+            return
+        }
+        val rom = if (menu) null else GameTitle.romPaths[pkg]
         // the game is not known yet (no switcher opened): look it up; nothing shown for up to 3 s meanwhile,
         // so the artwork comes at once instead of first a dark screen
-        if (rom == null && mode == 1) {
+        if (rom == null && !menu && mode == 1) {
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); tick(svc) } } }.start()
             val first = waitingSince.getOrPut(pkg) { System.currentTimeMillis() }
             if (System.currentTimeMillis() - first < 3_000) return
         } else waitingSince.remove(pkg)
         // an emulator that keeps its game open: look again now and then, so leaving the game for its menus shows
-        if (rom != null && GameTitle.holdsOpen(pkg) && System.currentTimeMillis() - (rechecked[pkg] ?: 0L) > 5_000 && loading.add(pkg)) {
+        if (rom != null && inMenu(svc, pkg) == null && GameTitle.holdsOpen(pkg) && System.currentTimeMillis() - (rechecked[pkg] ?: 0L) > 5_000 && loading.add(pkg)) {
             rechecked[pkg] = System.currentTimeMillis()
             Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); if (GameTitle.romPaths[pkg] != rom) tick(svc) } } }.start()
         }
@@ -618,6 +625,31 @@ object CocoonArt {
 
     fun hide() { hideArt(); hidePill() }
 
+    private val gameScreen = Regex("(?i)emulat|game|retroactivity|nativeactivity|sdlactivity|ppsspp|player")
+    private val menuScreen = Regex("(?i)main|gallery|library|home|launcher|defaulticon|setting|browser|splash|menu|picker")
+
+    /** true: the emulator shows its own menus; false: a game; null: unknown (its screen names tell nothing). */
+    fun inMenu(svc: HugminnService, pkg: String): Boolean? {
+        val c = svc.activityOf[pkg]?.substringAfterLast('.') ?: return null
+        return when { gameScreen.containsMatchIn(c) -> false; menuScreen.containsMatchIn(c) -> true; else -> null }
+    }
+
+    private val needsFresh = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val changedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var kickSvc: HugminnService? = null
+    private val kick = Runnable { kickSvc?.let { runCatching { tick(it) }.onFailure { e -> Crash.note(it, e) } } }
+
+    /** The app changed screens (menu ↔ game): ask anew whether it draws on both screens, and update at once. */
+    fun activityChanged(svc: HugminnService, pkg: String) {
+        dualUse.remove(pkg)
+        changedAt[pkg] = System.currentTimeMillis()
+        if (inMenu(svc, pkg) == false) needsFresh.add(pkg) else needsFresh.remove(pkg)
+        Glyphs.note("bildschirm: $pkg → ${svc.activityOf[pkg]?.substringAfterLast('.')} (${when (inMenu(svc, pkg)) { true -> "Menü"; false -> "Spiel"; null -> "?" }})")
+        kickSvc = svc
+        svc.ui.removeCallbacks(kick)
+        svc.ui.postDelayed(kick, 120)
+    }
+
     private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private val rechecked = HashMap<String, Long>()
 
@@ -629,7 +661,9 @@ object CocoonArt {
     private fun usesBoth(svc: HugminnService, pkg: String, display: Int): Boolean {
         val now = System.currentTimeMillis()
         val c = dualUse[pkg]
-        if (c == null || now - c.first > 4_000) {
+        // right after a change of screens look every second (the second screen comes a moment after the game)
+        val every = if (now - (changedAt[pkg] ?: 0L) < 8_000) 1_000 else 4_000
+        if (c == null || now - c.first > every) {
             dualUse[pkg] = now to (c?.second ?: true)
             Thread {
                 val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
@@ -642,6 +676,7 @@ object CocoonArt {
                 val before = dualUse[pkg]?.second
                 dualUse[pkg] = System.currentTimeMillis() to both
                 if (before != both || c == null) { Glyphs.note("beide Bildschirme: $pkg #$display → $both"); svc.ui.post { tick(svc) } }
+                else if (System.currentTimeMillis() - (changedAt[pkg] ?: 0L) < 8_000) { kickSvc = svc; svc.ui.removeCallbacks(kick); svc.ui.postDelayed(kick, 1_000) }
             }.start()
         }
         return dualUse[pkg]?.second ?: true

@@ -108,6 +108,9 @@ class HugminnService : AccessibilityService() {
     fun topScreenApp(): String? = topAppOn(android.view.Display.DEFAULT_DISPLAY)
 
     /** The app in front on screen [id] (null: its launcher, e.g. Cocoon on the Thor's lower screen). */
+    /** The newest screen (activity class) of each app, from the window events. */
+    val activityOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun topAppOn(id: Int): String? {
         if (android.os.Build.VERSION.SDK_INT < 30) return if (id != 0 || homeInFront) null else foregroundPkg
         val wins = runCatching { windowsOnAllDisplays.get(id) }.getOrNull() ?: return lastTop[id]
@@ -329,6 +332,12 @@ class HugminnService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg != null && pkg != packageName && pkg != "com.android.systemui") windowPkg = pkg
+            // which screen of the app is in front (an emulator's menu or its game): the free screen follows at once
+            val cls = event.className?.toString()
+            if (pkg != null && pkg != packageName && cls != null && cls.contains('.') && !cls.startsWith("android.") && activityOf[pkg] != cls) {
+                activityOf[pkg] = cls
+                CocoonArt.activityChanged(this, pkg)
+            }
             if (pkg != null && pkg != packageName) {
                 val entry = "$pkg/${event.className}"
                 synchronized(windowLog) {
