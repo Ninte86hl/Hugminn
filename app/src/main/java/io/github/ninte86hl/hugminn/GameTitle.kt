@@ -61,12 +61,18 @@ object GameTitle {
             val p = l.substringAfter(" -> ", "").takeIf { it.startsWith("/") } ?: return@mapNotNull null
             val fd = l.substringBefore(" -> ").trim().substringAfterLast(' ').toIntOrNull() ?: 0
             fd to p
-        }.filter { (_, p) -> storage.any { p.startsWith(it) } && !p.contains("/Android/data/") }
+        }.filter { (_, p) -> storage.any { p.startsWith(it) } && !p.contains("/Android/data/") && !isBios(p) }
             .sortedByDescending { it.first }.map { it.second }.distinct()
         val games = paths.filter { ext(it) in romExt && ext(it) != "zip" && ext(it) != "7z" }
             .ifEmpty { paths.filter { ext(it) == "zip" || ext(it) == "7z" } }
         d?.append("  offene Spieldateien: ")?.append(paths.take(4).joinToString(" | "))?.append('\n')
         return games.firstOrNull()?.let { fromPath(it) }
+    }
+
+    /** BIOS and system files (a GBA core keeps gba_bios.bin open, not the game). */
+    private fun isBios(p: String): Boolean {
+        val l = p.lowercase()
+        return l.contains("/bios/") || l.contains("/system/") || l.substringAfterLast('/').contains("bios")
     }
 
     private val storage = listOf("/storage/", "/sdcard/", "/mnt/media_rw/", "/mnt/user/")
@@ -96,11 +102,19 @@ object GameTitle {
             "/data/data/$pkg/playlists/builtin/content_history.lpl",
             "/data/data/$pkg/files/playlists/builtin/content_history.lpl",
         )) {
-            val out = Root.execLong("head -c 3000 ${Root.quote(f)} 2>/dev/null", 3_000) ?: continue
+            val out = Root.execLong("head -c 24000 ${Root.quote(f)} 2>/dev/null", 3_000) ?: continue
             if (!out.contains("\"path\"")) continue
-            val path = Regex("\"path\"\\s*:\\s*\"([^\"]+)\"").find(out)?.groupValues?.get(1)
-            val label = Regex("\"label\"\\s*:\\s*\"([^\"]*)\"").find(out)?.groupValues?.get(1)
-            d?.append("  RetroArch-Verlauf: ")?.append(label)?.append(" | ")?.append(path?.takeLast(120))?.append('\n')
+            // entries in order (newest first); two RetroArch apps can share one history: the newest entry
+            // whose core belongs to this app wins
+            val entries = out.split(Regex("\\}\\s*,\\s*\\{")).filter { it.contains("\"path\"") }
+            fun field(e: String, k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(e)?.groupValues?.get(1)
+            val mine = entries.firstOrNull { field(it, "core_path")?.contains("/$pkg/") == true }
+            val others = entries.any { e -> field(e, "core_path")?.let { c -> c.contains("/com.retroarch") && !c.contains("/$pkg/") } == true }
+            // shared history, but nothing of this app in it: better no title than the other app's game
+            val e = mine ?: if (others) { d?.append("  RetroArch-Verlauf: nichts von $pkg\n"); return null } else entries.firstOrNull() ?: continue
+            val path = field(e, "path")?.takeIf { !isBios(it) }
+            val label = field(e, "label")
+            d?.append("  RetroArch-Verlauf: ")?.append(label)?.append(" | ")?.append(path?.takeLast(120))?.append(" | Kern ")?.append(field(e, "core_path")?.takeLast(80))?.append('\n')
             val fromLabel = label?.takeIf { it.isNotBlank() && it != "N/A" }?.let { clean(it) }
             return fromLabel ?: path?.substringBefore('#')?.let { fromPath(it) }
         }
