@@ -175,6 +175,7 @@ class HugminnService : AccessibilityService() {
         watchScreenshots()
         ui.postDelayed(dualSnaps, 20_000)
         ui.postDelayed(cocoonTick, 6_000)
+        if (Root.available()) RetroArch.warmUp()
         switcher = Switcher(this)
         own = OwnSwitcher(this)
         own.refresh()

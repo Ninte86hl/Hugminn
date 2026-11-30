@@ -35,6 +35,12 @@ object Root {
         }
     }
 
+    /**
+     * Runs [cmd] right away on the calling thread, past the queue (where a long script may be running).
+     * For what cannot wait, like pressing RetroArch's quit hotkey while it is in front.
+     */
+    fun execNow(cmd: String): String? = direct(cmd)
+
     /** Fire and forget, for settings changes from the UI thread. */
     fun run(vararg cmds: String, then: (() -> Unit)? = null) {
         pool.execute {
