@@ -148,8 +148,10 @@ object Feedback {
                     note.progress("Beschreibung wird hochgeladen …", ((done + sent) * 100L / total).toInt())
                 } && ok
                 if (ok) note.done("Feedback hochgeladen ✓", "$stamp · $where") else note.failed("Hochladen fehlgeschlagen", "GitHub hat abgelehnt – Token prüfen (Contents: Read and write)")
+                (svc as? HugminnService)?.let { FeedbackBubble.uploaded(it, ok) }
             } catch (t: Throwable) {
                 note.failed("Hochladen fehlgeschlagen", "${t.javaClass.simpleName}: ${t.message}")
+                (svc as? HugminnService)?.let { FeedbackBubble.uploaded(it, false) }
             } finally {
                 busy = false
             }
