@@ -129,3 +129,13 @@ See [tests.md](tests.md).
 - The combinations come from `retroarch.cfg` (`input_enable_hotkey_btn`, `input_save_state_btn`, `input_load_state_btn`, `input_state_slot_increase/decrease_btn`, `input_reset_btn`, `input_menu_toggle_btn` …). Missing ones Hugminn could add itself – only while RetroArch is closed, it rewrites the file when it quits.
 - No answer from RetroArch this way: its own on-screen message shows whether it worked.
 - Later: look again whether something was missed with the network commands (`network_cmd_enable`, port 55355) – with them Hugminn could also ask for the state (`GET_STATUS`) and the current slot.
+
+## Modular Hugminn (planned, after the Cocoon/artwork tests)
+
+Goal: features affect each other less when one fails; load low and even.
+1. Every feature a module with the same small shape: switch, start, stop, tick (Cocoon play time, artwork, focus follows the game, clean quit, previews, game titles …). The service only knows the list.
+2. Errors stay in the module: each runs behind a guard; a crash is saved with the module's name and only that module pauses; after three in a row it switches itself off and says so.
+3. Shared basics instead of every feature asking itself: screen state (what runs where, focus), game info (emulator, ROM, title), the root helper (done: RootHelper, test.342). Modules only read from there.
+4. One scheduler instead of many timers (now 2, 7, 15, 60 s); everything sleeps while the screen is off.
+5. Settings: status page (each module running / paused / error, switch per module) and "Experimental" (new modules off until proven); the status page goes into the reports too.
+Order: framework + shared services, then the new features (Cocoon, artwork, focus, clean quit), then the older ones step by step; a test build after each step, behaviour unchanged.
