@@ -458,7 +458,7 @@ object CocoonArt {
         fun third() = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL }
         val left = third().apply { gravity = Gravity.START or Gravity.BOTTOM }
         left.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 15f, 0xFFFFFFFF.toInt(), true))
-        CocoonSync.playedMinutes(pkg)?.let { left.addView(label(t("$it min gespielt", "$it min played"), 12f, 0xFFDDDDDD.toInt())) }
+        CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 }?.let { left.addView(label(t("$it min gespielt", "$it min played"), 12f, 0xFFDDDDDD.toInt())) }
         factsOf(svc, rom).forEach { left.addView(label(it, 12f, 0xFFBBBBBB.toInt())) }
         val mid = third().apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM }
         mid.addView(android.widget.TextView(svc).apply {
