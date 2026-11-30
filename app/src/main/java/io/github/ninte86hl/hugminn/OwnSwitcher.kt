@@ -760,19 +760,17 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         if (svc.prefs.switcherConsole) {
             c.console = true
-            c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, "icon") { carousel?.invalidate(); applyHero() } }
+            val kind = when (svc.prefs.switcherArt) { 1 -> "hero"; 2 -> "logo"; else -> "icon" }
+            c.logoOnly = kind == "logo"
+            c.lastShot = svc.prefs.switcherLastShot
+            c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
             c.infoOf = { pkg ->
                 if (Apps.typeOf(pkg) == AppType.APP) null else CocoonSync.statsOf(svc, pkg) { carousel?.invalidate() }?.let { (today, total, week) ->
                     fun hm(m: Int) = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
                     t("Heute ${hm(today)} · Gesamt ${hm(total)}", "Today ${hm(today)} · Total ${hm(total)}") + if (week > 0) t(" · $week× diese Woche", " · $week× this week") else ""
                 }
             }
-            // the selected game's artwork as the whole background, dimmed
-            val hero = ImageView(svc).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
-            r.addView(hero, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            r.addView(View(svc).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66000000, 0xCC000000.toInt())) }, 1,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            heroView = hero
+            // one picture only (no artwork background as well): calmer, and lighter on the device
         }
         c.set(apps, sel, animate = false)
         renderBar()
@@ -1186,6 +1184,17 @@ class OwnSwitcher(private val svc: HugminnService) {
         var console = false
         var coverOf: (String) -> Bitmap? = { null }
         var infoOf: (String) -> String? = { null }
+        /** The picture is a logo: fitted on the card instead of filling it. */
+        var logoOnly = false
+        /** The last picture small in the corner of the selected game. */
+        var lastShot = false
+
+        private fun fitInto(b: Bitmap, r: RectF, pad: Float): RectF {
+            val avail = RectF(r).apply { inset(r.width() * pad, r.height() * pad) }
+            val s = min(avail.width() / b.width, avail.height() / b.height)
+            val w = b.width * s; val h = b.height * s
+            return RectF(avail.centerX() - w / 2, avail.centerY() - h / 2, avail.centerX() + w / 2, avail.centerY() + h / 2)
+        }
         private val infoPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             textAlign = Paint.Align.CENTER
@@ -1222,22 +1231,15 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (r.right < 0 || r.left > width) continue
                 val pkg = apps[i].pkg
                 val near = abs(i - pos) < 0.5f
-                if (!near) {
-                    // only hinted: a frame and the name, no picture (light on the service)
-                    c.drawRoundRect(r, rr * scale, rr * scale, ghostFill)
-                    c.drawRoundRect(r, rr * scale, rr * scale, ghost)
-                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, r.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
-                    c.drawText(label, r.centerX(), r.bottom + labelPaint.textSize * 1.5f, labelPaint)
-                    continue
-                }
-                val path = Path().apply { addRoundRect(r, rr, rr, Path.Direction.CW) }
+                val path = Path().apply { addRoundRect(r, rr * scale, rr * scale, Path.Direction.CW) }
                 c.save(); c.clipPath(path)
                 val cover = coverOf(pkg)
                 if (cover != null) {
                     val sr = cover.width / cover.height.toFloat()
                     val src = if (sr > 1f) { val w = cover.height; Rect((cover.width - w) / 2, 0, (cover.width + w) / 2, cover.height) }
                         else { val h = cover.width; Rect(0, (cover.height - h) / 2, cover.width, (cover.height + h) / 2) }
-                    c.drawBitmap(cover, src, r, bmpPaint)
+                    if (logoOnly) { c.drawRect(r, cardFill); val fit = fitInto(cover, r, 0.12f); c.drawBitmap(cover, null, fit, bmpPaint) }
+                    else c.drawBitmap(cover, src, r, bmpPaint)
                 } else {
                     c.drawRect(r, cardFill)
                     val icon = icons.getOrPut(pkg) { Apps.icon(context, pkg) }
@@ -1245,14 +1247,25 @@ class OwnSwitcher(private val svc: HugminnService) {
                     icon?.setBounds((r.centerX() - s / 2).toInt(), (r.centerY() - s / 2).toInt(), (r.centerX() + s / 2).toInt(), (r.centerY() + s / 2).toInt())
                     icon?.draw(c)
                 }
+                // the others: smaller and dimmed, their name below
+                if (!near) {
+                    val k = ((1f - scale) / 0.5f).coerceIn(0f, 1f)
+                    dim.color = ((k * 130).toInt() shl 24)
+                    c.drawRect(r, dim)
+                }
                 c.restore()
+                if (!near) {
+                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, r.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
+                    c.drawText(label, r.centerX(), r.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                    continue
+                }
                 if (marked) {
                     val g = context.dp(7).toFloat()
                     if (pal.focusCorners) drawMark(c, i, RectF(r).apply { inset(-g, -g) }, rr + g)
                     else c.drawRoundRect(RectF(r).apply { inset(-g / 2, -g / 2) }, rr + g / 2, rr + g / 2, edge)
                 }
-                // where you left off: the last picture small at the corner
-                Snapshots.get(context, pkg)?.let { shot ->
+                // where you left off: the last picture small at the corner (optional)
+                if (lastShot) Snapshots.get(context, pkg)?.let { shot ->
                     val tw = r.width() * 0.46f
                     val th = tw * 9f / 16f
                     val tr = RectF(r.right - tw * 0.8f, r.bottom - th * 0.7f, r.right - tw * 0.8f + tw, r.bottom - th * 0.7f + th)

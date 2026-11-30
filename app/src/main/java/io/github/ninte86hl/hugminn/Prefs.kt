@@ -388,6 +388,16 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("switcherConsole", true)
         set(v) = p.edit().putBoolean("switcherConsole", v).apply()
 
+    /** Console switcher: the picture of a game – 0 cover, 1 big picture (hero), 2 logo. */
+    var switcherArt: Int
+        get() = p.getInt("switcherArt", 0)
+        set(v) = p.edit().putInt("switcherArt", v).apply()
+
+    /** Console switcher: the last picture of the game small in the corner. */
+    var switcherLastShot: Boolean
+        get() = p.getBoolean("switcherLastShot", false)
+        set(v) = p.edit().putBoolean("switcherLastShot", v).apply()
+
     /** Artwork view: 0 the big hero picture, 1 the cover. */
     var cocoonArtKind: Int
         get() = p.getInt("cocoonArtKind", 0)
