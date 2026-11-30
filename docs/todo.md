@@ -146,3 +146,10 @@ Order: framework + shared services, then the new features (Cocoon, artwork, focu
 2. RetroArch actions as their own module: key bindings from `retroarch.cfg`, RetroArch in front with the focus (focus back from the companion screen), press the combination, report; save/load state, slot ±, reset, menu.
 3. Front ends: buttons in the companion's game view (two screens), a "RetroArch" page in the Control Center (one screen). Both only call the actions module.
    On two screens the user chooses where they appear: in the companion, as a Control Center page, or both (setting; default: companion). One screen: always the Control Center page.
+
+## "Resume" pill on the launcher (3DS-style home menu) – next after test.347
+
+- While a game still runs in the background and the launcher is in front (accidental Home): a pill at the bottom centre with the game's icon and name ("⌂ back to the game"). Launcher only, the last played game only; swipe away = gone until the next game.
+- One screen and two screens alike (on two screens the free screen's pill already exists, test.346).
+- Controller: one Home press while the pill shows opens a small card like the 3DS home menu: "Continue <game>?" – A continue (back into the game, with the focus), B back to the pill, X quit (clean quit for RetroArch). The card takes the keys only while it is open; otherwise the launcher keeps its focus. Double/long Home unchanged.
+- Part of the companion module.
