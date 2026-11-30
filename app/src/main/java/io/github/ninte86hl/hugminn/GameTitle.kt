@@ -110,9 +110,11 @@ object GameTitle {
         )
         fun field(e: String, k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(e)?.groupValues?.get(1)
         // one small script reads all of them (long commands come back empty from the root service)
-        val cmd = Root.script("rahist", "for f in \"\$@\"; do t=\$(stat -c %Y \"\$f\" 2>/dev/null) || continue; echo \"@@FILE \$t \$f\"; head -c 24000 \"\$f\"; echo; done\n")
+        // the paths are built in the script from the package name: a short command
+        val list = files.joinToString(" ") { "\"" + it.replace("/$pkg/", "/\$1/") + "\"" }
+        val cmd = Root.script("rahist", "for f in $list; do t=\$(stat -c %Y \"\$f\" 2>/dev/null) || continue; echo \"@@FILE \$t \$f\"; head -c 24000 \"\$f\"; echo; done\n")
             ?: return null
-        val out = Root.execLong(cmd + " " + files.joinToString(" ") { Root.quote(it) }, 4_000) ?: return null
+        val out = Root.execLong("$cmd ${Root.quote(pkg)}", 4_000) ?: return null
         var best: Pair<Long, String>? = null
         for (part in out.split("@@FILE ").drop(1)) {
             val head = part.substringBefore('\n')
