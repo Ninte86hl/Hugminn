@@ -147,9 +147,10 @@ Order: framework + shared services, then the new features (Cocoon, artwork, focu
 3. Front ends: buttons in the companion's game view (two screens), a "RetroArch" page in the Control Center (one screen). Both only call the actions module.
    On two screens the user chooses where they appear: in the companion, as a Control Center page, or both (setting; default: companion). One screen: always the Control Center page.
 
-## "Resume" pill on the launcher (3DS-style home menu) – next after test.347
+## Game switcher in 3DS home-menu style – next after test.347
 
-- While a game still runs in the background and the launcher is in front (accidental Home): a pill at the bottom centre with the game's icon and name ("⌂ back to the game"). Launcher only, the last played game only; swipe away = gone until the next game.
-- One screen and two screens alike (on two screens the free screen's pill already exists, test.346).
-- Controller: one Home press while the pill shows opens a small card like the 3DS home menu: "Continue <game>?" – A continue (back into the game, with the focus), B back to the pill, X quit (clean quit for RetroArch). The card takes the keys only while it is open; otherwise the launcher keeps its focus. Double/long Home unchanged.
-- Part of the companion module.
+- Opens as before (double Home); only the view changes.
+- Opens on the last played game: big preview, name, play time; clearly A continue · X quit (clean quit for RetroArch) · Y options.
+- L1/R1 or the D-pad move to other open games and apps; games first, apps after (smaller); setting "Games first" on/off.
+- Two screens: same layout, big preview on top, companion below.
+- The launcher pill (game still running, launcher in front, last game only) stays as a touch shortcut: a tap continues the game. Part of the companion module.
