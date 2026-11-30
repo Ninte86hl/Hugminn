@@ -381,9 +381,14 @@ find /data/data/${'$'}P /storage/emulated/0/Android/data/${'$'}P -iname "*sessio
 for f in ${'$'}(find /data/data/${'$'}P -iname "*session*" -type f 2>/dev/null | head -n 3); do echo "-- ${'$'}f"; head -c 1200 "${'$'}f"; echo; done
 echo "== Cocoon-Ordner auf dem Speicher"
 for r in /storage/emulated/0 /storage/*-*; do find "${'$'}r" -maxdepth 2 -iname "*cocoon*" 2>/dev/null; done | head -n 10
+for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] || continue
+echo "== Session-Log ${'$'}c"; tail -c 7000 "${'$'}c/cocoon-session-log.txt" 2>/dev/null; echo
+echo "== Datenbank-Log (session/game)"; grep -i "session\|insert\|update\|create table" "${'$'}c/cocoon-database-log.txt" 2>/dev/null | tail -n 60
+echo "== Start-Log"; tail -n 40 "${'$'}c/launch_debug.log" 2>/dev/null
+done
 for r in /storage/emulated/0 /storage/*-*; do for c in ${'$'}(find "${'$'}r" -maxdepth 2 -iname "*cocoon*" -type d 2>/dev/null | head -n 2); do echo "-- ${'$'}c"; find "${'$'}c" -maxdepth 4 2>/dev/null | head -n 60; done; done
 """.trimIndent() + "\n") ?: return "Cocoon: kein Root"
         val out = Root.execLong(cmd, 15_000) ?: return "Cocoon: keine Antwort"
-        return "Cocoon (nur gelesen):\n" + out.take(12_000)
+        return "Cocoon (nur gelesen):\n" + out.take(30_000)
     }
 }
