@@ -712,6 +712,14 @@ class MainActivity : Activity() {
                 t("Startet Cocoon ein Spiel auf dem anderen Bildschirm, bekommt es sofort den Controller – sonst landen die Tasten im Launcher.",
                     "When Cocoon starts a game on the other screen, it gets the controller right away – otherwise the buttons end up in the launcher."),
                 { if (prefs.focusFollowsGame) tr("An") else tr("Aus") }) { prefs.focusFollowsGame = !prefs.focusFollowsGame }
+            if (Displays.second(this) != null) row(co, t("Zugriff auf Cocoon-Ordner", "Access to the Cocoon folder"),
+                t("Für die Artworks: einmal den Ordner „Cocoon“ auf der SD-Karte wählen. Hugminn liest dann nur die Bilder daraus, ohne Root.",
+                    "For the artwork: pick the “Cocoon” folder on the SD card once. Hugminn then only reads the pictures from it, without root."),
+                { if (CocoonArt.hasTree(this)) t("Erteilt", "Granted") else t("Wählen", "Choose") }) {
+                runCatching {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_COCOON)
+                }
+            }
             if (Displays.second(this) != null) row(co, t("Freien Bildschirm abdunkeln", "Dim the free screen"),
                 t("Läuft ein Spiel nur auf einem Bildschirm und der andere zeigt den Launcher, wird dieser abgedunkelt – auf Wunsch mit dem Artwork des Spiels aus Cocoons Ordner. Antippen blendet es aus.",
                     "When a game runs on one screen only and the other shows the launcher, that one is dimmed – with the game's artwork from Cocoon's folder if you like. A tap hides it."),
@@ -1083,6 +1091,13 @@ class MainActivity : Activity() {
         }
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
+        if (requestCode == REQ_COCOON) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            prefs.cocoonTree = uri.toString()
+            Toast.makeText(this, t("Zugriff auf den Cocoon-Ordner erteilt", "Access to the Cocoon folder granted"), Toast.LENGTH_SHORT).show()
+            build()
+            return
+        }
         if (requestCode == REQ_BACKDROP) {
             Thread {
                 val ok = Backdrop.importImage(this, uri)
@@ -1116,6 +1131,7 @@ class MainActivity : Activity() {
         internal const val REQ_EXPORT = 41
         internal const val REQ_IMPORT = 42
         internal const val REQ_BACKDROP = 43
+        internal const val REQ_COCOON = 44
         const val EXTRA_PICK_BACKDROP = "pickBackdrop"
     }
 
