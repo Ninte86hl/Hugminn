@@ -172,9 +172,21 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 // RetroArch needs a few seconds to save and close: counted from the key press
                 val t1 = android.os.SystemClock.uptimeMillis()
                 var gone = false
-                while (android.os.SystemClock.uptimeMillis() - t1 < waitMs) {
+                var again = false
+                // saving can take a while (some cores far longer than others): up to 20 s; after 5 s without
+                // effect the hotkey once more (a press may have been swallowed)
+                while (android.os.SystemClock.uptimeMillis() - t1 < maxOf(waitMs, 20_000)) {
                     Thread.sleep(500)
                     if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { gone = true; break }
+                    if (!again && android.os.SystemClock.uptimeMillis() - t1 > 5_000 && !node.isNullOrBlank() && node.startsWith("/dev/input/") && svc.windowPkg == pkg) {
+                        again = true
+                        val codes = combo.map { BTN.getValue(it) }
+                        Glyphs.note("retroarch quit · noch da nach 5 s, Hotkey noch einmal")
+                        injecting = true
+                        Root.execNow(codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +
+                            codes.reversed().joinToString("; ") { "sendevent $node 1 $it 0; sendevent $node 0 0 0" })
+                        injecting = false
+                    }
                 }
                 Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
                 svc.ui.post { then(gone) }
