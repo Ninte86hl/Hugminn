@@ -44,7 +44,7 @@ object GameTitle {
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
-            lastRom?.let { roms[pkg] = it }
+            lastRom?.let { r -> (pathOfIntent(r) ?: r).let { roms[pkg] = it; d?.append("  ROM: ")?.append(it)?.append('\n') } }
         }
         titles = res
         romPaths = roms
@@ -60,7 +60,7 @@ object GameTitle {
         lastRom = null
         val t = fromOpenFiles(pkg) ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
-        lastRom?.let { if (romPaths[pkg] != it) romPaths = romPaths + (pkg to it) }
+        lastRom?.let { r -> (pathOfIntent(r) ?: r).let { if (romPaths[pkg] != it) romPaths = romPaths + (pkg to it) } }
         return t
     }
 
