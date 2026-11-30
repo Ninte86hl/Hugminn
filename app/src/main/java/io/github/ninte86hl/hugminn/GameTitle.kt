@@ -40,7 +40,8 @@ object GameTitle {
             d.append(pkg).append(": dat=").append(dat?.take(160)).append('\n')
             // what the emulator has open now beats the start intent (a reused task keeps its first one)
             lastRom = null
-            val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: dat?.let { fromPath(it, folderOk = true) }
+            val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
+                ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
             lastRom?.let { roms[pkg] = it }
@@ -148,6 +149,21 @@ object GameTitle {
         val fromLabel = label?.takeIf { it.isNotBlank() && it != "N/A" }?.let { clean(it) }
         path?.substringBefore('#')?.let { lastRom = it }
         return fromLabel ?: path?.substringBefore('#')?.let { fromPath(it) }
+    }
+
+    /**
+     * The game file behind a start intent: a plain path, or a storage document
+     * ("content://…/document/69EF-F0AC%3AROMs%2Fn64%2FMario Kart 64.z64" → "/storage/69EF-F0AC/ROMs/n64/Mario Kart 64.z64",
+     * "primary:" → /storage/emulated/0) – so the artwork can be found for emulators started that way (Mupen64Plus).
+     */
+    private fun pathOfIntent(raw: String): String? {
+        val s = Uri.decode(raw.trim().trimEnd('}', ',')).substringBefore('?')
+        if (s.startsWith("/")) return s
+        if (!s.startsWith("content://")) return null
+        val doc = s.substringAfterLast("/document/", "").ifEmpty { s.substringAfterLast("/tree/", "") }.ifEmpty { return null }
+        val vol = doc.substringBefore(':', "").ifEmpty { return null }
+        val rest = doc.substringAfter(':')
+        return (if (vol == "primary") "/storage/emulated/0/" else "/storage/$vol/") + rest
     }
 
     private fun ext(p: String) = p.substringAfterLast('/').substringAfterLast('.', "").lowercase()
