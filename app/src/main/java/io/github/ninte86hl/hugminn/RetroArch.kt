@@ -124,6 +124,18 @@ rm -f /data/local/tmp/hugminn-ra.cfg
      * in the background Android pauses it and it reads no commands. [then] gets true when it closed.
      * Runs on its own thread; [then] on the UI thread.
      */
+    /** The controller's input node (cached; looked up past the root queue). */
+    fun nodeFor(pad: String?): String? {
+        pad ?: return null
+        nodeOf?.takeIf { it.first == pad }?.let { return it.second }
+        val sc = Root.script("ra-node", NODE) ?: return null
+        return Root.execNow("$sc ${Root.quote(pad)}")?.trim()?.lines()?.firstOrNull()
+            ?.takeIf { it.startsWith("/dev/input/") }?.also { nodeOf = pad to it }
+    }
+
+    /** Looks the controller up ahead of time (service start), so a quit does not wait for it. */
+    fun warmUp() = Thread { runCatching { nodeFor(padName()) } }.start()
+
     /** A quit is under way: other root work (Cocoon play time) waits, the root queue is serial. */
     @Volatile var quitting = false
     private var nodeOf: Pair<String, String>? = null
@@ -138,9 +150,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 val combo = Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).takeIf { k -> k.isNotEmpty() && k.all { it in BTN } }
                     ?: intArrayOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_START)
                 val pad = padName()
-                val node = pad?.let { p -> nodeOf?.takeIf { it.first == p }?.second
-                    ?: Root.script("ra-node", NODE)?.let { sc -> Root.execLong("$sc ${Root.quote(p)}", 3_000) }?.trim()?.lines()?.firstOrNull()
-                        ?.also { n -> if (n.startsWith("/dev/input/")) nodeOf = p to n } }
+                val node = nodeFor(pad)
                 Glyphs.note("retroarch quit · vorne: ${svc.windowPkg} · Hotkey ${Hotkeys.text(combo)} an $pad → $node")
                 if (!node.isNullOrBlank() && node.startsWith("/dev/input/")) {
                     val codes = combo.map { BTN.getValue(it) }
@@ -148,16 +158,19 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                         codes.reversed().joinToString("; ") { "sendevent $node 1 $it 0; sendevent $node 0 0 0" }
                     injecting = true
                     // twice: "confirm quit" asks for a second press
-                    Root.exec("${press()}; sleep 0.6; ${press()}", 4_000)
+                    // past the root queue: a long lookup there (game titles) made this wait 10 s and more
+                    Root.execNow("${press()}; sleep 0.6; ${press()}")
                     Thread.sleep(300) // the last events may still be on their way
                     injecting = false
                 }
                 // in case its network commands do work after all (no waiting for an answer)
-                Root.exec("echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 55355; echo sent", 3_000)
+                Thread { Root.execNow("echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 55355") }.start()
+                // RetroArch needs a few seconds to save and close: counted from the key press
+                val t1 = android.os.SystemClock.uptimeMillis()
                 var gone = false
-                while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {
+                while (android.os.SystemClock.uptimeMillis() - t1 < waitMs) {
                     Thread.sleep(500)
-                    if (!running(pkg)) { gone = true; break }
+                    if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { gone = true; break }
                 }
                 Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
                 svc.ui.post { then(gone) }
