@@ -324,6 +324,7 @@ object Feedback {
         }
         runCatching { svc.own.diag + svc.own.removeDiag }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Eigener Switcher:"); appendLine(it) }
         appendLine(); appendLine("Spieltitel: ${GameTitle.titles}"); if (GameTitle.diag.isNotEmpty()) appendLine(GameTitle.diag)
+        if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()) }
         appendLine(); appendLine("Musik: Listener ${Media.listenerInfo} · spielt=${Media.playing} · app=${Media.app} · titel=${Media.title} · cover=${Media.art != null}"); if (Media.diag.isNotEmpty()) appendLine(Media.diag)
         if (FrameRate.diag.isNotEmpty()) { appendLine(); appendLine("FPS (${svc.foregroundPkg}):"); appendLine(FrameRate.diag) }
         if (Wifi.diag.isNotEmpty() || Bt.diag.isNotEmpty()) { appendLine(); appendLine("WLAN/Bluetooth:"); appendLine(Wifi.diag); appendLine(Bt.diag) }
@@ -360,5 +361,29 @@ object Feedback {
         n.contentDescription?.let { sb.append(" desc=\"").append(it.toString().take(40)).append('"') }
         sb.append(' ').append(r.toShortString()).append('\n')
         for (i in 0 until n.childCount) n.getChild(i)?.let { dump(it, depth + 1, sb, count) }
+    }
+
+    /**
+     * Test builds: how Cocoon keeps its game sessions and artworks (read only, nothing is changed).
+     * Its private folder, its folders on the storage, and the files that mention a session.
+     */
+    private fun cocoon(): String {
+        val cmd = Root.script("cocoon", """
+P=rip.moth.cocoonshell
+echo "== privat /data/data/${'$'}P"
+ls -laR /data/data/${'$'}P/shared_prefs /data/data/${'$'}P/databases /data/data/${'$'}P/files 2>/dev/null | head -n 80
+echo "== Einstellungen mit session/game/art"
+for f in /data/data/${'$'}P/shared_prefs/*.xml; do grep -il "session\|artwork\|media" "${'$'}f" >/dev/null 2>&1 && { echo "-- ${'$'}f"; head -c 1500 "${'$'}f"; echo; }; done
+echo "== Datenbanken"
+for d in /data/data/${'$'}P/databases/*.db; do [ -f "${'$'}d" ] || continue; echo "-- ${'$'}d"; (sqlite3 "${'$'}d" ".tables" 2>/dev/null || strings "${'$'}d" 2>/dev/null | grep -i "CREATE TABLE" | head -n 15); done
+echo "== Dateien mit session im Namen"
+find /data/data/${'$'}P /storage/emulated/0/Android/data/${'$'}P -iname "*session*" 2>/dev/null | head -n 20
+for f in ${'$'}(find /data/data/${'$'}P -iname "*session*" -type f 2>/dev/null | head -n 3); do echo "-- ${'$'}f"; head -c 1200 "${'$'}f"; echo; done
+echo "== Cocoon-Ordner auf dem Speicher"
+for r in /storage/emulated/0 /storage/*-*; do find "${'$'}r" -maxdepth 2 -iname "*cocoon*" 2>/dev/null; done | head -n 10
+for r in /storage/emulated/0 /storage/*-*; do for c in ${'$'}(find "${'$'}r" -maxdepth 2 -iname "*cocoon*" -type d 2>/dev/null | head -n 2); do echo "-- ${'$'}c"; find "${'$'}c" -maxdepth 4 2>/dev/null | head -n 60; done; done
+""".trimIndent() + "\n") ?: return "Cocoon: kein Root"
+        val out = Root.execLong(cmd, 15_000) ?: return "Cocoon: keine Antwort"
+        return "Cocoon (nur gelesen):\n" + out.take(12_000)
     }
 }
