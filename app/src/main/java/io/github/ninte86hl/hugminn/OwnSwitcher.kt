@@ -207,6 +207,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (isOpen) return
         wm = Displays.wmFor(svc, display)
         otherScreen = display != android.view.Display.DEFAULT_DISPLAY
+        shownDisplay = display
         isOpen = true
         HugminnService.overlayOpened?.let { cb -> svc.ui.post { cb("switcher") } }
         fromSwipe = swipe
@@ -226,6 +227,9 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 sel = 0
                 build()
+                // the report button on top of the switcher (added later, it would lie under it)
+                val shownOn = shownDisplay
+                svc.ui.postDelayed({ if (isOpen) FeedbackBubble.place(svc, shownOn) }, 400)
                 markScreens()
                 // complete the list with Android's tasks (ids for switching, apps opened elsewhere)
                 refresh {
@@ -288,8 +292,11 @@ class OwnSwitcher(private val svc: HugminnService) {
         bar?.visibility = if (active) View.VISIBLE else View.INVISIBLE
     }
 
+    private var shownDisplay = android.view.Display.DEFAULT_DISPLAY
+
     fun close(back: Boolean) {
         if (!isOpen) return
+        svc.ui.postDelayed({ if (!isOpen) FeedbackBubble.place(svc, FeedbackBubble.home(svc)) }, 300)
         isOpen = false
         svc.ui.post { svc.comboClosed() }
         closedAt = SystemClock.uptimeMillis()
@@ -622,7 +629,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 // left behind by a close that went wrong: remove it instead of swallowing keys
                 if (!isOpen || root !== this) { runCatching { wm.removeViewImmediate(window ?: this) }; return false }
-                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) return false
+                // test builds: Select sends a report (the report button may lie under the Control Center)
+                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) return if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) FeedbackBubble.trigger() else false
                 if (svc.comboMode) { svc.comboKey(Glyphs.logical(event)); return true }
                 if (event.action == KeyEvent.ACTION_DOWN) runCatching { key(Glyphs.logical(event.keyCode)) }.onFailure { Crash.note(svc, it) }
                 return true
