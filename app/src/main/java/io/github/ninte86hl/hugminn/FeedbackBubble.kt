@@ -16,6 +16,27 @@ import android.widget.FrameLayout
 @SuppressLint("StaticFieldLeak")
 object FeedbackBubble {
     private var view: View? = null
+    private var wmNow: WindowManager? = null
+    private var shownOn = -1
+    private var goNow: (() -> Unit)? = null
+
+    /** Report as with a tap (Select in the game switcher). False when there is no button (release builds). */
+    fun trigger(): Boolean {
+        val go = goNow ?: return false
+        view?.animate()?.scaleX(0.8f)?.scaleY(0.8f)?.setDuration(80)?.withEndAction { view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start() }?.start()
+        runCatching { go() }
+        return true
+    }
+
+    /** The screen the button belongs on: two screens → the lower one (the Control Center often covers the top). */
+    fun home(svc: HugminnService): Int = Displays.second(svc)?.id ?: android.view.Display.DEFAULT_DISPLAY
+
+    /** Moves the button to screen [display] and on top of what is there now (e.g. the game switcher). */
+    fun place(svc: HugminnService, display: Int) {
+        if (goNow == null) return
+        stop(svc)
+        start(svc, display)
+    }
 
     private fun report(svc: HugminnService): (() -> Unit)? = runCatching {
         val c = Class.forName("io.github.ninte86hl.hugminn.Feedback")
@@ -30,9 +51,10 @@ object FeedbackBubble {
     }.getOrNull()
 
     @SuppressLint("ClickableViewAccessibility")
-    fun start(svc: HugminnService) {
+    fun start(svc: HugminnService, display: Int = home(svc)) {
         if (view != null) return
         val go = report(svc) ?: return
+        goNow = go
         val pal = Palette(svc)
         val px = Look.pixel(svc)
         val size = svc.dp(44)
@@ -52,7 +74,7 @@ object FeedbackBubble {
             x = svc.dp(6)
             y = svc.prefs.bubbleY
         }
-        val wm = svc.getSystemService(WindowManager::class.java)
+        val wm = Displays.wmFor(svc, display)
         var downY = 0f
         var startY = 0
         var moved = false
@@ -74,12 +96,16 @@ object FeedbackBubble {
             }
             true
         }
-        runCatching { wm.addView(v, lp); view = v }.onFailure { Crash.note(svc, it) }
+        runCatching { wm.addView(v, lp); view = v; wmNow = wm; shownOn = display }.onFailure {
+            // the other screen did not work: the main one
+            if (display != android.view.Display.DEFAULT_DISPLAY) start(svc, android.view.Display.DEFAULT_DISPLAY) else Crash.note(svc, it)
+        }
     }
 
     fun stop(svc: HugminnService) {
         val v = view ?: return
         view = null
-        runCatching { svc.getSystemService(WindowManager::class.java).removeViewImmediate(v) }
+        runCatching { (wmNow ?: svc.getSystemService(WindowManager::class.java)).removeViewImmediate(v) }
+        wmNow = null
     }
 }
