@@ -375,7 +375,10 @@ ls -laR /data/data/${'$'}P/shared_prefs /data/data/${'$'}P/databases /data/data/
 echo "== Einstellungen mit session/game/art"
 for f in /data/data/${'$'}P/shared_prefs/*.xml; do grep -il "session\|artwork\|media" "${'$'}f" >/dev/null 2>&1 && { echo "-- ${'$'}f"; head -c 1500 "${'$'}f"; echo; }; done
 echo "== Datenbanken"
-for d in /data/data/${'$'}P/databases/*.db; do [ -f "${'$'}d" ] || continue; echo "-- ${'$'}d"; (sqlite3 "${'$'}d" ".tables" 2>/dev/null || strings "${'$'}d" 2>/dev/null | grep -i "CREATE TABLE" | head -n 15); done
+echo "sqlite3: ${'$'}(which sqlite3 2>/dev/null || echo fehlt)"
+D=/data/data/${'$'}P/databases/cocoon_db
+grep -a -o 'CREATE TABLE [^(]*([^)]*)' "${'$'}D" 2>/dev/null | head -n 40
+echo "-- Index/Views"; grep -a -o 'CREATE \(UNIQUE \)\?INDEX [^(]*([^)]*)' "${'$'}D" 2>/dev/null | head -n 20
 echo "== Dateien mit session im Namen"
 find /data/data/${'$'}P /storage/emulated/0/Android/data/${'$'}P -iname "*session*" 2>/dev/null | head -n 20
 for f in ${'$'}(find /data/data/${'$'}P -iname "*session*" -type f 2>/dev/null | head -n 3); do echo "-- ${'$'}f"; head -c 1200 "${'$'}f"; echo; done
