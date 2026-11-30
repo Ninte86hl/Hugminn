@@ -13,6 +13,12 @@ object GameTitle {
     @Volatile var titles: Map<String, String> = emptyMap()
         private set
 
+    /** package → the game file (ROM path) the title came from, where one is known. */
+    @Volatile var romPaths: Map<String, String> = emptyMap()
+        private set
+    /** The game file the last lookup found (set by the lookups, read right after them). */
+    private var lastRom: String? = null
+
     /** What the last search saw (test builds report it). */
     @Volatile var diag = ""
 
@@ -26,17 +32,21 @@ object GameTitle {
     /** Called with the task list (background thread). */
     fun update(svc: HugminnService, tasks: List<Pair<String, String?>>) {
         val res = HashMap<String, String>()
+        val roms = HashMap<String, String>()
         val d = StringBuilder()
         for ((pkg, dat) in tasks) {
             if (res.containsKey(pkg)) continue
             if (Apps.typeOf(pkg) == AppType.APP) continue
             d.append(pkg).append(": dat=").append(dat?.take(160)).append('\n')
             // what the emulator has open now beats the start intent (a reused task keeps its first one)
+            lastRom = null
             val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: dat?.let { fromPath(it, folderOk = true) }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
+            lastRom?.let { roms[pkg] = it }
         }
         titles = res
+        romPaths = roms
         diag = d.toString()
     }
 
@@ -46,8 +56,10 @@ object GameTitle {
      */
     fun current(pkg: String): String? {
         if (Apps.typeOf(pkg) == AppType.APP) return null
+        lastRom = null
         val t = fromOpenFiles(pkg) ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
+        lastRom?.let { if (romPaths[pkg] != it) romPaths = romPaths + (pkg to it) }
         return t
     }
 
@@ -66,7 +78,7 @@ object GameTitle {
         val games = paths.filter { ext(it) in romExt && ext(it) != "zip" && ext(it) != "7z" }
             .ifEmpty { paths.filter { ext(it) == "zip" || ext(it) == "7z" } }
         d?.append("  offene Spieldateien: ")?.append(paths.take(4).joinToString(" | "))?.append('\n')
-        return games.firstOrNull()?.let { fromPath(it) }
+        return games.firstOrNull()?.let { lastRom = it; fromPath(it) }
     }
 
     /** BIOS and system files (a GBA core keeps gba_bios.bin open, not the game). */
@@ -90,7 +102,7 @@ object GameTitle {
         val rx = Regex("""((?:/storage/|/sdcard/|/mnt/|content://)[^"'\n]*?\.(?:$exts))(?=[^A-Za-z0-9]|$)""", RegexOption.IGNORE_CASE)
         val hit = out.lines().asReversed().firstNotNullOfOrNull { l -> rx.findAll(l).lastOrNull()?.groupValues?.get(1) }
         d?.append("  Log: ")?.append(hit ?: out.lines().lastOrNull()?.take(160))?.append('\n')
-        return hit?.let { fromPath(it) }
+        return hit?.let { lastRom = it; fromPath(it) }
     }
 
     /**
@@ -134,6 +146,7 @@ object GameTitle {
         val path = field(e, "path")?.takeIf { !isBios(it) }
         val label = field(e, "label")
         val fromLabel = label?.takeIf { it.isNotBlank() && it != "N/A" }?.let { clean(it) }
+        path?.substringBefore('#')?.let { lastRom = it }
         return fromLabel ?: path?.substringBefore('#')?.let { fromPath(it) }
     }
 
