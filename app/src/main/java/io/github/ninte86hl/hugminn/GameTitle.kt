@@ -23,7 +23,7 @@ object GameTitle {
     @Volatile var diag = ""
 
     private val romExt = setOf(
-        "gba", "gb", "gbc", "nes", "fds", "sfc", "smc", "n64", "z64", "v64", "nds", "dsi", "3ds", "cia", "cci", "cxi",
+        "gba", "gb", "gbc", "nes", "fds", "sfc", "smc", "n64", "z64", "v64", "nds", "dsi", "3ds", "cia", "cci", "cxi", "zcci", "zcia", "zcxi", "z3dsx", "3dsx", "nro",
         "iso", "cso", "chd", "pbp", "bin", "cue", "img", "ccd", "mds", "m3u", "gcm", "gcz", "rvz", "wbfs", "wia", "ciso", "wad",
         "xci", "nsp", "nca", "md", "gen", "smd", "sms", "gg", "32x", "pce", "sgx", "a26", "a78", "lnx", "ngp", "ngc", "ws", "wsc",
         "vb", "gdi", "cdi", "elf", "wua", "wud", "wux", "rpx", "pkg", "xex", "pup", "psvita", "vpk", "zip", "7z", "j64", "jag", "col", "int", "min", "pce", "sv", "wsx", "dsk", "adf",
@@ -40,7 +40,7 @@ object GameTitle {
             d.append(pkg).append(": dat=").append(dat?.take(160)).append('\n')
             // what the emulator has open now beats the start intent (a reused task keeps its first one)
             lastRom = null
-            val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
+            val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
@@ -156,6 +156,30 @@ object GameTitle {
      * ("content://…/document/69EF-F0AC%3AROMs%2Fn64%2FMario Kart 64.z64" → "/storage/69EF-F0AC/ROMs/n64/Mario Kart 64.z64",
      * "primary:" → /storage/emulated/0) – so the artwork can be found for emulators started that way (Mupen64Plus).
      */
+    private var cocoonLog: Pair<Long, List<String>>? = null
+
+    /**
+     * Cocoon writes every start into Cocoon/launch_debug.log ("Player: Name (pkg/activity)" then
+     * "Resolved file: /storage/…"); the newest start with this app is the game it plays. Works for
+     * emulators that get the game as an extra and keep no file open (WatermelonDS).
+     */
+    private fun fromCocoonLaunch(pkg: String, d: StringBuilder?): String? {
+        val now = System.currentTimeMillis()
+        val lines = cocoonLog?.takeIf { now - it.first < 3_000 }?.second ?: run {
+            val cmd = Root.script("cocoonlaunch", "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Player: |Resolved file: ' \"\$f\" | tail -n 60; done\n")
+                ?: return null
+            (Root.execLong(cmd, 3_000) ?: "").lines().also { cocoonLog = now to it }
+        }
+        var player: String? = null
+        var hit: String? = null
+        for (l in lines) {
+            if (l.contains("Player: ")) player = l.substringAfter("(", "").substringBefore('/')
+            else if (l.contains("Resolved file: ") && player == pkg) hit = l.substringAfter("Resolved file: ").substringBefore(" (exists")
+        }
+        d?.append("  Cocoon-Start: ")?.append(hit ?: "nichts")?.append('\n')
+        return hit?.takeIf { !isBios(it) }?.let { lastRom = it; fromPath(it) }
+    }
+
     private fun pathOfIntent(raw: String): String? {
         val s = Uri.decode(raw.trim().trimEnd('}', ',')).substringBefore('?')
         if (s.startsWith("/")) return s
