@@ -161,9 +161,12 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     fun press() = codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +
                         codes.reversed().joinToString("; ") { "sendevent $node 1 $it 0; sendevent $node 0 0 0" }
                     injecting = true
-                    // twice: "confirm quit" asks for a second press
-                    // past the root queue: a long lookup there (game titles) made this wait 10 s and more
-                    Root.execNow("${press()}; sleep 0.6; ${press()}")
+                    // once, past the root queue; a second press only if RetroArch is still there ("confirm quit"
+                    // asks for it) – otherwise it landed in the launcher behind it (Cocoon opened its menu on Start)
+                    Root.execNow(press())
+                    var still = true
+                    for (i in 0 until 6) { Thread.sleep(200); if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { still = false; break } }
+                    if (still && svc.windowPkg == pkg) Root.execNow(press())
                     Thread.sleep(300) // the last events may still be on their way
                     injecting = false
                 }

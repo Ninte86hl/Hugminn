@@ -224,6 +224,8 @@ object CocoonArt {
     private var dismissedKey: String? = null
     private val loading = HashSet<String>()
     private val waitingSince = HashMap<String, Long>()
+    /** The artwork brightened by a tap (stays so for the next games too). */
+    private var bright = false
 
     fun tick(svc: HugminnService) {
         val mode = svc.prefs.cocoonDim
@@ -303,11 +305,11 @@ object CocoonArt {
         val root = FrameLayout(svc).apply {
             // fully opaque: nothing of the launcher shines through; the artwork itself is dimmed
             setBackgroundColor(0xFF000000.toInt())
-            setOnClickListener { dismissedKey = key; hide() }
         }
+        var heroView: ImageView? = null
         hero?.takeIf { it.exists() }?.let { f ->
             runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
-                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f },
+                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (bright) 1f else 0.55f; heroView = this },
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
@@ -319,6 +321,21 @@ object CocoonArt {
                     })
             }
         }
+        // a tap: the artwork brighter or dimmed again
+        root.setOnClickListener {
+            bright = !bright
+            heroView?.animate()?.alpha(if (bright) 1f else 0.55f)?.setDuration(250)?.start()
+        }
+        // the launcher symbol: lets the launcher through to start another game (until something changes)
+        val pal = Palette(svc)
+        root.addView(android.widget.TextView(svc).apply {
+            text = "⌂"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(svc.dp(2), pal.primary) }
+            setOnClickListener { dismissedKey = key; hide() }
+        }, FrameLayout.LayoutParams(svc.dp(56), svc.dp(56), Gravity.BOTTOM or Gravity.END).apply { val m = svc.dp(18); setMargins(m, m, m, m) })
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
