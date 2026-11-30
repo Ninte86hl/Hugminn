@@ -450,39 +450,33 @@ chown "${'$'}U:${'$'}U" "${'$'}O"/c.db* && chmod 600 "${'$'}O"/c.db* && echo ok
         val rom = GameTitle.romPaths[pkg] ?: return say("Cocoon-Test: kein Spiel erkannt")
         val file = rom.substringAfterLast('/')
         val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
-        val job = java.io.File(svc.cacheDir, "cocoon_job.txt")
+        // next to the root scripts: the command itself stays short (long ones come back empty)
+        val job = java.io.File(java.io.File(svc.filesDir, "root-scripts").apply { mkdirs() }, "cocoon_job.txt")
         val end = System.currentTimeMillis()
         val tz = java.util.TimeZone.getDefault().getOffset(end) / 60_000
         val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(end - 5 * 60_000L))
-        job.writeText(listOf(file, platform, pkg, (end - 5 * 60_000L).toString(), end.toString(), "5", day, tz.toString()).joinToString("\n"))
-        job.setReadable(true, false)
         val apk = svc.applicationInfo.sourceDir
+        job.writeText(listOf(file, platform, pkg, (end - 5 * 60_000L).toString(), end.toString(), "5", day, tz.toString(), apk).joinToString("\n"))
+        job.setReadable(true, false)
         val cmd = Root.script("cocoonwrite", """
 P=/data/data/rip.moth.cocoonshell
 D=${'$'}P/databases
 B=""; for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] && { B="${'$'}c/hugminn-backup/${'$'}(date +%Y%m%d-%H%M%S)"; break; }; done
-echo "start ${'$'}(id)"
+J="${'$'}(dirname "${'$'}0")/cocoon_job.txt"
+APK=${'$'}(sed -n 9p "${'$'}J")
+echo "start ${'$'}(id -u)"
 [ -n "${'$'}B" ] || { echo "ERGEBNIS kein Cocoon-Ordner"; echo FERTIG; exit 1; }
 mkdir -p "${'$'}B" && cp ${'$'}D/cocoon_db* "${'$'}B/" || { echo "ERGEBNIS Sicherung fehlgeschlagen"; echo FERTIG; exit 1; }
 echo "Sicherung: ${'$'}B"
 O=${'$'}(stat -c %u ${'$'}P)
-echo "apk ${'$'}1"
-CLASSPATH="${'$'}1" app_process /system/bin io.github.ninte86hl.hugminn.CocoonDbTool "${'$'}2" 2>&1 | tail -n 25
+echo "apk ${'$'}APK"
+CLASSPATH="${'$'}APK" app_process /system/bin io.github.ninte86hl.hugminn.CocoonDbTool "${'$'}J" 2>&1 | tail -n 25
 echo "app_process fertig: ${'$'}?"
 chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
 ls -ln ${'$'}D | tail -n 3
 echo FERTIG
 """.trimIndent() + "\n") ?: return say("Cocoon-Test: kein Root")
-        // in the background with its own log: copying 9 MB and starting app_process can take a while
-        val log = "/data/local/tmp/hugminn_cocoon.log"
-        Root.exec("sh -c " + Root.quote("rm -f $log; nohup $cmd ${Root.quote(apk)} ${Root.quote(job.absolutePath)} > $log 2>&1 &"), 5_000)
-        var out = ""
-        val until = System.currentTimeMillis() + 90_000
-        while (System.currentTimeMillis() < until) {
-            Thread.sleep(1_000)
-            out = Root.execLong("cat $log", 8_000) ?: out
-            if (out.contains("FERTIG")) break
-        }
+        val out = Root.execLong(cmd, 60_000) ?: ""
         out.lines().filter { it.isNotBlank() }.forEach { Glyphs.note("cocoon-test: ${it.take(200)}") }
         val res = out.lines().firstOrNull { it.startsWith("ERGEBNIS") }?.removePrefix("ERGEBNIS ")
         say("Cocoon-Test: " + (res ?: out.lines().lastOrNull { it.isNotBlank() }?.take(120) ?: "keine Antwort"))
