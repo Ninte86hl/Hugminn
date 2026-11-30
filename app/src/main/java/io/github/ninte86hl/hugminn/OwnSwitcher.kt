@@ -56,7 +56,8 @@ object Snapshots {
     private fun stale(ctx: Context, pkg: String): Boolean {
         val now = GameTitle.titles[pkg] ?: return false
         val was = gameOf.getOrPut(pkg) { runCatching { gameFile(ctx, pkg).readText() }.getOrDefault("") }
-        return was.isNotEmpty() && was != now
+        // pictures from before games were noted (or of another game) are not trusted
+        return was != now
     }
 
     fun get(ctx: Context, pkg: String): Bitmap? = synchronized(mem) {
