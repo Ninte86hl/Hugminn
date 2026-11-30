@@ -253,7 +253,8 @@ object CocoonArt {
                 if (loading.add(base)) Thread {
                     try {
                         dir.mkdirs()
-                        Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
+                        // the folder the user granted first (no root), else root
+                        if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
                         if (!hero.exists()) File(dir, "none_$base").writeText("")
                     } finally { svc.ui.post { loading.remove(base) } }
@@ -263,6 +264,31 @@ object CocoonArt {
         }
         show(svc, target, key, if (mode == 1 && base != null) File(svc.cacheDir, "art/hero_$base") else null,
             if (mode == 1 && base != null) File(svc.cacheDir, "art/logo_$base") else null)
+    }
+
+    /** The user granted the Cocoon folder (and the grant is still there). */
+    fun hasTree(ctx: android.content.Context): Boolean {
+        val t = Prefs(ctx).cocoonTree ?: return false
+        return ctx.contentResolver.persistedUriPermissions.any { it.uri.toString() == t && it.isReadPermission }
+    }
+
+    /** Hero and logo through the granted folder (Storage Access Framework, no root). False: nothing found that way. */
+    private fun fromTree(svc: HugminnService, base: String, platform: String, dir: File): Boolean {
+        if (!hasTree(svc)) return false
+        val tree = android.net.Uri.parse(svc.prefs.cocoonTree)
+        val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        var any = false
+        for (kind in listOf("hero", "logo")) {
+            for (e in listOf("png", "jpg", "jpeg", "webp")) {
+                val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/$kind/$base.$e")
+                val ok = runCatching {
+                    svc.contentResolver.openInputStream(doc)?.use { inp -> File(dir, "${kind}_$base").outputStream().use { inp.copyTo(it) } } != null
+                }.getOrDefault(false)
+                if (ok) { any = true; break }
+            }
+        }
+        Glyphs.note("cocoon-art (Ordner): $platform/$base → ${if (any) "gefunden" else "nicht gefunden"}")
+        return any
     }
 
     private fun show(svc: HugminnService, display: Int, key: String, hero: File?, logo: File?) {

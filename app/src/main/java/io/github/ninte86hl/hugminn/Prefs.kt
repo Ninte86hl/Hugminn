@@ -378,6 +378,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("focusFollowsGame", true)
         set(v) = p.edit().putBoolean("focusFollowsGame", v).apply()
 
+    /** The Cocoon folder the user granted (Storage Access Framework), for the artwork without root. */
+    var cocoonTree: String?
+        get() = p.getString("cocoonTree", null)
+        set(v) = p.edit().putString("cocoonTree", v).apply()
+
     /** Two screens: the unused screen while a game runs – 0 as it is, 1 dimmed with artwork, 2 only dimmed. */
     var cocoonDim: Int
         get() = p.getInt("cocoonDim", 0)
