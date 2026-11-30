@@ -294,6 +294,11 @@ object CocoonArt {
             val first = waitingSince.getOrPut(pkg) { System.currentTimeMillis() }
             if (System.currentTimeMillis() - first < 3_000) return
         } else waitingSince.remove(pkg)
+        // an emulator that keeps its game open: look again now and then, so leaving the game for its menus shows
+        if (rom != null && GameTitle.holdsOpen(pkg) && System.currentTimeMillis() - (rechecked[pkg] ?: 0L) > 5_000 && loading.add(pkg)) {
+            rechecked[pkg] = System.currentTimeMillis()
+            Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); if (GameTitle.romPaths[pkg] != rom) tick(svc) } } }.start()
+        }
         val key = "$target|${rom ?: pkg}|$mode"
         // the launcher let through (⌂): a small game bar on it instead
         if (key == dismissedKey) return showPill(svc, target, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, pkg, rom)
@@ -481,6 +486,19 @@ object CocoonArt {
             root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = if (cover) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; alpha = level(); pic = this },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { if (cover) { val m = svc.dp(24); setMargins(m, m, m, svc.dp(110)) } })
         }
+        // no game (the emulator's own menus) or no picture: the app's icon and name in the middle
+        if (pic == null && (cover || bmp("logo") == null)) {
+            val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
+                col.addView(ImageView(svc).apply { setImageDrawable(ic) }, android.widget.LinearLayout.LayoutParams(svc.dp(112), svc.dp(112)))
+            }
+            col.addView(android.widget.TextView(svc).apply {
+                text = if (rom == null) Apps.label(svc, pkg) else (GameTitle.titles[pkg] ?: Apps.label(svc, pkg))
+                textSize = 22f; setTextColor(0xFFFFFFFF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                setPadding(0, svc.dp(14), 0, 0)
+            })
+            root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { bottomMargin = svc.dp(90) })
+        }
         if (!cover) bmp("logo")?.let { b ->
             root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { val m = svc.dp(60); setMargins(m, svc.dp(40), m, svc.dp(130)) })
@@ -575,16 +593,17 @@ object CocoonArt {
     fun hide() { hideArt(); hidePill() }
 
     private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+    private val rechecked = HashMap<String, Long>()
 
     /**
      * Does [pkg] have a window of its own on [display] (e.g. the DS lower screen as a presentation under
-     * Cocoon's screen)? Asked as root from the window list (by the app's user id), at most every 10 s;
+     * Cocoon's screen)? Asked as root from the window list (by the app's user id), at most every 4 s;
      * until the first answer the app counts as using both, so nothing flashes up.
      */
     private fun usesBoth(svc: HugminnService, pkg: String, display: Int): Boolean {
         val now = System.currentTimeMillis()
         val c = dualUse[pkg]
-        if (c == null || now - c.first > 10_000) {
+        if (c == null || now - c.first > 4_000) {
             dualUse[pkg] = now to (c?.second ?: true)
             Thread {
                 val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()

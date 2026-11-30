@@ -40,7 +40,10 @@ object GameTitle {
             d.append(pkg).append(": dat=").append(dat?.take(160)).append('\n')
             // what the emulator has open now beats the start intent (a reused task keeps its first one)
             lastRom = null
-            val title = fromOpenFiles(pkg, d) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
+            val open = fromOpenFiles(pkg, d)
+            // an emulator that keeps its game open and has none open now: in its menus, no game
+            val title = if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
+                else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
@@ -58,14 +61,23 @@ object GameTitle {
     fun current(pkg: String): String? {
         if (Apps.typeOf(pkg) == AppType.APP) return null
         lastRom = null
-        val t = fromOpenFiles(pkg) ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
+        val open = fromOpenFiles(pkg)
+        if (open == null && openChecked && holdsOpen(pkg)) {
+            // in the emulator's menus (no game open): forget the last game
+            if (titles.containsKey(pkg)) titles = titles - pkg
+            if (romPaths.containsKey(pkg)) romPaths = romPaths - pkg
+            return null
+        }
+        val t = open ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
         lastRom?.let { r -> (pathOfIntent(r) ?: r).let { if (romPaths[pkg] != it) romPaths = romPaths + (pkg to it) } }
         return t
     }
 
     private fun fromOpenFiles(pkg: String, d: StringBuilder? = null): String? {
+        openChecked = false
         val out = Root.execLong("ls -l /proc/\$(pidof -s ${Root.quote(pkg)})/fd 2>/dev/null", 3_000) ?: return null
+        openChecked = out.contains(" -> ")
         // the largest-looking game file wins; .zip only if nothing else is open
         // only files on the storage (games), not the app's own caches or the system
         // newest first: the highest file number was opened last (after switching games the old
@@ -79,8 +91,18 @@ object GameTitle {
         val games = paths.filter { ext(it) in romExt && ext(it) != "zip" && ext(it) != "7z" }
             .ifEmpty { paths.filter { ext(it) == "zip" || ext(it) == "7z" } }
         d?.append("  offene Spieldateien: ")?.append(paths.take(4).joinToString(" | "))?.append('\n')
+        if (games.isNotEmpty()) learnedOpen.add(pkg)
         return games.firstOrNull()?.let { lastRom = it; fromPath(it) }
     }
+
+    /** The last open-files look reached the app (it runs and its files could be listed). */
+    @Volatile private var openChecked = false
+    private val learnedOpen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val keepsOpen = listOf("org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds",
+        "org.dolphinemu", "com.github.stenzek.duckstation", "com.armsx2", "dev.eden", "org.yuzu", "org.sudachi")
+
+    /** Emulators that keep the running game's file open: none open means no game (still in their menus). */
+    fun holdsOpen(pkg: String) = pkg in learnedOpen || keepsOpen.any { pkg.startsWith(it) }
 
     /** BIOS and system files (a GBA core keeps gba_bios.bin open, not the game). */
     private fun isBios(p: String): Boolean {
