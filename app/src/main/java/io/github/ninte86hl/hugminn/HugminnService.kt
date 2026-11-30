@@ -862,6 +862,8 @@ class HugminnService : AccessibilityService() {
             else -> { focusedFor = null; return@Runnable }
         }
         val key = "$pkg@$target"
+        // the dimmed screen right away too, not only with the next 2 s tick
+        runCatching { CocoonArt.tick(this) }
         if (key == focusedFor) return@Runnable
         focusedFor = key
         Thread {

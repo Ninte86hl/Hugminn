@@ -223,6 +223,7 @@ object CocoonArt {
     private var shownKey: String? = null
     private var dismissedKey: String? = null
     private val loading = HashSet<String>()
+    private val waitingSince = HashMap<String, Long>()
 
     fun tick(svc: HugminnService) {
         val mode = svc.prefs.cocoonDim
@@ -237,8 +238,13 @@ object CocoonArt {
             else -> return hide()
         }
         val rom = GameTitle.romPaths[pkg]
-        // the game is not known yet (no switcher opened): look it up, meanwhile only dark
-        if (rom == null && mode == 1 && loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg) } } }.start()
+        // the game is not known yet (no switcher opened): look it up; nothing shown for up to 3 s meanwhile,
+        // so the artwork comes at once instead of first a dark screen
+        if (rom == null && mode == 1) {
+            if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); tick(svc) } } }.start()
+            val first = waitingSince.getOrPut(pkg) { System.currentTimeMillis() }
+            if (System.currentTimeMillis() - first < 3_000) return
+        } else waitingSince.remove(pkg)
         val key = "$target|${rom ?: pkg}|$mode"
         if (key == dismissedKey) return
         dismissedKey = null
@@ -257,7 +263,7 @@ object CocoonArt {
                         if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
                         if (!hero.exists()) File(dir, "none_$base").writeText("")
-                    } finally { svc.ui.post { loading.remove(base) } }
+                    } finally { svc.ui.post { loading.remove(base); tick(svc) } }
                 }.start()
                 return
             }
@@ -295,18 +301,19 @@ object CocoonArt {
         hide()
         val ctx = Displays.wmFor(svc, display)
         val root = FrameLayout(svc).apply {
-            setBackgroundColor(0xF0000000.toInt())
+            // fully opaque: nothing of the launcher shines through; the artwork itself is dimmed
+            setBackgroundColor(0xFF000000.toInt())
             setOnClickListener { dismissedKey = key; hide() }
         }
         hero?.takeIf { it.exists() }?.let { f ->
             runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
-                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.45f },
+                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.55f },
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
         logo?.takeIf { it.exists() }?.let { f ->
             runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
-                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.9f },
+                root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 1f },
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
                         val m = svc.dp(60); setMargins(m, m, m, m)
                     })
@@ -319,7 +326,7 @@ object CocoonArt {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         root.alpha = 0f
-        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(400).start() }
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start() }
             .onFailure { Crash.note(svc, it) }
     }
 
