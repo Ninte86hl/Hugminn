@@ -107,8 +107,16 @@ object CocoonSync {
             val job = File(File(svc.filesDir, "root-scripts").apply { mkdirs() }, "cocoon_job.txt")
             job.writeText((listOf(svc.applicationInfo.sourceDir) + lines).joinToString("\n"))
             job.setReadable(true, false)
-            val cmd = Root.script("cocoonwrite", SCRIPT) ?: return@Thread
-            val out = Root.execLong(cmd, 60_000) ?: ""
+            val out = if (RootHelper.ready()) {
+                // the helper writes directly (it is root and has the database classes): backup first, owner back after
+                val pre = Root.execLong(BACKUP, 30_000).orEmpty()
+                val res = RootHelper.call(RootHelper.OP_COCOON, (listOf("-") + lines).joinToString("\n"), 30_000)?.second.orEmpty()
+                Root.execLong("O=${'$'}(stat -c %u /data/data/$PKG); chown ${'$'}O:${'$'}O /data/data/$PKG/databases/*", 5_000)
+                pre + "\n" + res
+            } else {
+                val cmd = Root.script("cocoonwrite", SCRIPT) ?: return@Thread
+                Root.execLong(cmd, 60_000) ?: ""
+            }
             out.lines().filter { it.isNotBlank() }.forEach { Glyphs.note("cocoon: ${it.take(200)}") }
             // written or not found in Cocoon: out of the queue; errors stay for the next attempt
             val done = out.lines().mapNotNull { l -> Regex("^(OK|MISS) (\\d+)").find(l)?.groupValues?.get(2)?.toIntOrNull() }.toSet()
@@ -117,6 +125,16 @@ object CocoonSync {
             then?.invoke(out.lines().filter { it.startsWith("OK") || it.startsWith("MISS") || it.startsWith("ERR") }.joinToString("\n").ifBlank { out.takeLast(200) })
         }
     }.start()
+
+    /** Root: Cocoon's database to the SD card, once a day. */
+    private val BACKUP = """
+D=/data/data/$PKG/databases
+for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c" ] || continue
+  B="${'$'}c/hugminn-backup/${'$'}(date +%Y%m%d)"
+  [ -d "${'$'}B" ] || { mkdir -p "${'$'}B" && cp ${'$'}D/cocoon_db* "${'$'}B/" && echo "Sicherung ${'$'}B"; }
+  break
+done
+""".trimIndent()
 
     /** Root: a backup once a day, then Hugminn's own [CocoonDbTool] through app_process; owner back to Cocoon. */
     private val SCRIPT = """
@@ -143,12 +161,17 @@ chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
  */
 object CocoonDbTool {
     @JvmStatic
-    fun main(args: Array<String>) {
-        val jobs = File(args[0]).readLines().drop(1).filter { it.isNotBlank() }
+    fun main(args: Array<String>) = print(run(File(args[0]).readLines()))
+
+    /** The job's lines (line 1: the APK, ignored) → one answer line per session. Also used by [RootHelper]. */
+    fun run(lines: List<String>): String {
+        val sb = StringBuilder()
+        fun println(s: String) { sb.append(s).append('\n') }
+        val jobs = lines.drop(1).filter { it.isNotBlank() }
         val db = try {
             android.database.sqlite.SQLiteDatabase.openDatabase("/data/data/${CocoonSync.PKG}/databases/cocoon_db", null,
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
-        } catch (t: Throwable) { println("ERR -1 ${t.javaClass.simpleName}: ${t.message}"); return }
+        } catch (t: Throwable) { println("ERR -1 ${t.javaClass.simpleName}: ${t.message}"); return sb.toString() }
         try {
             jobs.forEachIndexed { i, line ->
                 try {
@@ -183,6 +206,7 @@ object CocoonDbTool {
                 }
             }
         } finally { db.close() }
+        return sb.toString()
     }
 }
 
