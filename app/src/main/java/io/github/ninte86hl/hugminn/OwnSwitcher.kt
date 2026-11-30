@@ -49,7 +49,18 @@ object Snapshots {
     /** Apps without a stored picture: not looked for again on every frame (that slowed the switcher down). */
     private val missing = HashSet<String>()
 
+    /** The game each picture shows (emulators): after a game change the old picture is not shown any more. */
+    private val gameOf = HashMap<String, String>()
+    private fun gameFile(ctx: Context, pkg: String) = File(File(ctx.cacheDir, "snaps").apply { mkdirs() }, "$pkg.game")
+
+    private fun stale(ctx: Context, pkg: String): Boolean {
+        val now = GameTitle.titles[pkg] ?: return false
+        val was = gameOf.getOrPut(pkg) { runCatching { gameFile(ctx, pkg).readText() }.getOrDefault("") }
+        return was.isNotEmpty() && was != now
+    }
+
     fun get(ctx: Context, pkg: String): Bitmap? = synchronized(mem) {
+        if (stale(ctx, pkg)) return@synchronized null
         mem[pkg] ?: if (pkg in missing) null else {
             val f = file(ctx, pkg)
             (if (f.exists()) runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() else null)?.also { mem[pkg] = it } ?: run { missing += pkg; null }
@@ -83,7 +94,9 @@ object Snapshots {
                     result.hardwareBuffer.close()
                     Glyphs.note("bild $pkg #$display " + if (small != null) "ok ${small.width}x${small.height}" else "leer (hw=${hw != null})")
                     if (small != null) {
-                        synchronized(mem) { mem[pkg] = small; missing -= pkg }
+                        val game = GameTitle.titles[pkg] ?: ""
+                        synchronized(mem) { mem[pkg] = small; missing -= pkg; gameOf[pkg] = game }
+                        thread { runCatching { gameFile(svc, pkg).writeText(game) } }
                         thread { runCatching { file(svc, pkg).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) } } }
                     }
                     finish()
