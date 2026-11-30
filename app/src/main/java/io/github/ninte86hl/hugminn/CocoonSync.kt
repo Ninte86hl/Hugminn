@@ -479,7 +479,7 @@ object CocoonArt {
     private fun show(svc: HugminnService, display: Int, key: String, pkg: String, rom: String?, gameDisplay: Int, art: Boolean) {
         hideArt()
         val ctx = Displays.wmFor(svc, display)
-        if (rom == null) return showApp(svc, ctx, key, pkg)
+        if (rom == null) return showApp(svc, ctx, key, pkg, gameDisplay)
         val pal = Palette(svc)
         val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
         val dir = File(svc.cacheDir, "art")
@@ -602,17 +602,55 @@ object CocoonArt {
             .onFailure { Crash.note(svc, it) }
     }
 
+    private val bgOf = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private fun textOn(c: Int): Int {
+        val l = 0.299 * android.graphics.Color.red(c) + 0.587 * android.graphics.Color.green(c) + 0.114 * android.graphics.Color.blue(c)
+        return if (l > 150) 0xFF1B1B1F.toInt() else 0xFFFFFFFF.toInt()
+    }
+
+    /**
+     * The background colour of the app on its own screen (its theme: light, dark or black): a screenshot of that
+     * screen, the colour most of a few points along its edges share (the middle has the content).
+     */
+    private fun lookAtApp(svc: HugminnService, pkg: String, display: Int, tries: Int, done: (Int) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        fun again() { if (tries > 0) svc.ui.postDelayed({ lookAtApp(svc, pkg, display, tries - 1, done) }, 1_200) }
+        runCatching {
+            svc.takeScreenshot(display, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(result: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
+                    val b = runCatching { android.graphics.Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                    result.hardwareBuffer.close()
+                    if (b == null) return again()
+                    val pts = listOf(0.02f to 0.5f, 0.98f to 0.5f, 0.02f to 0.8f, 0.98f to 0.8f, 0.5f to 0.97f, 0.25f to 0.97f, 0.75f to 0.97f, 0.02f to 0.3f, 0.98f to 0.3f)
+                    val cols = pts.map { (x, y) -> b.getPixel((b.width * x).toInt().coerceIn(0, b.width - 1), (b.height * y).toInt().coerceIn(0, b.height - 1)) or 0xFF000000.toInt() }
+                    // the same colour within a little (shades of one background)
+                    fun near(a: Int, c: Int) = kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(c)) + kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(c)) + kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(c)) < 24
+                    val best = cols.maxByOrNull { c -> cols.count { near(it, c) } } ?: return
+                    b.recycle()
+                    Glyphs.note("app-farbe $pkg #$display → #${Integer.toHexString(best).takeLast(6)}")
+                    bgOf[pkg] = best
+                    done(best)
+                }
+                override fun onFailure(errorCode: Int) { again() }
+            })
+        }.onFailure { again() }
+    }
+
     /** The emulator is in its own menus (no game): black, its icon and name in the middle, nothing else (like WatermelonDS does it). */
-    private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String) {
-        val root = FrameLayout(svc).apply { setBackgroundColor(0xFF000000.toInt()); isClickable = true }  // taps stay here (Cocoon lies under it)
+    private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String, gameDisplay: Int) {
+        // the app's own background (light, dark or black), as last seen; looked at again below
+        val bg0 = bgOf[pkg] ?: 0xFF000000.toInt()
+        val root = FrameLayout(svc).apply { setBackgroundColor(bg0); isClickable = true }  // taps stay here (Cocoon lies under it)
         val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
             col.addView(ImageView(svc).apply { setImageDrawable(ic) }, android.widget.LinearLayout.LayoutParams(svc.dp(128), svc.dp(128)))
         }
         col.addView(android.widget.TextView(svc).apply {
-            text = Apps.label(svc, pkg); textSize = 26f; setTextColor(0xFFFFFFFF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            text = Apps.label(svc, pkg); textSize = 26f; setTextColor(textOn(bg0)); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             setPadding(0, svc.dp(16), 0, 0)
         })
+        val name = col.getChildAt(col.childCount - 1) as android.widget.TextView
+        svc.ui.postDelayed({ lookAtApp(svc, pkg, gameDisplay, 1) { c -> if (view === root) { root.setBackgroundColor(c); name.setTextColor(textOn(c)) } } }, 350)
         root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
