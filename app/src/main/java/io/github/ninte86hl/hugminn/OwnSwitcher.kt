@@ -384,19 +384,27 @@ class OwnSwitcher(private val svc: HugminnService) {
      * background Android pauses RetroArch and it reads no commands (and starting it again would reload).
      */
     private fun raQuit(a: RecentApp, fallback: Boolean = false) {
-        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != a.pkg) {
-            if (fallback) dropCard(a)
-            else Notice.show(svc, t("Nur für das Spiel, das gerade vorne läuft", "Only for the game in front"), corner = true)
-            return
-        }
+        // RetroArch only reacts to its quit hotkey while it is in front: bring it there first (behind a
+        // launcher like Cocoon the keys went nowhere and nothing happened)
+        val front = svc.windowPkg == a.pkg && (a.pkg == fromPkg && !fromSwipe && !recentsUnder)
         close(back = false)
+        if (front) PauseActivity.release(svc, "switcher", 0) else bring(a)
         Thread {
             svc.ui.post { Notice.show(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true) }
+            Thread.sleep(if (front) 300 else 1_500)
             RetroArch.quit(svc, a.pkg) { ok ->
                 if (ok) {
+                    // the process is gone, its card in Android's recents too
+                    removeTask(a)
                     Snapshots.remove(svc, a.pkg)
                     synchronized(this) { known.removeAll { it.pkg == a.pkg } }
                     Notice.show(svc, t("RetroArch sauber beendet", "RetroArch quit cleanly"), corner = true)
+                } else if (fallback) {
+                    // X: it has to go in any case – closed the hard way (without saving)
+                    removeTask(a)
+                    Snapshots.remove(svc, a.pkg)
+                    synchronized(this) { known.removeAll { it.pkg == a.pkg } }
+                    Notice.show(svc, t("RetroArch hat nicht reagiert – geschlossen", "RetroArch did not respond – closed"), corner = true)
                 } else Notice.show(svc, t("RetroArch hat nicht reagiert", "RetroArch did not respond"), corner = true)
             }
         }.start()
