@@ -472,6 +472,7 @@ object CocoonArt {
     private fun show(svc: HugminnService, display: Int, key: String, pkg: String, rom: String?, gameDisplay: Int, art: Boolean) {
         hideArt()
         val ctx = Displays.wmFor(svc, display)
+        if (rom == null) return showApp(svc, ctx, key, pkg)
         val pal = Palette(svc)
         val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
         val dir = File(svc.cacheDir, "art")
@@ -585,9 +586,34 @@ object CocoonArt {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        addWindow(svc, ctx, root, lp, key)
+    }
+
+    private fun addWindow(svc: HugminnService, ctx: WindowManager, root: View, lp: WindowManager.LayoutParams, key: String) {
         root.alpha = 0f
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc) }
             .onFailure { Crash.note(svc, it) }
+    }
+
+    /** The emulator is in its own menus (no game): black, its icon and name in the middle, nothing else (like WatermelonDS does it). */
+    private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String) {
+        val root = FrameLayout(svc).apply { setBackgroundColor(0xFF000000.toInt()); isClickable = true }  // taps stay here (Cocoon lies under it)
+        val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
+            col.addView(ImageView(svc).apply { setImageDrawable(ic) }, android.widget.LinearLayout.LayoutParams(svc.dp(128), svc.dp(128)))
+        }
+        col.addView(android.widget.TextView(svc).apply {
+            text = Apps.label(svc, pkg); textSize = 26f; setTextColor(0xFFFFFFFF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            setPadding(0, svc.dp(16), 0, 0)
+        })
+        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        addWindow(svc, ctx, root, lp, key)
     }
 
     fun hide() { hideArt(); hidePill() }
