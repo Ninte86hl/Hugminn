@@ -78,6 +78,9 @@ object CocoonSync {
         }.start()
     }
 
+    /** Minutes the game of [pkg] has been played in this session (null: no session). */
+    fun playedMinutes(pkg: String): Int? = open[pkg]?.let { (it.activeMs / 60_000).toInt() }
+
     /** A session ended: into the queue (at least a minute played), then on to Cocoon. */
     private fun finish(svc: HugminnService, s: Session) {
         val minutes = ((s.activeMs + 30_000) / 60_000).toInt()
@@ -248,7 +251,9 @@ object CocoonArt {
             if (System.currentTimeMillis() - first < 3_000) return
         } else waitingSince.remove(pkg)
         val key = "$target|${rom ?: pkg}|$mode"
-        if (key == dismissedKey) return
+        // the launcher let through (⌂): a small game bar on it instead
+        if (key == dismissedKey) return showPill(svc, target, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, pkg, rom)
+        hidePill()
         dismissedKey = null
         if (key == shownKey) return
         val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
@@ -256,7 +261,8 @@ object CocoonArt {
         if (mode == 1 && base != null && platform != null) {
             val dir = File(svc.cacheDir, "art")
             val hero = File(dir, "hero_$base")
-            if (!hero.exists() && !File(dir, "none_$base").exists()) {
+            // once per game (also for older cached ones, which had no icon yet)
+            if (!File(dir, "tried2_$base").exists()) {
                 // fetch the pictures first (root copies them out of the SD card), then show
                 if (loading.add(base)) Thread {
                     try {
@@ -264,7 +270,7 @@ object CocoonArt {
                         // the folder the user granted first (no root), else root
                         if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
-                        if (!hero.exists()) File(dir, "none_$base").writeText("")
+                        File(dir, "tried2_$base").writeText("")
                     } finally { svc.ui.post { loading.remove(base); tick(svc) } }
                 }.start()
                 return
@@ -286,7 +292,7 @@ object CocoonArt {
         val tree = android.net.Uri.parse(svc.prefs.cocoonTree)
         val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
         var any = false
-        for (kind in listOf("hero", "logo")) {
+        for (kind in listOf("hero", "logo", "icon")) {
             for (e in listOf("png", "jpg", "jpeg", "webp")) {
                 val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/$kind/$base.$e")
                 val ok = runCatching {
@@ -300,7 +306,7 @@ object CocoonArt {
     }
 
     private fun show(svc: HugminnService, display: Int, key: String, hero: File?, logo: File?) {
-        hide()
+        hideArt()
         val ctx = Displays.wmFor(svc, display)
         val root = FrameLayout(svc).apply {
             // fully opaque: nothing of the launcher shines through; the artwork itself is dimmed
@@ -334,7 +340,7 @@ object CocoonArt {
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x99000000.toInt()); setStroke(svc.dp(2), pal.primary) }
-            setOnClickListener { dismissedKey = key; hide() }
+            setOnClickListener { dismissedKey = key; hideArt(); tick(svc) }
         }, FrameLayout.LayoutParams(svc.dp(56), svc.dp(56), Gravity.BOTTOM or Gravity.END).apply { val m = svc.dp(18); setMargins(m, m, m, m) })
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -347,7 +353,97 @@ object CocoonArt {
             .onFailure { Crash.note(svc, it) }
     }
 
-    fun hide() {
+    fun hide() { hideArt(); hidePill() }
+
+    // ---- the game bar on the launcher: folded to a small pill in the middle, opens on a tap, folds again by itself
+
+    private var pill: FrameLayout? = null
+    private var pillWm: WindowManager? = null
+    private var pillKey: String? = null
+    private var pillOpen = false
+    private val fold = Runnable { if (pillOpen) { pillOpen = false; pillRender?.invoke() } }
+    private var pillRender: (() -> Unit)? = null
+
+    private fun showPill(svc: HugminnService, display: Int, gameDisplay: Int, pkg: String, rom: String?) {
+        val key = "$display|$pkg|$rom"
+        if (key == pillKey && pill != null) return
+        hidePill()
+        val base = rom?.substringAfterLast('/')?.substringBeforeLast('.')
+        val icon = base?.let { File(svc.cacheDir, "art/icon_$it") }?.takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
+        val pal = Palette(svc)
+        val name = GameTitle.titles[pkg] ?: Apps.label(svc, pkg)
+        val where = if (gameDisplay == android.view.Display.DEFAULT_DISPLAY) "▲" else "▼"
+        val box = FrameLayout(svc)
+        fun bg(r: Int) = android.graphics.drawable.GradientDrawable().apply { cornerRadius = r.toFloat(); setColor(0xF0121619.toInt()); setStroke(svc.dp(1), (pal.primary and 0x00FFFFFF) or 0x77000000) }
+        fun label(t: String, sp: Float, c: Int, bold: Boolean = false) = android.widget.TextView(svc).apply {
+            text = t; textSize = sp; setTextColor(c); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        fun iconView(size: Int) = ImageView(svc).apply {
+            if (icon != null) setImageBitmap(icon) else setBackgroundColor(pal.primary)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, size * 0.28f) } }
+            layoutParams = android.widget.LinearLayout.LayoutParams(size, size)
+        }
+        fun button(t: String, primary: Boolean, act: () -> Unit) = android.widget.TextView(svc).apply {
+            text = t; textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            setTextColor(if (primary) 0xFF0F1A18.toInt() else 0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = svc.dp(24).toFloat(); setColor(if (primary) pal.primary else 0x1AFFFFFF) }
+            setPadding(svc.dp(16), 0, svc.dp(16), 0)
+            minHeight = svc.dp(46)
+            setOnClickListener { act() }
+            layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(46)).apply { marginStart = svc.dp(8) }
+        }
+        val render = {
+            box.removeAllViews()
+            val row = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+            if (!pillOpen) {
+                row.background = bg(svc.dp(28))
+                row.setPadding(svc.dp(6), svc.dp(6), svc.dp(18), svc.dp(6))
+                row.addView(iconView(svc.dp(44)))
+                row.addView(label(name, 14f, 0xFFFFFFFF.toInt(), true).apply { setPadding(svc.dp(10), 0, svc.dp(8), 0); maxWidth = svc.dp(260) })
+                row.addView(label(where, 12f, pal.primary))
+                row.setOnClickListener { pillOpen = true; pillRender?.invoke() }
+            } else {
+                row.background = bg(svc.dp(22))
+                row.setPadding(svc.dp(12), svc.dp(10), svc.dp(10), svc.dp(10))
+                row.addView(iconView(svc.dp(52)))
+                val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(12), 0, svc.dp(4), 0) }
+                col.addView(label(name, 16f, 0xFFFFFFFF.toInt(), true).apply { maxWidth = svc.dp(220) })
+                val min = CocoonSync.playedMinutes(pkg)
+                col.addView(label("$where " + (if (gameDisplay == android.view.Display.DEFAULT_DISPLAY) t("läuft oben", "running on top") else t("läuft unten", "running below")) +
+                    (if (min != null) " · $min min" else ""), 12f, 0xFFA9B4B8.toInt()))
+                row.addView(col)
+                row.addView(button(t("Artwork", "Artwork"), true) { dismissedKey = null; pillOpen = false; hidePill(); tick(svc) })
+                row.addView(button(t("Zum Spiel", "To the game"), false) { pillOpen = false; pillRender?.invoke(); Thread { Displays.focusTo(gameDisplay) }.start() })
+                row.setOnClickListener { pillOpen = false; pillRender?.invoke() }
+                // folds again by itself
+                svc.ui.removeCallbacks(fold)
+                svc.ui.postDelayed(fold, 6_000)
+            }
+            box.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        pillRender = render
+        render()
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = svc.dp(14) }
+        val w = Displays.wmFor(svc, display)
+        runCatching { w.addView(box, lp); pill = box; pillWm = w; pillKey = key }.onFailure { Crash.note(svc, it) }
+    }
+
+    private fun hidePill() {
+        val p = pill ?: run { pillKey = null; return }
+        pill = null; pillKey = null; pillOpen = false; pillRender = null
+        runCatching { pillWm?.removeViewImmediate(p) }
+        pillWm = null
+    }
+
+    private fun hideArt() {
         val v = view ?: run { shownKey = null; return }
         view = null
         shownKey = null
@@ -361,7 +457,7 @@ OUT="${'$'}(dirname "${'$'}0")/../../cache/art"
 mkdir -p "${'$'}OUT"
 U=${'$'}(stat -c %u "${'$'}OUT/..")
 for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c/downloaded_media" ] || continue
-  for kind in hero logo; do
+  for kind in hero logo icon; do
     f=""
     for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e"; break; }; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
