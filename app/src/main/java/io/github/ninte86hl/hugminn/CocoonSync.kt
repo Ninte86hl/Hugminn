@@ -78,6 +78,30 @@ object CocoonSync {
         }.start()
     }
 
+    private val statsCache = HashMap<String, Pair<Long, Triple<Int, Int, Int>?>>()
+
+    /**
+     * Today, total (minutes) and sessions this week for the game [pkg] runs, from Cocoon's database plus
+     * the running session. Cached a minute; [ready] when a fresh value has come in.
+     */
+    fun statsOf(svc: HugminnService, pkg: String, ready: () -> Unit): Triple<Int, Int, Int>? {
+        val rom = GameTitle.romPaths[pkg] ?: return null
+        val now = System.currentTimeMillis()
+        val cached = statsCache[rom]
+        if (cached == null || now - cached.first > 60_000) {
+            statsCache[rom] = now to cached?.second
+            if (RootHelper.ready()) Thread {
+                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+                val q = listOf(rom.substringAfterLast('/'), rom.substringBeforeLast('/').substringAfterLast('/').lowercase(), day, (now - 7 * 86_400_000L).toString()).joinToString("\n")
+                val r = RootHelper.call(RootHelper.OP_COCOON_STATS, q, 5_000)?.second?.trim()?.split(' ')?.mapNotNull { it.toIntOrNull() }
+                if (r != null && r.size == 3) svc.ui.post { statsCache[rom] = System.currentTimeMillis() to Triple(r[0], r[1], r[2]); ready() }
+            }.start()
+        }
+        val base = statsCache[rom]?.second
+        val running = playedMinutes(pkg) ?: 0
+        return if (base == null && running == 0) null else Triple((base?.first ?: 0) + running, (base?.second ?: 0) + running, base?.third ?: 0)
+    }
+
     /** Minutes the game of [pkg] has been played in this session (null: no session). */
     fun playedMinutes(pkg: String): Int? = open[pkg]?.let { (it.activeMs / 60_000).toInt() }
 
@@ -165,6 +189,25 @@ chown ${'$'}O:${'$'}O ${'$'}D/* 2>/dev/null
 object CocoonDbTool {
     @JvmStatic
     fun main(args: Array<String>) = print(run(File(args[0]).readLines()))
+
+    /**
+     * Play time of one game from Cocoon's database (read only): lines file, system, today's day, a week
+     * ago in ms → "today total times-this-week" in minutes / count, empty when Cocoon does not know it.
+     */
+    fun stats(lines: List<String>): String {
+        val (file, platform, day) = Triple(lines[0], lines[1], lines[2])
+        val weekAgo = lines[3].toLong()
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase("/data/data/${CocoonSync.PKG}/databases/cocoon_db", null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+        try {
+            val g = db.rawQuery("SELECT id, playTimeMinutes FROM games WHERE fileName = ? ORDER BY (platformId = ?) DESC LIMIT 1", arrayOf(file, platform)).use { c ->
+                if (c.moveToFirst()) c.getLong(0) to c.getLong(1) else null
+            } ?: return ""
+            val today = db.rawQuery("SELECT COALESCE(SUM(durationMinutes),0) FROM game_sessions WHERE gameId = ? AND date = ?", arrayOf(g.first.toString(), day)).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+            val week = db.rawQuery("SELECT COUNT(*) FROM game_sessions WHERE gameId = ? AND startTime > ?", arrayOf(g.first.toString(), weekAgo.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+            return "$today ${g.second} $week"
+        } finally { db.close() }
+    }
 
     /** The job's lines (line 1: the APK, ignored) → one answer line per session. Also used by [RootHelper]. */
     fun run(lines: List<String>): String {
@@ -278,6 +321,35 @@ object CocoonArt {
         show(svc, target, key, pkg, rom, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, mode == 1 && base != null)
     }
 
+    private val bitmaps = android.util.LruCache<String, android.graphics.Bitmap>(12)
+
+    /**
+     * A game's picture ("hero", "icon" or "logo") for the game switcher: from the cache, else fetched in
+     * the background (granted folder, else root) and [ready] called on the main thread when it is there.
+     */
+    fun artFor(svc: HugminnService, pkg: String, kind: String, ready: () -> Unit): android.graphics.Bitmap? {
+        val rom = GameTitle.romPaths[pkg] ?: return null
+        val base = rom.substringAfterLast('/').substringBeforeLast('.')
+        val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
+        val key = "${kind}_$base"
+        bitmaps.get(key)?.let { return it }
+        val dir = File(svc.cacheDir, "art")
+        val f = File(dir, key)
+        if (f.exists()) {
+            val opts = BitmapFactory.Options().apply { inSampleSize = if (kind == "hero") 2 else 1 }
+            return runCatching { BitmapFactory.decodeFile(f.path, opts) }.getOrNull()?.also { bitmaps.put(key, it) }
+        }
+        if (File(dir, "tried2_$base").exists() || !loading.add(base)) return null
+        Thread {
+            try {
+                dir.mkdirs()
+                if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
+                File(dir, "tried2_$base").writeText("")
+            } finally { svc.ui.post { loading.remove(base); ready() } }
+        }.start()
+        return null
+    }
+
     /** The user granted the Cocoon folder (and the grant is still there). */
     fun hasTree(ctx: android.content.Context): Boolean {
         val t = Prefs(ctx).cocoonTree ?: return false
@@ -290,9 +362,11 @@ object CocoonArt {
         val tree = android.net.Uri.parse(svc.prefs.cocoonTree)
         val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
         var any = false
-        for (kind in listOf("hero", "logo", "icon")) {
-            for (e in listOf("png", "jpg", "jpeg", "webp")) {
-                val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/$kind/$base.$e")
+        // Cocoon's names first, then ES-DE's (same layout: downloaded_media/<system>/<type>/<game>.png)
+        val kinds = mapOf("hero" to listOf("hero", "fanart", "screenshots"), "logo" to listOf("logo", "marquees"), "icon" to listOf("icon", "covers", "3dboxes"))
+        for ((kind, folders) in kinds) {
+            for (e in folders.flatMap { f -> listOf("png", "jpg", "jpeg", "webp").map { f to it } }) {
+                val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/${e.first}/$base.${e.second}")
                 val ok = runCatching {
                     svc.contentResolver.openInputStream(doc)?.use { inp -> File(dir, "${kind}_$base").outputStream().use { inp.copyTo(it) } } != null
                 }.getOrDefault(false)
@@ -562,10 +636,11 @@ object CocoonArt {
 OUT="${'$'}(dirname "${'$'}0")/../../cache/art"
 mkdir -p "${'$'}OUT"
 U=${'$'}(stat -c %u "${'$'}OUT/..")
-for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon; do [ -d "${'$'}c/downloaded_media" ] || continue
+for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /storage/emulated/0/ES-DE; do [ -d "${'$'}c/downloaded_media" ] || continue
   for kind in hero logo icon; do
     f=""
-    for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}kind/${'$'}1.${'$'}e"; break; }; done
+    case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; *) alts="icon covers 3dboxes";; esac
+    for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e"; break 2; }; done; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
     [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
   done

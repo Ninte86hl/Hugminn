@@ -628,6 +628,9 @@ class MainActivity : Activity() {
                 { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
         }
 
+        row(sw, t("Konsolen-Ansicht", "Console view"), t("Das gewählte Spiel groß mit Cover, Artwork als Hintergrund und Spielzeit – die anderen nur angedeutet. Aus: die bisherige Kartenansicht mit Vorschaubildern.",
+            "The selected game big with its cover, artwork as background and play time – the others only hinted. Off: the previous cards with previews."),
+            { if (prefs.switcherConsole) tr("An") else tr("Aus") }) { prefs.switcherConsole = !prefs.switcherConsole }
         val swa = advanced("switcher")
         row(swa, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
             prefs.autoSwitcher = !prefs.autoSwitcher

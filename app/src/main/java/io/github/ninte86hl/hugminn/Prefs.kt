@@ -383,6 +383,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getString("cocoonTree", null)
         set(v) = p.edit().putString("cocoonTree", v).apply()
 
+    /** Game switcher in console style: the selected game's cover and artwork, the others only hinted. */
+    var switcherConsole: Boolean
+        get() = p.getBoolean("switcherConsole", true)
+        set(v) = p.edit().putBoolean("switcherConsole", v).apply()
+
     /** Artwork view: 0 the big hero picture, 1 the cover. */
     var cocoonArtKind: Int
         get() = p.getInt("cocoonArtKind", 0)
