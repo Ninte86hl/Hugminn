@@ -113,3 +113,11 @@ See [design-system-plan.md](design-system-plan.md).
 ## Open tests
 
 See [tests.md](tests.md).
+
+## Cocoon: own game sessions and second-screen artwork (proven 2026-11-30, test.333)
+
+- Writing a session into Cocoon works: as root via `app_process` with Hugminn's own APK (`CocoonDbTool` in the test-only Feedback.kt), table `game_sessions` (+ `games.lastPlayed/playCount/playTimeMinutes`), backup to `SD/Cocoon/hugminn-backup/<time>` first, owner put back to Cocoon's uid afterwards. Shows up in Cocoon's Log pod right away, no restart.
+- Root commands must stay short (long ones come back empty): paths go into a job file next to the root scripts.
+- Next: Hugminn tracks sessions itself (both screens, two RetroArch apps), a queue file, entries written in the order the games ended, retried on failure; Cocoon's own Game Session off. Game found by ROM file name + system folder (`games.fileName`, `platformId`).
+- Unused screen dimmed with the game's artwork: `SD/Cocoon/downloaded_media/<system>/{hero,logo,icon}/<ROM name>.png|jpg` (also `games.heroLocal/logoLocal`).
+- Make the test entry robust: the switcher menu misses it while the game title is still being looked up.
