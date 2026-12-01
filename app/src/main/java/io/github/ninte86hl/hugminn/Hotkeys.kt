@@ -17,6 +17,8 @@ object Hotkeys {
         SLOT("Speicherplatz vorwärts", "Next save slot"),
         SLOT_PREV("Speicherplatz rückwärts", "Previous save slot"),
         FAST("Vorspulen", "Fast forward"),
+        SPEED_UP("Tempo erhöhen", "Increase speed"),
+        SPEED_DOWN("Tempo senken", "Decrease speed"),
         REWIND("Zurückspulen", "Rewind"),
         PAUSE("Pause", "Pause"),
         RESET("Spiel neu starten", "Reset game"),
