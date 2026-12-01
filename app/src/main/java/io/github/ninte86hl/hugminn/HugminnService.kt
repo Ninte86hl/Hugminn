@@ -365,6 +365,10 @@ class HugminnService : AccessibilityService() {
                 homeInFront = true
             }
         }
+        // an emulator came to the front: maybe Cocoon just started another game in it while one was still open
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) event.packageName?.toString()?.let { p ->
+            if (p != packageName && Apps.typeOf(p) != AppType.APP && SystemClock.uptimeMillis() - guardAt > 2_000) { guardAt = SystemClock.uptimeMillis(); LaunchGuard.check(this, p) }
+        }
         // Azahar redraws itself when its design changes: the screen below follows at once
         if (event.packageName?.startsWith("org.azahar_emu") == true && event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED)
             CocoonArt.themeMaybeChanged(this, event.packageName.toString())
@@ -910,6 +914,7 @@ class HugminnService : AccessibilityService() {
         }.start()
     }
 
+    private var guardAt = 0L
     private val artKick = Runnable { runCatching { CocoonArt.tick(this) }.onFailure { Crash.note(this, it) } }
 
     /** Every minute: the root helper still there? Otherwise started again (at most every 30 s). */
