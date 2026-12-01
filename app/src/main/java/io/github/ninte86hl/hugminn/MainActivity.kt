@@ -573,6 +573,10 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
+        row(hk, t("Übergang", "Transition"),
+            t("Ein kurzes Bild beim Starten eines Spiels, bis der Emulator da ist, und beim Beenden über ein Kürzel, bis der Launcher zurück ist. Schlicht: der Spielname auf ruhigem Hintergrund. Mit Bild: dahinter das Spielbild, verschwommen.",
+                "A short picture when a game starts, until the emulator is there, and when it's closed by a shortcut, until the launcher is back. Simple: the game's name on a calm background. With picture: the game's picture behind it, blurred."),
+            { prefs.transition.label }) { prefs.transition = Transition.values()[(prefs.transition.ordinal + 1) % Transition.values().size] }
         row(hk, t("FPS-Kürzel zeigt", "FPS shortcut shows"),
             t("Was das FPS-Kürzel im Spiel ein- und ausschaltet: nur die Bildrate als kleine Zahl oder die volle Leistungsanzeige mit allen gewählten Werten. Die Ecke ist die der Leistungsanzeige.",
                 "What the FPS shortcut switches in a game: just the frame rate as a small number, or the full performance overlay with all chosen values. The corner is the performance overlay's."),

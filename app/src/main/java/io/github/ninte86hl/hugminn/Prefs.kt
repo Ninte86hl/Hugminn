@@ -103,6 +103,12 @@ enum class GlyphStyle(private val labelDe: String) {
     val label get() = tr(labelDe)
 }
 
+/** The short picture between launcher and game, at start and when closing. */
+enum class Transition(private val de: String, private val en: String) {
+    SIMPLE("Schlicht", "Simple"), PICTURE("Mit Bild", "With picture"), OFF("Aus", "Off");
+    val label get() = t(de, en)
+}
+
 class Prefs(private val ctx: Context) {
     companion object {
         @Volatile private var dual: Boolean? = null
@@ -604,6 +610,9 @@ class Prefs(private val ctx: Context) {
         get() = enumOr(p.getString("theme", null), Theme.SYSTEM)
         set(v) = p.edit().putString("theme", v.name).apply()
 
+    var transition: Transition
+        get() = enumOr(p.getString("transition", null), Transition.SIMPLE)
+        set(v) = p.edit().putString("transition", v.name).apply()
     var glyphStyle: GlyphStyle
         get() = enumOr(p.getString("glyphs", null), GlyphStyle.AUTO)
         set(v) = p.edit().putString("glyphs", v.name).apply()

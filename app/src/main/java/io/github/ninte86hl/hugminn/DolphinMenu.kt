@@ -105,7 +105,8 @@ object DolphinMenu {
     }
 
     /** Pause, reset or exit through the menu. [failed] runs (on the main thread) when the entry wasn't found. */
-    fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, done: () -> Unit, failed: () -> Unit) {
+    fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, still: Boolean, done: () -> Unit, failed: () -> Unit) {
+        if (!still) { Thread { work(svc, pkg, a, e, failed) { svc.ui.post(done) } }.start(); return }
         var uncover: () -> Unit = {}
         uncover = cover(svc) { Thread { work(svc, pkg, a, e, failed) { svc.ui.postDelayed({ uncover(); done() }, 250) } }.start() }
     }
