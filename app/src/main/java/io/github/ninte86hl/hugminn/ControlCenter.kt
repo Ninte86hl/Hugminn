@@ -392,14 +392,15 @@ class ControlCenter(private val svc: HugminnService) {
         val body = FrameLayout(svc).apply { setPadding(0, 12 * d, 0, 8 * d) }
         bodyView = body
         panel.addView(body, lp(MATCH, 0, 1f))
-        val footer = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL or Gravity.END }
+        // the button hints in the middle (like the switcher's bar)
+        val footer = LinearLayout(svc).apply { gravity = Gravity.CENTER }
         footerView = footer
         if (Backdrop.active(svc)) {
             // on a picture the button hints sit on a calm capsule on the right, so they stay readable
             footer.gravity = Gravity.CENTER_VERTICAL
             footer.background = Look.capsule(svc, pal)
             footer.setPadding(14 * d, 0, 0, 0)
-            panel.addView(footer, lp(WRAP, 38 * d).apply { gravity = Gravity.END })
+            panel.addView(footer, lp(WRAP, 38 * d).apply { gravity = Gravity.CENTER_HORIZONTAL })
         } else panel.addView(footer, lp(MATCH, 34 * d))
         renderGrid()
         return panel
