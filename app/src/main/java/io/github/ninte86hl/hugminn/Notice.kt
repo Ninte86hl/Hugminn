@@ -16,7 +16,7 @@ object Notice {
         if (runCatching { svc.packageManager.getPackageInfo(svc.packageName, 0).versionName }.getOrNull()?.contains("test") == true) show(svc, text, corner = true)
     }
 
-    fun show(svc: HugminnService, text: String, corner: Boolean = false) = svc.ui.post {
+    fun show(svc: HugminnService, text: String, corner: Boolean = false, ms: Long = 0) = svc.ui.post {
         val wm = svc.getSystemService(WindowManager::class.java)
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         val pixel = Look.pixel(svc)
@@ -48,7 +48,7 @@ object Notice {
                 runCatching { wm.removeViewImmediate(v) }
                 if (view === v) view = null
             }.start()
-        }, if (corner) 3000 else 1800)
+        }, if (ms > 0) ms else if (corner) 3000 else 1800)
     }
 
     private var sticky: TextView? = null

@@ -102,6 +102,8 @@ object M64Layer {
     private val holding = HashMap<Int, Int>()
     @Volatile private var fastOn = false
 
+    fun restarted(pkg: String) { if (isM64(pkg)) fastOn = false }
+
     /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
     private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -154,10 +156,12 @@ object M64Layer {
             // fast forward: on with one press, off with the next (M64Plus AE runs it while its key is down)
             if (act == Hotkeys.Act.FAST) {
                 fastOn = !fastOn
+                ShortcutFeedback.act(svc, pkg!!, act, fastOn)
                 inject(svc, f, e.deviceId, e.source, if (fastOn) "down" else "up", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
                 return true
             }
             inject(svc, f, e.deviceId, e.source, "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
+            ShortcutFeedback.act(svc, pkg!!, act)
             return true
         }
         if (e.action == KeyEvent.ACTION_UP && c in swallowed) {

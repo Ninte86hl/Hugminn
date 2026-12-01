@@ -164,6 +164,11 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putString("statusBar", v.name).apply()
 
     /** Show the switcher frame also when Android's recents view is opened by gesture. */
+    /** A small sign when an emulator shortcut is used (saved, slot, fast forward …). */
+    var shortcutFeedback: Boolean
+        get() = p.getBoolean("shortcutFeedback", true)
+        set(v) = p.edit().putBoolean("shortcutFeedback", v).apply()
+
     var autoSwitcher: Boolean
         get() = p.getBoolean("autoSwitcher", true)
         set(v) = p.edit().putBoolean("autoSwitcher", v).apply()

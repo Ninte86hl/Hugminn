@@ -1,0 +1,104 @@
+package io.github.ninte86hl.hugminn
+
+import android.graphics.PixelFormat
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
+
+/**
+ * A small sign when an emulator shortcut is used in a game: saved / loaded with the slot, slot changed,
+ * fast forward on (a badge stays in the corner while it runs), pause, reset, speed. Hugminn only watches
+ * the buttons (the emulator gets them as before) – M64Plus AE's Select layer reports its own.
+ * The slot is counted by Hugminn: it starts at 0 and only follows the shortcuts, not the emulator's menu.
+ */
+object ShortcutFeedback {
+    private val slot = HashMap<String, Int>()
+    private val fast = HashMap<String, Boolean>()
+    private val paused = HashMap<String, Boolean>()
+    private val held = HashSet<Int>()
+    private var badge: View? = null
+    private var badgePkg: String? = null
+
+    fun enabled(svc: HugminnService) = svc.prefs.shortcutFeedback
+
+    fun isFast(pkg: String) = fast[pkg] == true
+
+    /** Watches the keys in a game (never takes them): a finished shortcut shows its sign. */
+    fun onKey(svc: HugminnService, e: KeyEvent) {
+        val pkg = svc.foregroundPkg ?: return
+        if (e.action == KeyEvent.ACTION_UP) {
+            held -= e.keyCode
+            // PPSSPP's fast forward runs while held
+            if (pkg.startsWith("org.ppsspp") && isFast(pkg) && Hotkeys.comboOf(svc, pkg, Hotkeys.Act.FAST).contains(e.keyCode)) act(svc, pkg, Hotkeys.Act.FAST, false)
+            return
+        }
+        if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return
+        held += e.keyCode
+        if (!enabled(svc) || Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return
+        val a = Hotkeys.list(svc, pkg).firstOrNull { (_, keys) -> e.keyCode in keys && keys.all { it in held } }?.first ?: return
+        act(svc, pkg, a, if (a == Hotkeys.Act.FAST) (if (pkg.startsWith("org.ppsspp")) true else !isFast(pkg)) else null)
+    }
+
+    /** One shortcut used: remember its effect and show it. [on] = the new fast forward state. */
+    fun act(svc: HugminnService, pkg: String, a: Hotkeys.Act, on: Boolean? = null) {
+        val s = slot[pkg] ?: 0
+        if (a == Hotkeys.Act.FAST) {
+            fast[pkg] = on ?: !isFast(pkg)
+            showBadge(svc, pkg)
+        }
+        if (!enabled(svc)) return
+        val text = when (a) {
+            Hotkeys.Act.SAVE -> t("💾  Gespeichert · Platz $s", "💾  Saved · slot $s")
+            Hotkeys.Act.LOAD -> t("📂  Geladen · Platz $s", "📂  Loaded · slot $s")
+            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; t("Speicherplatz ${slot[pkg]}", "Save slot ${slot[pkg]}") }
+            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; t("Speicherplatz ${slot[pkg]}", "Save slot ${slot[pkg]}") }
+            Hotkeys.Act.FAST -> if (isFast(pkg)) t("⏩  Vorspulen an", "⏩  Fast forward on") else t("▶  Normale Geschwindigkeit", "▶  Normal speed")
+            Hotkeys.Act.PAUSE -> { val p = paused[pkg] != true; paused[pkg] = p; if (p) t("⏸  Pause", "⏸  Paused") else t("▶  Weiter", "▶  Resumed") }
+            Hotkeys.Act.RESET -> { paused[pkg] = false; t("↺  Neustart", "↺  Reset") }
+            Hotkeys.Act.REWIND -> t("⏪  Zurückspulen", "⏪  Rewind")
+            Hotkeys.Act.SPEED_UP -> t("Tempo +", "Speed +")
+            Hotkeys.Act.SPEED_DOWN -> t("Tempo −", "Speed −")
+            else -> return
+        }
+        Notice.show(svc, text, corner = true, ms = 1400)
+    }
+
+    /** The emulator is no longer in front (or closed): its badge goes, its states stay until it restarts. */
+    fun foreground(svc: HugminnService, pkg: String?) {
+        if (pkg != badgePkg) showBadge(svc, pkg)
+    }
+
+    /** The emulator was started anew: slot back to 0, no fast forward, not paused. */
+    fun restarted(svc: HugminnService, pkg: String) {
+        slot.remove(pkg); fast.remove(pkg); paused.remove(pkg)
+        if (badgePkg == pkg) showBadge(svc, pkg)
+    }
+
+    /** The fast forward badge in the top corner, for the emulator in front while it runs. */
+    private fun showBadge(svc: HugminnService, pkg: String?) = svc.ui.post {
+        val wm = svc.getSystemService(WindowManager::class.java)
+        val want = pkg != null && isFast(pkg) && enabled(svc)
+        badgePkg = pkg
+        if (!want) { badge?.let { runCatching { wm.removeViewImmediate(it) } }; badge = null; return@post }
+        if (badge != null) return@post
+        val pixel = Look.pixel(svc)
+        val v = TextView(svc).apply {
+            text = "⏩"
+            setTextColor(0xFFFFFFFF.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Look.font(svc, pixel, true)
+            setPadding(svc.dp(12), svc.dp(4), svc.dp(12), svc.dp(4))
+            background = Look.shape(svc, pixel, 0xB0202124.toInt(), svc.dp(14).toFloat())
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = svc.dp(14); y = svc.dp(10) }
+        if (runCatching { wm.addView(v, lp) }.isSuccess) badge = v
+    }
+}

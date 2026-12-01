@@ -573,6 +573,10 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
+        row(hk, t("Anzeige beim Benutzen", "Sign when used"),
+            t("Zeigt kurz oben rechts, was ein Kürzel im Spiel getan hat: gespeichert oder geladen (mit Platz), Speicherplatz, Vorspulen (solange es läuft, bleibt ⏩ oben links), Pause, Neustart, Tempo. Den Speicherplatz zählt Hugminn selbst ab 0 – Änderungen im Emulator-Menü kennt es nicht.",
+                "Briefly shows top right what a shortcut did in the game: saved or loaded (with slot), save slot, fast forward (⏩ stays top left while it runs), pause, reset, speed. Hugminn counts the slot itself from 0 – it doesn't know changes in the emulator's menu."),
+            { if (prefs.shortcutFeedback) tr("An") else tr("Aus") }) { prefs.shortcutFeedback = !prefs.shortcutFeedback }
         link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
             t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
                 "Looks for installed emulators and game launchers and takes the shortcuts over from every emulator Hugminn can read."),
