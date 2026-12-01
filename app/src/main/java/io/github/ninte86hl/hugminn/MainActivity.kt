@@ -510,12 +510,13 @@ class MainActivity : Activity() {
         if (Device.isRetroid && !Device.noSticks) row(g, t("Zurück lange drücken", "Back held"), t("Kurz gedrückt bleibt es Zurück", "A short press stays Back"), { prefs.backLong.label }) { prefs.backLong = cycle(actions, prefs.backLong) }
 
         // extra buttons: back paddles (Odin 2, Pocket 6) or M1/M2 (Nova) – both arrive as C and Z
-        val nova = android.os.Build.MODEL.contains("Nova", true)
-        val ex = section(t("Zusatztasten", "Extra buttons"))
-        note(ex, t("Rückseitentasten, M1/M2 bzw. C/Z. Eine belegte Taste erreicht das Spiel nicht mehr – frei gelassen funktioniert sie im Spiel wie bisher.",
-            "Back paddles, M1/M2 or C/Z. A button with an action no longer reaches the game – left free it works in games as before."))
-        for ((code, name) in listOf(KeyEvent.KEYCODE_BUTTON_C to (if (nova) "M1" else if (Device.noSticks) "C" else t("Paddel links", "Left paddle")),
-                KeyEvent.KEYCODE_BUTTON_Z to (if (nova) "M2" else if (Device.noSticks) "Z" else t("Paddel rechts", "Right paddle"))))
+        // the device's own extra buttons (none on Pocket 5, G2, Flip 2, Duo, Thor)
+        val extra = Device.extraKeys
+        val ex = if (extra == null) g else section(t("Zusatztasten", "Extra buttons") +
+            (if (extra.whereDe.isNotEmpty()) " (" + extra.c + "/" + extra.z + " " + t(extra.whereDe, extra.whereEn) + ")" else ""), "keys")
+        if (extra != null) note(ex, t("Eine belegte Taste erreicht das Spiel nicht mehr – frei gelassen funktioniert sie im Spiel wie bisher.",
+            "A button with an action no longer reaches the game – left free it works in games as before."))
+        if (extra != null) for ((code, name) in listOf(KeyEvent.KEYCODE_BUTTON_C to extra.c, KeyEvent.KEYCODE_BUTTON_Z to extra.z))
             for (long in listOf(false, true))
                 row(ex, "$name · " + (if (long) tr("Lange drücken") else tr("Einmal drücken")),
                     t("Jede Aktion der Home-Taste ist möglich. Belegt erreicht die Taste das Spiel nicht mehr, „Nichts“ lässt sie dem Spiel.",
