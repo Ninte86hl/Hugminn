@@ -589,7 +589,7 @@ object CocoonArt {
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
             setPadding(0, svc.dp(3), 0, svc.dp(3))
-            addView(label(k, 12f, pal.onSurfaceVariant), android.widget.LinearLayout.LayoutParams(svc.dp(160), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(label(k, 12f, pal.onSurfaceVariant, lines = 2), android.widget.LinearLayout.LayoutParams(svc.dp(if (pixel || pal.dots) 200 else 170), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(label(v, 13f, pal.onSurface, true, lines = 2), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         // three buttons like the 3DS's Select · Home · Start, in the chosen style
@@ -608,7 +608,7 @@ object CocoonArt {
                 }
             }
         }
-        fun tileFg(on: Boolean) = if (!on) pal.onSurface else if (svc.prefs.tileColor == 0) (if (pal.dots) pal.surface else pal.onPrimary) else onColor(svc.prefs.tileColor)
+        fun tileFg(on: Boolean) = if (!on) pal.onSurface else onColor(svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary)
         fun button(icon: String, text: String, main: Boolean, act: () -> Unit) = android.widget.TextView(svc).apply {
             this.text = "$icon  $text"; textSize = if (pixel) 12f else 14f; gravity = Gravity.CENTER
             typeface = if (main) bold else face
@@ -623,7 +623,6 @@ object CocoonArt {
                 factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { infoBox.addView(row(t("Jahr · Publisher · Genre", "Year · Publisher · Genre"), it.joinToString(" · "))) }
                 infoBox.addView(row(t("Emulator · System", "Emulator · System"), listOfNotNull(Apps.label(svc, pkg), Apps.platform(pkg)).distinct().joinToString(" · ")))
                 CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 }?.let { infoBox.addView(row(t("Gespielt", "Played"), t("$it min", "$it min"))) }
-                rom?.substringAfterLast('/')?.let { infoBox.addView(row(t("Datei", "File"), it)) }
                 rom?.let { descs[it] }?.let { d ->
                     infoBox.addView(label(d, 14f, pal.onSurface, lines = 200).apply { setPadding(0, svc.dp(12), 0, 0); setLineSpacing(0f, 1.15f) })
                 }
