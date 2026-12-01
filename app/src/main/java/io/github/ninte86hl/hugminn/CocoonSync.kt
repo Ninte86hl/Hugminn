@@ -290,7 +290,7 @@ object CocoonArt {
         // the emulator's own menus (by its screen in front): icon and name at once, no game
         val menu = inMenu(svc, pkg) == true
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
-        if (!menu && usesBoth(svc, pkg, target)) return hide()
+        if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) return hide()
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
         if (!menu && pkg in needsFresh) {
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); needsFresh.remove(pkg); tick(svc) } } }.start()
@@ -877,6 +877,10 @@ object CocoonArt {
     }
 
     private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+
+    /** Only DS/3DS emulators draw on both screens themselves: the others need no window check (faster start). */
+    private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic")
+    private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) }
     private val rechecked = HashMap<String, Long>()
 
     /**
