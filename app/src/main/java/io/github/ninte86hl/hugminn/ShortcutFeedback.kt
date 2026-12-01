@@ -59,9 +59,13 @@ object ShortcutFeedback {
             Hotkeys.Act.EXIT -> t("⏏  Emulator beendet", "⏏  Emulator closed")
             Hotkeys.Act.FPS -> {
                 // Hugminn's own display instead of the emulator's
-                svc.prefs.overlayOn = !svc.prefs.overlayOn
+                val on = if (svc.prefs.fpsKeyFull) {
+                    svc.prefs.overlayOn = !svc.prefs.overlayOn; svc.prefs.overlayOn
+                } else {
+                    svc.overlay.fpsOnly = !svc.overlay.fpsOnly; svc.overlay.fpsOnly
+                }
                 runCatching { svc.overlay.refresh() }
-                if (svc.prefs.overlayOn) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off")
+                if (on) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off")
             }
             Hotkeys.Act.FAST -> if (isFast(pkg)) t("⏩  Vorspulen an", "⏩  Fast forward on") else t("▶  Normale Geschwindigkeit", "▶  Normal speed")
             Hotkeys.Act.PAUSE -> { val p = paused[pkg] != true; paused[pkg] = p; if (p) t("⏸  Pause", "⏸  Paused") else t("▶  Weiter", "▶  Resumed") }
