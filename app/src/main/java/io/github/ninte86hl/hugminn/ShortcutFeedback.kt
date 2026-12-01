@@ -46,11 +46,21 @@ object ShortcutFeedback {
         val own = buildList {
             add(Hotkeys.Act.FPS)
             if (acts != null && Hotkeys.Act.EXIT !in acts) add(Hotkeys.Act.EXIT)
+            // Dolphin: pause and reset through its side menu
+            if (DolphinMenu.isDolphin(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
         }
         val a = own.firstOrNull { val k = std.getValue(it); k.size == 2 && k[1] == c && k[0] in ownDown } ?: return false
         ownSwallowed += c
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
-        if (a == Hotkeys.Act.EXIT) {
+        if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
+            act(svc, pkg, a)
+            DolphinMenu.run(svc, pkg, a, e) {
+                if (a == Hotkeys.Act.EXIT) Thread {
+                    Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
+                    svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
+                }.start()
+            }
+        } else if (a == Hotkeys.Act.EXIT) {
             act(svc, pkg, a)
             Thread {
                 Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
