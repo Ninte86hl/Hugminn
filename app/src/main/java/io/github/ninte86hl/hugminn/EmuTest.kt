@@ -62,8 +62,12 @@ object EmuTest {
             synchronized(results) { results.clear() }
             val games = History.all(svc).filter { it.isGame && History.canStart(it) && Apps.typeOf(it.pkg) != AppType.APP }
                 .groupBy { it.pkg }.mapValues { (_, l) -> l.maxByOrNull { it.at }!! }
+            // real emulators (not the system's display-cutout overlays, whose names say "emulation")
             val emus = svc.packageManager.getInstalledPackages(0).map { it.packageName }
-                .filter { Apps.typeOf(it) != AppType.APP }.sortedBy { Apps.label(svc, it).lowercase() }
+                .filter { Apps.typeOf(it) != AppType.APP && !it.startsWith("com.android.internal") && svc.packageManager.getLaunchIntentForPackage(it) != null }
+                .sortedBy { Apps.label(svc, it).lowercase() }
+            Glyphs.note("test: Verlauf ${History.all(svc).size} Einträge: " + History.all(svc).take(20).joinToString(" | ") {
+                "${it.pkg.substringAfterLast('.')} spiel=${it.isGame} start=${History.canStart(it)} comp=${it.component != null} core=${it.core != null}" })
             val queue = emus.filter { it in games }
             val left = emus.filter { it !in games }
             Glyphs.note("test: Automatik · ${queue.size} Emulatoren: ${queue.joinToString { Apps.label(svc, it) }} · ohne bekanntes Spiel: ${left.joinToString { Apps.label(svc, it) }}")
@@ -196,6 +200,8 @@ object EmuTest {
         synchronized(results) { results.clear() }
         device = pad()
         curPkg = pkg
+        // where its save states go (found once, remembered)
+        if (EmuSetup.statesDir(svc, pkg) == null) runCatching { EmuSetup.findStates(svc, pkg) }
         val name = Apps.label(svc, pkg)
         note("Start: $name ($pkg) · Hugminn im Spiel=${svc.prefs.shortcutFeedback} · Controller=$device")
         Notice.show(svc, t("Kürzel-Test läuft – bitte nichts drücken", "Shortcut test running – please press nothing"), ms = 3_000)
