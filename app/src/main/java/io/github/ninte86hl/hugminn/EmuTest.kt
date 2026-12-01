@@ -179,7 +179,7 @@ object EmuTest {
 
     private fun combo(svc: HugminnService, pkg: String, a: Hotkeys.Act): IntArray? =
         Hotkeys.comboOf(svc, pkg, a).takeIf { it.isNotEmpty() }
-            ?: EmuShortcuts.standard()[a]?.takeIf { a == Hotkeys.Act.FPS || a == Hotkeys.Act.EXIT || (M64Layer.active(svc, pkg) && M64Layer.fkeys.containsKey(a))
+            ?: EmuShortcuts.standard()[a]?.takeIf { a == Hotkeys.Act.FPS || a == Hotkeys.Act.EXIT || (M64Layer.active(svc, pkg) && M64Layer.keysOf(pkg).containsKey(a))
                 || (DolphinMenu.isDolphin(pkg) && (a == Hotkeys.Act.PAUSE || a == Hotkeys.Act.RESET)) }
 
     private fun alive(pkg: String) = !Root.exec("pidof $pkg").isNullOrBlank()

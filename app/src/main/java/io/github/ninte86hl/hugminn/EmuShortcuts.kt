@@ -266,21 +266,21 @@ object EmuShortcuts {
         // Hugminn's functions away wherever they are (single buttons or combinations), Select free again
         lines.removeAll { l -> val v = l.substringAfter('=', "").trim(); l.trim().startsWith("bind") &&
             (names.values.any { v.substringAfter(':').substringBefore(':') == it } || v.substringBefore(':').trim() == "$sel") }
-        fun bind(code: Int) = when (code) { KeyEvent.KEYCODE_BUTTON_R2 -> "105,22+"; KeyEvent.KEYCODE_BUTTON_L2 -> "104,23+"; else -> "$code" }
-        var c = lines.indexOfFirst { it.trim() == "[combo]" }
-        if (c < 0) { val d = lines.indexOfFirst { it.trim() == "[digital]" }; lines.add(d, "[combo]"); lines.add(d + 1, ""); c = d }
-        // numbered after the combinations already there
-        var n = (c + 1 until lines.size).takeWhile { !lines[it].trim().startsWith("[") }.count { lines[it].trim().startsWith("bind") }
-        // renumber what is left in [combo] so the numbers run without gaps
+        // Flycast's combinations don't fire: each function gets a key the handheld doesn't have (F1…),
+        // Hugminn turns Select + button into it while Flycast is in front (M64Layer)
         run {
-            var k = 0
-            var i = c + 1
-            while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
-            n = k
+            val hidden = M64Layer.flyKeys.values.map { "$it" }.toSet()
+            lines.removeAll { l -> l.trim().startsWith("bind") && l.substringAfter('=', "").trim().substringBefore(':') in hidden }
+            // old combinations of Hugminn's (earlier versions) gone, the rest renumbered
+            val c = lines.indexOfFirst { it.trim() == "[combo]" }
+            if (c >= 0) {
+                lines.removeAll { l -> l.trim().startsWith("bind") && l.substringAfter('=', "").trim().startsWith("$sel,") }
+                var k = 0; var i = c + 1
+                while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
+            }
+            val d = lines.indexOfFirst { it.trim() == "[digital]" }
+            names.forEach { (act, name) -> M64Layer.flyKeys[act]?.let { lines.add(d + 1, "bind = $it:$name") } }
         }
-        val s = standard()
-        var at = c + 1 + n
-        names.forEach { (act, name) -> lines.add(at++, "bind${n++} = $sel,${bind(s.getValue(act)[1])}:$name:1") }
         // the game's own buttons back where a function had taken their place (D-pad, face buttons, Start):
         // Flycast's usual layout for an Android controller, only for what has no button now
         run {

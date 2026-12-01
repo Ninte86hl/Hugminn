@@ -29,9 +29,23 @@ object M64Layer {
 
     fun isM64(pkg: String?) = pkg?.startsWith("org.mupen64plusae") == true
 
+    /** Flycast: its combinations don't fire reliably, so the same layer – its functions on hidden keys (see EmuShortcuts.flycast). */
+    fun isFly(pkg: String?) = pkg?.startsWith("com.flycast") == true
+
+    /** Flycast's functions on hidden keys (closing and FPS stay Hugminn's). */
+    val flyKeys = linkedMapOf(
+        Hotkeys.Act.MENU to KeyEvent.KEYCODE_F1, Hotkeys.Act.SAVE to KeyEvent.KEYCODE_F2, Hotkeys.Act.LOAD to KeyEvent.KEYCODE_F3,
+        Hotkeys.Act.SLOT to KeyEvent.KEYCODE_F4, Hotkeys.Act.SLOT_PREV to KeyEvent.KEYCODE_F5, Hotkeys.Act.FAST to KeyEvent.KEYCODE_F6,
+        Hotkeys.Act.PAUSE to KeyEvent.KEYCODE_F8,
+    )
+
+    /** The hidden keys of this emulator. */
+    fun keysOf(pkg: String?): Map<Hotkeys.Act, Int> = if (isFly(pkg)) flyKeys else fkeys
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    fun active(ctx: Context, pkg: String?) = pkg != null && isM64(pkg) && prefs(ctx).getBoolean("m64layer_$pkg", false)
+    fun active(ctx: Context, pkg: String?) = pkg != null &&
+        (isM64(pkg) && prefs(ctx).getBoolean("m64layer_$pkg", false) || isFly(pkg) && EmuShortcuts.written(ctx, pkg))
 
     /**
      * Sets the layer up: the hidden keys into the player-1 profile (backup first, M64Plus AE must be
@@ -105,7 +119,7 @@ object M64Layer {
     private val holding = HashMap<Int, Int>()
     @Volatile private var fastOn = false
 
-    fun restarted(pkg: String) { if (isM64(pkg)) fastOn = false }
+    fun restarted(pkg: String) { if (isM64(pkg) || isFly(pkg)) fastOn = false }
 
     /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
     private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -132,10 +146,12 @@ object M64Layer {
 
     /** One of Hugminn's actions straight to its hidden key (for the shortcut test). false = none for it. */
     fun trigger(svc: HugminnService, act: Hotkeys.Act, device: Int, source: Int): Boolean {
-        val f = fkeys[act] ?: return false
+        val pkg0 = svc.foregroundPkg
+        val f = keysOf(pkg0)[act] ?: return false
         if (act == Hotkeys.Act.FAST) {
             fastOn = !fastOn
-            inject(svc, f, device, source, if (fastOn) "down" else "up", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
+            if (isFly(pkg0)) inject(svc, f, device, source, "tap", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
+            else inject(svc, f, device, source, if (fastOn) "down" else "up", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
         } else inject(svc, f, device, source, "tap", "Test → $act")
         ShortcutFeedback.act(svc, svc.foregroundPkg ?: return true, act, if (act == Hotkeys.Act.FAST) fastOn else null)
         return true
@@ -146,7 +162,7 @@ object M64Layer {
         val pkg = svc.foregroundPkg
         if (!active(svc, pkg) || !ShortcutFeedback.inGame(svc, pkg!!)) {
             fastOn = false
-            if (isM64(pkg) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
+            if ((isM64(pkg) || isFly(pkg)) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
             selDown = false; return false
         }
         val c = e.keyCode
@@ -163,8 +179,18 @@ object M64Layer {
         }
         if (e.action == KeyEvent.ACTION_DOWN && selDown) {
             if (e.repeatCount > 0) return c in swallowed
-            val act = fkeys.keys.firstOrNull { a -> Hotkeys.comboOf(svc, pkg!!, a).let { it.size == 2 && it[0] == SEL && it[1] == c } }
+            val keys = keysOf(pkg)
+            // Flycast: Hugminn's standard scheme (its file holds only the hidden keys)
+            fun comboOf(a: Hotkeys.Act) = if (isFly(pkg)) EmuShortcuts.standard()[a] ?: IntArray(0) else Hotkeys.comboOf(svc, pkg!!, a)
+            val act = keys.keys.firstOrNull { a -> comboOf(a).let { it.size == 2 && it[0] == SEL && it[1] == c } }
             if (act == null) {
+                // closing: Hugminn's own (Flycast)
+                if (comboOf(Hotkeys.Act.EXIT).let { it.size == 2 && it[0] == SEL && it[1] == c }) {
+                    swallowed += c
+                    Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} → Beenden (Hugminn) in $pkg")
+                    ShortcutFeedback.runOwn(svc, pkg!!, Hotkeys.Act.EXIT)
+                    return true
+                }
                 // FPS: M64Plus AE has none – Hugminn's own display (Select + west, unless set otherwise)
                 val fps = Hotkeys.comboOf(svc, pkg!!, Hotkeys.Act.FPS).takeIf { it.size == 2 } ?: intArrayOf(SEL, west())
                 if (fps[0] == SEL && fps[1] == c) {
@@ -176,7 +202,14 @@ object M64Layer {
                 Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false
             }
             swallowed += c
-            val f = fkeys.getValue(act)
+            val f = keys.getValue(act)
+            // Flycast switches fast forward itself with each press
+            if (act == Hotkeys.Act.FAST && isFly(pkg)) {
+                fastOn = !fastOn
+                ShortcutFeedback.act(svc, pkg!!, act, fastOn)
+                inject(svc, f, e.deviceId, e.source, "tap", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
+                return true
+            }
             // fast forward: on with one press, off with the next (M64Plus AE runs it while its key is down)
             if (act == Hotkeys.Act.FAST) {
                 fastOn = !fastOn
