@@ -14,7 +14,8 @@ object Hotkeys {
         EXIT("Spiel beenden", "Quit game"),
         SAVE("Spielstand speichern", "Save state"),
         LOAD("Spielstand laden", "Load state"),
-        SLOT("Speicherplatz wechseln", "Change save slot"),
+        SLOT("Speicherplatz vorwärts", "Next save slot"),
+        SLOT_PREV("Speicherplatz rückwärts", "Previous save slot"),
         FAST("Vorspulen", "Fast forward"),
         REWIND("Zurückspulen", "Rewind"),
         PAUSE("Pause", "Pause"),
@@ -38,12 +39,13 @@ object Hotkeys {
         intArrayOf(ST, KeyEvent.KEYCODE_BUTTON_R1), intArrayOf(ST, KeyEvent.KEYCODE_BUTTON_L1),
         intArrayOf(ST, KeyEvent.KEYCODE_BUTTON_R2), intArrayOf(ST, KeyEvent.KEYCODE_BUTTON_L2),
         intArrayOf(KeyEvent.KEYCODE_BUTTON_MODE),
+        intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_RIGHT), intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_LEFT),
     )
 
     /** The common layout (EmuDeck / ROCKNIX style). */
     private val common = mapOf(
         Act.MENU to 1, Act.EXIT to 2, Act.SAVE to 3, Act.LOAD to 4,
-        Act.SLOT to 11, Act.FAST to 5, Act.REWIND to 6, Act.PAUSE to 7, Act.FPS to 10,
+        Act.SLOT to 17, Act.SLOT_PREV to 18, Act.FAST to 5, Act.REWIND to 6, Act.PAUSE to 7, Act.FPS to 10,
     )
 
     enum class Mode(private val de: String, private val en: String) {
