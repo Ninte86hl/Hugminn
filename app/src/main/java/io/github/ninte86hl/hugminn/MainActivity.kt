@@ -1014,11 +1014,11 @@ class MainActivity : Activity() {
         fun gap(w: Int) = addView(View(this@MainActivity), LinearLayout.LayoutParams(d(w), 1))
         fun label(s: String) = addView(text(s, 12f, pal.onSurfaceVariant).apply { setPadding(d(5), 0, 0, 0); maxLines = 1 })
         fun chip(code: Int) = addView(Glyphs.chip(this@MainActivity, prefs, pal, code, sz))
-        addView(text("▲▼", 12f, pal.onSurfaceVariant, bold = true)); label(t("wählen", "select")); gap(16)
-        chip(KeyEvent.KEYCODE_DPAD_LEFT); gap(4); chip(KeyEvent.KEYCODE_BUTTON_A); label(t("ändern", "change")); gap(16)
-        chip(KeyEvent.KEYCODE_BUTTON_X); label(t("Erklärung", "explanation")); gap(16)
-        chip(KeyEvent.KEYCODE_BUTTON_L1); gap(4); chip(KeyEvent.KEYCODE_BUTTON_R1); label(t("Bereich", "area")); gap(16)
-        chip(KeyEvent.KEYCODE_BUTTON_B); label(t("zurück", "back"))
+        // like the Control Center: D-pad, west, confirm, back (L1/R1 already stand at the areas)
+        chip(KeyEvent.KEYCODE_DPAD_LEFT); label(t("Wählen", "Select")); gap(18)
+        chip(KeyEvent.KEYCODE_BUTTON_X); label(t("Erklärung", "Explanation")); gap(18)
+        chip(KeyEvent.KEYCODE_BUTTON_A); label(t("Ändern", "Change")); gap(18)
+        chip(KeyEvent.KEYCODE_BUTTON_B); label(t("Zurück", "Back"))
     }
 
     /**
