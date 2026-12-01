@@ -617,6 +617,21 @@ class MainActivity : Activity() {
                 }
             }
         }
+        link(hk, t("Alles automatisch testen", "Test everything automatically"),
+            t("Richtet Hugminns Kürzel in allen Emulatoren ein, startet dann jeden Emulator mit dem Spiel, das du zuletzt darin gespielt hast, testet die Kürzel, schließt ihn, sendet das Protokoll und nimmt den nächsten. Emulatoren ohne bekanntes Spiel (nie aus Cocoon gestartet) werden ausgelassen.",
+                "Sets Hugminn's shortcuts in every emulator, then starts each with the game last played in it, tests the shortcuts, closes it, sends the report and goes on with the next. Emulators without a known game are left out."),
+            value = t("Starten", "Start")) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(t("Alles automatisch testen?", "Test everything automatically?"))
+                .setMessage(t("Alle offenen Emulatoren werden dafür geschlossen (nicht Gespeichertes geht verloren). Der Test speichert und lädt in deinen zuletzt gespielten Spielen. Pro Emulator etwa eine Minute – bitte währenddessen nichts drücken.",
+                    "All open emulators are closed for it (unsaved progress is lost). The test saves and loads in your last played games. About a minute per emulator – please press nothing meanwhile."))
+                .setPositiveButton(t("Starten", "Start")) { _, _ ->
+                    val svc = HugminnService.instance
+                    if (svc == null) Toast.makeText(this, t("Hugminn-Dienst läuft nicht", "Hugminn service not running"), Toast.LENGTH_LONG).show()
+                    else { thread { EmuTest.runAll(svc) }; moveTaskToBack(true) }
+                }
+                .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+        }
         link(hk, t("Kürzel testen", "Test shortcuts"),
             t("Hugminn drückt im laufenden Spiel jedes Kürzel selbst und schaut, was passiert: Spielstand geschrieben, Bild steht, schneller, Menü, Neustart, beendet. Danach steht das Ergebnis im Protokoll. Der Test speichert und lädt wirklich – am besten mit einem Spiel, bei dem nichts verloren gehen kann.",
                 "Hugminn presses every shortcut itself in the running game and looks what happens: save written, picture standing, faster, menu, reset, closed. The result goes into the report. The test really saves and loads – best with a game where nothing can be lost."),

@@ -45,6 +45,61 @@ object EmuTest {
         Glyphs.note("test: $s")
     }
 
+    // ---- all of them, one after another ----
+
+    @Volatile var auto = false
+        private set
+
+    /**
+     * Everything by itself: Hugminn's shortcuts set in every emulator, then each emulator started with
+     * the game last played in it, tested, closed, the report sent – and only then the next one. Emulators
+     * without a known game (never started from Cocoon or the switcher) are left out. Blocking.
+     */
+    fun runAll(svc: HugminnService) {
+        if (auto || running) return
+        auto = true
+        try {
+            synchronized(results) { results.clear() }
+            val games = History.all(svc).filter { it.isGame && History.canStart(it) && Apps.typeOf(it.pkg) != AppType.APP }
+                .groupBy { it.pkg }.mapValues { (_, l) -> l.maxByOrNull { it.at }!! }
+            val emus = svc.packageManager.getInstalledPackages(0).map { it.packageName }
+                .filter { Apps.typeOf(it) != AppType.APP }.sortedBy { Apps.label(svc, it).lowercase() }
+            val queue = emus.filter { it in games }
+            val left = emus.filter { it !in games }
+            Glyphs.note("test: Automatik · ${queue.size} Emulatoren: ${queue.joinToString { Apps.label(svc, it) }} · ohne bekanntes Spiel: ${left.joinToString { Apps.label(svc, it) }}")
+            Notice.show(svc, t("Automatik-Test: Kürzel werden eingerichtet …", "Automatic test: setting up shortcuts …"), ms = 3_000)
+            // closed first, so their settings can be written
+            emus.filter { EmuShortcuts.supported(it) || M64Layer.active(svc, it) }.forEach { if (alive(it)) Root.exec("am force-stop $it") }
+            Thread.sleep(800)
+            runCatching { EmuSetup.apply(svc) }
+            queue.forEachIndexed { i, pkg ->
+                val e = games.getValue(pkg)
+                val name = Apps.label(svc, pkg)
+                Notice.show(svc, t("Test ${i + 1}/${queue.size}: $name – ${e.title ?: ""}", "Test ${i + 1}/${queue.size}: $name – ${e.title ?: ""}"), ms = 3_000)
+                Thread.sleep(1_500)
+                val r = runCatching { History.start(svc, e) }.getOrDefault("?")
+                Glyphs.note("test: starte $name mit ${e.title} → $r")
+                // the game in front (not the emulator's own list)
+                var waited = 0
+                while (waited < 25_000 && !(svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg) && CocoonArt.inMenu(svc, pkg) != true)) { Thread.sleep(250); waited += 250 }
+                if (waited >= 25_000) { note("$name: ✗ Spiel kam nicht nach vorne – übersprungen"); Root.exec("am force-stop $pkg"); return@forEachIndexed }
+                // a moment for the game to load
+                Thread.sleep(if (DolphinMenu.isDolphin(pkg) || pkg.contains("eden") || pkg.contains("cemu")) 12_000 else 7_000)
+                runCatching { run(svc, pkg) }.onFailure { note("$name: Fehler $it"); running = false }
+                // closed for sure, then the report
+                var w = 0
+                while (alive(pkg) && w < 12_000) { Thread.sleep(500); w += 500 }
+                if (alive(pkg)) Root.exec("am force-stop $pkg")
+                Thread.sleep(1_500)
+                svc.ui.post { if (!FeedbackBubble.trigger()) Glyphs.note("test: kein Bericht-Knopf") }
+                Notice.show(svc, t("$name fertig – Protokoll wird gesendet", "$name done – sending the report"), ms = 4_000)
+                Thread.sleep(15_000)
+            }
+            Notice.show(svc, t("Automatik-Test fertig (${queue.size} Emulatoren)", "Automatic test done (${queue.size} emulators)") +
+                if (left.isNotEmpty()) t(" – ohne Spiel: ", " – no game: ") + left.joinToString { Apps.label(svc, it) } else "", ms = 8_000)
+        } finally { auto = false; running = false }
+    }
+
     // ---- what Hugminn can see ----
 
     /** A small copy of the screen (without its top band, where Hugminn's own signs are), or null. */
