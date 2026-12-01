@@ -72,7 +72,16 @@ object LaunchGuard {
     private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?) {
         hide()
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
-        if (RetroArch.isRa(pkg) && svc.topAppOn(svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY) == pkg) { paused = true; PauseActivity.hold(svc, "launchguard") }
+        // (RetroArch may come to the front only a moment after the question: look again for a while)
+        if (RetroArch.isRa(pkg)) {
+            val scr = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
+            fun tryPause(left: Int) {
+                if (view == null || covering || paused) return
+                if (svc.topAppOn(scr) == pkg) { paused = true; PauseActivity.hold(svc, "launchguard") }
+                else if (left > 0) svc.ui.postDelayed({ tryPause(left - 1) }, 250)
+            }
+            svc.ui.post { tryPause(8) }
+        }
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
