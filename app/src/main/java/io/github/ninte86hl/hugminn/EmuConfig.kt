@@ -55,6 +55,9 @@ object EmuConfig {
     }
 
     /** Azahar's user folder (often on the SD card), from its own preferences. Blocking (root). */
+    /** The file the shortcuts are in (also Azahar's, found through its own folder setting). Blocking (root). */
+    fun fileOf(ctx: Context, pkg: String): String? = path(ctx, pkg) ?: if (kindOf(pkg) == Kind.AZAHAR) azaharConfig(pkg) else null
+
     private fun azaharConfig(pkg: String): String? {
         val out = Root.exec("grep -o 'name=\"CITRA_DIRECTORY\">[^<]*' /data/data/$pkg/shared_prefs/${pkg}_preferences.xml") ?: return null
         val uri = out.substringAfter('>', "").replace("&amp;", "&").trim().ifEmpty { return null }

@@ -36,7 +36,7 @@ object EmuShortcuts {
         Hotkeys.Act.FPS to intArrayOf(sel, west),
     )
 
-    fun supported(pkg: String) = pkg.startsWith("com.retroarch") || pkg.startsWith("org.dolphinemu")
+    fun supported(pkg: String) = pkg.startsWith("com.retroarch") || pkg.startsWith("org.dolphinemu") || pkg.startsWith("org.azahar_emu")
 
     /** Whether Hugminn's shortcuts are in this emulator's settings now. */
     fun written(ctx: Context, pkg: String) = prefs(ctx).contains("keysOrig_$pkg")
@@ -110,9 +110,31 @@ object EmuShortcuts {
         }
     }
 
+    // ---- Azahar (config.ini, "hotkey_quicksave=engine:gamepad,code:103"; the form copied from its own lines) ----
+
+    private val azNames = mapOf(
+        Hotkeys.Act.EXIT to "hotkey_close", Hotkeys.Act.PAUSE to "hotkey_pause_resume",
+        Hotkeys.Act.SAVE to "hotkey_quicksave", Hotkeys.Act.LOAD to "hotkey_quickload",
+        Hotkeys.Act.FAST to "hotkey_turbo_toggle",
+    )
+
+    /** One button in the form the file already uses: an existing line's value with only the code changed. */
+    private fun azValue(text: String, code: Int): String {
+        val tpl = Regex("(?m)^hotkey_[a-z_]+\\s*=\\s*(.*engine:gamepad.*code:-?\\d+.*)$").find(text)?.groupValues?.get(1)?.trim()
+        return tpl?.replace(Regex("code:-?\\d+"), "code:$code") ?: "engine:gamepad,code:$code"
+    }
+
+    private fun azLines(text: String): Map<String, String> {
+        val s = standard()
+        val m = LinkedHashMap<String, String>()
+        m["hotkey_enable"] = azValue(text, sel)
+        azNames.forEach { (act, key) -> m[key] = azValue(text, s.getValue(act)[1]) }
+        return m
+    }
+
     // ---- reading and writing a file ----
 
-    private fun file(ctx: Context, pkg: String) = EmuConfig.path(ctx, pkg)
+    private fun file(ctx: Context, pkg: String) = EmuConfig.fileOf(ctx, pkg)
 
     private fun readText(file: String): String? {
         val f = EmuConfig.q(file)
@@ -132,14 +154,25 @@ object EmuShortcuts {
         val t = it.trim(); t.startsWith("$key ") || t.startsWith("$key=")
     }
 
-    /** Puts "key = value" for each entry; returns the replaced lines (null = the key wasn't there). */
-    private fun put(lines: MutableList<String>, values: Map<String, String>, section: String?): Map<String, String?> {
+    /**
+     * Puts "key = value" for each entry, written the way the file writes it ("key=value" without spaces if
+     * it does so); a new key goes after the last line of its kind ([near]: their common start). Returns the
+     * replaced lines (null = the key wasn't there).
+     */
+    private fun put(lines: MutableList<String>, values: Map<String, String>, section: String?, near: String? = null): Map<String, String?> {
         val old = LinkedHashMap<String, String?>()
+        val tight = near != null && lines.any { it.startsWith(near) && Regex("^[^ =]+=").containsMatchIn(it) }
         values.forEach { (key, v) ->
             val at = keyAt(lines, key)
             old[key] = if (at >= 0) lines[at] else null
-            val line = "$key = $v"
+            val line = if (tight) "$key=$v" else "$key = $v"
+            // Qt's "key\default=true" next to it: not the default any more
+            lines.indexOfFirst { it.startsWith("$key\\default") }.takeIf { it >= 0 }?.let { d ->
+                old["$key\\default"] = lines[d]; lines[d] = if (tight) "$key\\default=false" else "$key\\default = false"
+            }
+            val last = near?.let { n -> lines.indexOfLast { it.startsWith(n) } } ?: -1
             if (at >= 0) lines[at] = line
+            else if (last >= 0) lines.add(last + 1, line)
             else if (section != null) {
                 val sec = lines.indexOfFirst { it.trim() == "[$section]" }
                 if (sec >= 0) lines.add(sec + 1, line) else { lines += "[$section]"; lines += line }
@@ -159,14 +192,15 @@ object EmuShortcuts {
         if (EmuOsd.running(pkg)) return "running"
         val text = readText(file) ?: return t("Datei nicht lesbar: ", "File not readable: ") + file
         val lines = text.split('\n').toMutableList()
-        val section = if (pkg.startsWith("org.dolphinemu")) "Hotkeys" else null
+        val kind = when { pkg.startsWith("org.dolphinemu") -> 1; pkg.startsWith("org.azahar_emu") -> 2; else -> 0 }
+        val section = if (kind == 1) "Hotkeys" else null
         if (on) {
-            val values = if (section == null) raLines() else dolLines(text)
-            val old = put(lines, values, section)
+            val values = when (kind) { 1 -> dolLines(text); 2 -> azLines(text); else -> raLines() }
+            val old = put(lines, values, section, near = if (kind == 2) "hotkey_" else null)
             if (!writeText(ctx, file, lines.joinToString("\n"))) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
             val j = JSONObject(); old.forEach { (k, v) -> j.put(k, v ?: JSONObject.NULL) }
             prefs(ctx).edit().putString("keysOrig_$pkg", j.toString()).apply()
-            val acts = (if (section == null) raNames.keys else dolNames.keys) + Hotkeys.Act.FPS
+            val acts = when (kind) { 1 -> dolNames.keys; 2 -> azNames.keys; else -> raNames.keys } + Hotkeys.Act.FPS
             Hotkeys.setAll(ctx, pkg, standard().filterKeys { it in acts })
             Glyphs.note("kürzel: Hugminn → $pkg (${values.size} Zeilen)")
         } else {
