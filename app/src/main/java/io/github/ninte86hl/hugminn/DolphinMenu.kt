@@ -66,9 +66,52 @@ object DolphinMenu {
         M64Layer.inject(svc, sel, e.deviceId, e.source, "up", "dolphin: Menü")
     }
 
+    /**
+     * A still of the game laid over the screen while Hugminn works in the menu, so the menu isn't seen.
+     * [then] runs once it's up (or after a short wait if no still could be taken). Returns the remover.
+     */
+    private fun cover(svc: HugminnService, then: () -> Unit): () -> Unit {
+        var view: android.view.View? = null
+        var started = false
+        val go = { if (!started) { started = true; then() } }
+        val remove = { svc.ui.post { view?.let { v -> runCatching { svc.getSystemService(android.view.WindowManager::class.java).removeView(v) } }; view = null } }
+        runCatching {
+            svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(shot: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
+                    val bmp = android.graphics.Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
+                    shot.hardwareBuffer.close()
+                    if (bmp != null && !started) runCatching {
+                        val iv = android.widget.ImageView(svc).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_XY }
+                        val lp = android.view.WindowManager.LayoutParams(
+                            android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            android.graphics.PixelFormat.OPAQUE,
+                        ).apply {
+                            fitInsetsTypes = 0
+                            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        }
+                        svc.getSystemService(android.view.WindowManager::class.java).addView(iv, lp)
+                        view = iv
+                    }
+                    go()
+                }
+                override fun onFailure(code: Int) { Glyphs.note("dolphin: Standbild nicht möglich ($code)"); go() }
+            })
+        }.onFailure { go() }
+        svc.ui.postDelayed({ go() }, 400)
+        return remove
+    }
+
     /** Pause, reset or exit through the menu. [failed] runs (on the main thread) when the entry wasn't found. */
-    fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, failed: () -> Unit) {
-        Thread {
+    fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, done: () -> Unit, failed: () -> Unit) {
+        var uncover: () -> Unit = {}
+        uncover = cover(svc) { Thread { work(svc, pkg, a, e, failed) { svc.ui.postDelayed({ uncover(); done() }, 250) } }.start() }
+    }
+
+    private fun work(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, failed: () -> Unit, finish: () -> Unit) {
+        run {
             // open it, unless it's open already (a toggle would close it)
             // Dolphin opens its menu with Back; its menu shortcut as the second way
             if (!open(svc, pkg)) {
@@ -83,15 +126,20 @@ object DolphinMenu {
             while (n == null && System.currentTimeMillis() < until) { Thread.sleep(120); n = find(svc, pkg, a) }
             if (n == null) {
                 Glyphs.note("dolphin: Menüeintrag für $a nicht gefunden · " + dump(svc, pkg).take(1500))
+                finish()
                 svc.ui.post(failed)
-                return@Thread
+                return@run
             }
             val ok = svc.ui.let { val l = java.util.concurrent.CountDownLatch(1); var r = false; it.post { r = click(n); l.countDown() }; l.await(); r }
             Glyphs.note("dolphin: $a über das Menü · ${n.viewIdResourceName ?: n.text} · klick=$ok")
             Thread.sleep(450)
-            if (a == Hotkeys.Act.EXIT) { svc.ui.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }, 900); return@Thread }
+            if (a == Hotkeys.Act.EXIT) { svc.ui.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); finish() }, 900); return@run }
             // the menu still open: close it again
             if (open(svc, pkg)) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        }.start()
+            // until the menu is really gone
+            var t = 0
+            while (t < 10 && open(svc, pkg)) { Thread.sleep(80); t++ }
+            finish()
+        }
     }
 }

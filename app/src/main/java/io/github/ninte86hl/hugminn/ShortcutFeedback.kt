@@ -53,8 +53,7 @@ object ShortcutFeedback {
         ownSwallowed += c
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
-            act(svc, pkg, a)
-            DolphinMenu.run(svc, pkg, a, e) {
+            DolphinMenu.run(svc, pkg, a, e, { act(svc, pkg, a) }) {
                 if (a == Hotkeys.Act.EXIT) Thread {
                     Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
                     svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
