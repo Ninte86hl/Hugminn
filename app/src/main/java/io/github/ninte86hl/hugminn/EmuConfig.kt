@@ -6,17 +6,38 @@ import android.view.KeyEvent
 /**
  * Reads an emulator's own shortcut settings (through the root service, so `Android/data` works too) and
  * turns them into Hugminn's [Hotkeys]. Hugminn only reads – the emulator's files are never changed.
- * Supported so far: RetroArch (retroarch.cfg; on Android its button numbers are the key codes).
+ * Supported: RetroArch (retroarch.cfg; on Android its button numbers are the key codes), Azahar
+ * (config/config.ini in the folder chosen in Azahar, "hotkey_…" = "engine:gamepad,code:N") and
+ * melonDS / WatermelonDS (files/controller_config.json: assignments with keyCode and modifierKeyCode).
+ * Only names and formats are taken from those projects – no code.
  */
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    fun supported(pkg: String) = pkg.startsWith("com.retroarch")
+    private enum class Kind { RETROARCH, AZAHAR, MELON }
 
-    /** Where the emulator usually keeps its settings. */
-    fun defaultPath(pkg: String): String? = when {
-        pkg.startsWith("com.retroarch") -> "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg"
+    private fun kindOf(pkg: String) = when {
+        pkg.startsWith("com.retroarch") -> Kind.RETROARCH
+        pkg.startsWith("org.azahar_emu") -> Kind.AZAHAR
+        pkg.startsWith("me.magnum.melond") -> Kind.MELON
         else -> null
+    }
+
+    fun supported(pkg: String) = kindOf(pkg) != null
+
+    /** Where the emulator usually keeps its settings (Azahar: in the folder chosen there, found on reading). */
+    fun defaultPath(pkg: String): String? = when (kindOf(pkg)) {
+        Kind.RETROARCH -> "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg"
+        Kind.MELON -> "/data/data/$pkg/files/controller_config.json"
+        else -> null
+    }
+
+    /** Azahar's user folder (often on the SD card), from its own preferences. Blocking (root). */
+    private fun azaharConfig(pkg: String): String? {
+        val out = Root.exec("grep -o 'name=\"CITRA_DIRECTORY\">[^<]*' /data/data/$pkg/shared_prefs/${pkg}_preferences.xml") ?: return null
+        val uri = out.substringAfter('>', "").replace("&amp;", "&").trim().ifEmpty { return null }
+        val dir = GameTitle.pathOfIntent(uri) ?: return null
+        return dir.trimEnd('/') + "/config/config.ini"
     }
 
     /** The settings file chosen for this emulator (or the usual one). */
@@ -73,17 +94,28 @@ object EmuConfig {
      * Reads the shortcuts from the emulator's settings file; null = file not readable (or not supported).
      * Blocking (root) – call it off the main thread.
      */
-    fun read(ctx: Context, pkg: String, file: String? = path(ctx, pkg)): Map<Hotkeys.Act, IntArray>? {
-        if (!supported(pkg) || file == null) return null
-        val names = (raKeys.values.flatten() + "input_enable_hotkey_btn" + "input_menu_toggle_gamepad_combo").joinToString("|")
-        // one line (the firmware's root returns the first line only): the settings joined by tabs
-        val out = Root.execLong("[ -r ${q(file)} ] && { grep -E '^($names) *=' ${q(file)} | tr '\\n' '\\t'; echo @@OK@@; }") ?: return null
+    fun read(ctx: Context, pkg: String, chosen: String? = path(ctx, pkg)): Map<Hotkeys.Act, IntArray>? = when (kindOf(pkg)) {
+        Kind.RETROARCH -> chosen?.let { readRetroArch(it) }
+        Kind.AZAHAR -> (chosen ?: azaharConfig(pkg))?.let { readAzahar(it) }
+        Kind.MELON -> chosen?.let { readMelon(it) }
+        null -> null
+    }
+
+    /** The settings lines matching [pattern], joined into one line (the firmware's root returns the first line only). */
+    private fun lines(file: String, pattern: String): List<String>? {
+        val out = Root.execLong("[ -r ${q(file)} ] && { grep -E '$pattern' ${q(file)} | tr '\\n' '\\t'; echo @@OK@@; }") ?: return null
         if (!out.contains("@@OK@@")) return null
-        val v = HashMap<String, String>()
-        out.split('\t', '\n').forEach { line ->
-            val i = line.indexOf('=')
-            if (i > 0) v[line.substring(0, i).trim()] = line.substring(i + 1).trim()
-        }
+        return out.substringBefore("@@OK@@").split('\t', '\n').filter { it.isNotBlank() }
+    }
+
+    private fun keyValues(l: List<String>): Map<String, String> = l.mapNotNull { line ->
+        val i = line.indexOf('=')
+        if (i > 0) line.substring(0, i).trim() to line.substring(i + 1).trim() else null
+    }.toMap()
+
+    private fun readRetroArch(file: String): Map<Hotkeys.Act, IntArray>? {
+        val names = (raKeys.values.flatten() + "input_enable_hotkey_btn" + "input_menu_toggle_gamepad_combo").joinToString("|")
+        val v = keyValues(lines(file, "^($names) *=") ?: return null)
         val hot = raButton(v["input_enable_hotkey_btn"])
         val m = HashMap<Hotkeys.Act, IntArray>()
         raKeys.forEach { (act, keys) ->
@@ -91,6 +123,66 @@ object EmuConfig {
             m[act] = if (hot != null && hot != b) intArrayOf(hot, b) else intArrayOf(b)
         }
         if (Hotkeys.Act.MENU !in m) raMenuCombo(v["input_menu_toggle_gamepad_combo"])?.let { m[Hotkeys.Act.MENU] = it }
+        return m
+    }
+
+    /** Azahar: "hotkey_close = engine:gamepad,code:108"; "hotkey_enable" is the button held with the others. */
+    private val azKeys = linkedMapOf(
+        Hotkeys.Act.EXIT to listOf("hotkey_close"),
+        Hotkeys.Act.PAUSE to listOf("hotkey_pause_resume"),
+        Hotkeys.Act.SAVE to listOf("hotkey_quicksave"),
+        Hotkeys.Act.LOAD to listOf("hotkey_quickload"),
+        Hotkeys.Act.FAST to listOf("hotkey_turbo_toggle", "hotkey_turbo_hold"),
+    )
+
+    private fun azButton(v: String?): Int? {
+        val p = v?.split(',')?.associate { it.substringBefore(':').trim() to it.substringAfter(':', "").trim() } ?: return null
+        if (p["engine"] != "gamepad") return null
+        return p["code"]?.toIntOrNull()?.takeIf { it > 0 }
+    }
+
+    private fun readAzahar(file: String): Map<Hotkeys.Act, IntArray>? {
+        val v = keyValues(lines(file, "^hotkey_") ?: return null)
+        val hot = azButton(v["hotkey_enable"])
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        azKeys.forEach { (act, keys) ->
+            val b = keys.firstNotNullOfOrNull { azButton(v[it]) } ?: return@forEach
+            m[act] = if (hot != null && hot != b) intArrayOf(hot, b) else intArrayOf(b)
+        }
+        return m
+    }
+
+    /** melonDS / WatermelonDS: which of its inputs stands for which of Hugminn's actions. */
+    private val melonKeys = linkedMapOf(
+        Hotkeys.Act.MENU to listOf("PAUSE"),
+        Hotkeys.Act.EXIT to listOf("EXIT_GAME"),
+        Hotkeys.Act.SAVE to listOf("QUICK_SAVE"),
+        Hotkeys.Act.LOAD to listOf("QUICK_LOAD"),
+        Hotkeys.Act.FAST to listOf("FAST_FORWARD", "HOLD_FAST_FORWARD"),
+        Hotkeys.Act.REWIND to listOf("REWIND"),
+        Hotkeys.Act.RESET to listOf("RESET"),
+    )
+
+    private fun readMelon(file: String): Map<Hotkeys.Act, IntArray>? {
+        val out = Root.execLong("[ -r ${q(file)} ] && { tr -d '\\n' < ${q(file)}; echo @@OK@@; }") ?: return null
+        if (!out.contains("@@OK@@")) return null
+        val list = runCatching { org.json.JSONObject(out.substringBefore("@@OK@@")).getJSONArray("inputMapper") }.getOrNull() ?: return null
+        val byInput = HashMap<String, IntArray>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            fun combo(a: org.json.JSONObject?): IntArray? {
+                a ?: return null
+                val t = a.optString("type")
+                if (t != "key" && t != "chord") return null
+                val k = a.optInt("keyCode", -1).takeIf { it > 0 } ?: return null
+                val mod = if (a.has("modifierKeyCode")) a.optInt("modifierKeyCode", -1).takeIf { it > 0 } else null
+                return if (mod != null) intArrayOf(mod, k) else intArrayOf(k)
+            }
+            val c = combo(o.optJSONObject("assignment")) ?: combo(o.optJSONObject("altAssignment")) ?: continue
+            byInput[o.optString("input")] = c
+        }
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        melonKeys.forEach { (act, names) -> names.firstNotNullOfOrNull { byInput[it] }?.let { m[act] = it } }
         return m
     }
 
@@ -107,14 +199,13 @@ object EmuConfig {
      */
     fun autoImport(ctx: Context) {
         val p = prefs(ctx)
-        if (p.getBoolean("autoDone", false) || !Root.available()) return
+        if (p.getBoolean("autoDone2", false) || !Root.available()) return
         val pm = ctx.packageManager
-        listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32").forEach { pkg ->
-            if (runCatching { pm.getPackageInfo(pkg, 0) }.isFailure) return@forEach
+        pm.getInstalledPackages(0).map { it.packageName }.filter { supported(it) }.forEach { pkg ->
             if (Hotkeys.mode(ctx, pkg) != Hotkeys.Mode.COMMON) return@forEach
             runCatching { import(ctx, pkg) }
         }
-        p.edit().putBoolean("autoDone", true).apply()
+        p.edit().putBoolean("autoDone2", true).apply()
     }
 
     /** One folder for the file picker: sub-folders (ending in /) first, then files. Blocking (root). */
