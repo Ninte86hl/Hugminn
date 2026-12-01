@@ -37,6 +37,7 @@ object EmuConfig {
         Hotkeys.Act.FAST to listOf("input_toggle_fast_forward_btn", "input_hold_fast_forward_btn"),
         Hotkeys.Act.REWIND to listOf("input_rewind_btn"),
         Hotkeys.Act.PAUSE to listOf("input_pause_toggle_btn"),
+        Hotkeys.Act.RESET to listOf("input_reset_btn"),
         Hotkeys.Act.FPS to listOf("input_fps_toggle_btn"),
     )
 
