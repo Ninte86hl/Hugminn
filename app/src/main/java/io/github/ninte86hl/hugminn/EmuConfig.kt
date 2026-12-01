@@ -14,7 +14,7 @@ import android.view.KeyEvent
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP, M64 }
+    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP, M64, FLYCAST }
 
     private fun kindOf(pkg: String) = when {
         pkg.startsWith("com.retroarch") -> Kind.RETROARCH
@@ -25,6 +25,7 @@ object EmuConfig {
         pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Kind.STENZEK
         pkg.startsWith("org.ppsspp") -> Kind.PPSSPP
         pkg.startsWith("org.mupen64plusae") -> Kind.M64
+        pkg.startsWith("com.flycast") -> Kind.FLYCAST
         else -> null
     }
 
@@ -40,6 +41,7 @@ object EmuConfig {
             Hotkeys.Act.FAST, Hotkeys.Act.SPEED_DOWN, Hotkeys.Act.RESET, Hotkeys.Act.FPS)
         Kind.PPSSPP -> ppKeys.keys
         Kind.M64 -> m64Funcs.values.toSet() + Hotkeys.Act.FPS // FPS: Hugminn's own display
+        Kind.FLYCAST -> flyNames.keys + Hotkeys.Act.FPS
         Kind.STENZEK, null -> null
     }
 
@@ -55,8 +57,43 @@ object EmuConfig {
     }
 
     /** Azahar's user folder (often on the SD card), from its own preferences. Blocking (root). */
+    /**
+     * Flycast: one mapping file per controller (mappings/<device>.cfg); [digital] "bindN = 103:btn_quick_save"
+     * for one button, [combo] "bindN = 109,103:btn_quick_save:1" for buttons held together (an axis as "22+").
+     */
+    val flyNames = linkedMapOf(
+        Hotkeys.Act.MENU to "btn_menu", Hotkeys.Act.EXIT to "btn_escape", Hotkeys.Act.PAUSE to "btn_pause",
+        Hotkeys.Act.FAST to "btn_fforward", Hotkeys.Act.LOAD to "btn_jump_state", Hotkeys.Act.SAVE to "btn_quick_save",
+        Hotkeys.Act.SLOT to "btn_next_slot", Hotkeys.Act.SLOT_PREV to "btn_prev_slot",
+    )
+
+    /** The mapping file of the real controller (not Flycast's on-screen pad). Blocking (root). */
+    fun flycastMapping(pkg: String): String? = Root.execLong("ls /storage/emulated/0/Android/data/$pkg/files/mappings/ 2>/dev/null | tr '\\n' '\\t'")
+        ?.split('\t')?.map { it.trim() }?.firstOrNull { it.endsWith(".cfg") && !it.startsWith("Flycast_") }
+        ?.let { "/storage/emulated/0/Android/data/$pkg/files/mappings/$it" }
+
+    private fun flyInput(s: String): Int? = when {
+        s.endsWith("+") || s.endsWith("-") -> when (s) { "22+" -> KeyEvent.KEYCODE_BUTTON_R2; "23+" -> KeyEvent.KEYCODE_BUTTON_L2; else -> null }
+        else -> s.toIntOrNull()?.takeIf { it > 0 }
+    }
+
+    private fun readFlycast(file: String): Map<Hotkeys.Act, IntArray>? {
+        val l = lines(file, "^bind[0-9]+ *=") ?: return null
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        l.forEach { line ->
+            val v = line.substringAfter('=').trim()
+            val inputs = v.substringBefore(':'); val name = v.substringAfter(':').substringBefore(':')
+            val act = flyNames.entries.firstOrNull { it.value == name }?.key ?: return@forEach
+            val keys = inputs.split(',').mapNotNull { flyInput(it.trim()) }.distinct()
+            if (keys.isNotEmpty() && act !in m) m[act] = keys.toIntArray()
+        }
+        diag = "Flycast $file: " + l.joinToString("\n")
+        return m
+    }
+
     /** The file the shortcuts are in (also Azahar's, found through its own folder setting). Blocking (root). */
     fun fileOf(ctx: Context, pkg: String): String? = when (kindOf(pkg)) {
+        Kind.FLYCAST -> path(ctx, pkg) ?: flycastMapping(pkg)
         Kind.AZAHAR -> path(ctx, pkg) ?: azaharConfig(pkg)
         Kind.PPSSPP -> controlsPath(ctx, pkg)
         else -> path(ctx, pkg)
@@ -133,6 +170,7 @@ object EmuConfig {
         Kind.STENZEK -> chosen?.let { readStenzek(it) }
         Kind.PPSSPP -> (chosen ?: ppssppControls(pkg))?.let { readPpsspp(it) }
         Kind.M64 -> chosen?.let { readM64(pkg, it) }
+        Kind.FLYCAST -> (chosen ?: flycastMapping(pkg))?.let { readFlycast(it) }
         null -> null
     }
 
