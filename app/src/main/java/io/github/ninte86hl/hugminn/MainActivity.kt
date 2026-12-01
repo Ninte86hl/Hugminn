@@ -302,6 +302,8 @@ class MainActivity : Activity() {
         setOnFocusChangeListener { v, f ->
             v.foreground = if (f) Look.shape(this@MainActivity, pixel, 0, d(20).toFloat(), d(3), pal.primary) else null
             if (f) (helpOf[v] ?: (label to null)).let { (l, sub) -> showHelp(l, sub) }
+            // one screen without a help panel: the explanation right under the selected row
+            descOf[v]?.visibility = if (f && helpTitle == null) View.VISIBLE else View.GONE
         }
         buttons += this
     }
@@ -322,7 +324,17 @@ class MainActivity : Activity() {
             setPadding(d(10), d(2), d(10), d(2))
             setOnClickListener { showInfo(label, sub) }
         })
-        r.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        left.addView(col)
+        val desc = sub?.let {
+            text(it, 12f, pal.onSurfaceVariant).apply {
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, d(2), d(12), d(2))
+                visibility = View.GONE
+            }.also { left.addView(it) }
+        }
+        r.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         // Changes apply in place: no rebuild, focus and scroll position stay where they are.
         var self: Button? = null
         self = button(value()) {
@@ -334,12 +346,16 @@ class MainActivity : Activity() {
         self.text = value()
         valueButtons += self
         helpOf[self] = label to sub
+        if (desc != null) descOf[self] = desc
         r.setOnClickListener { self.requestFocus(); showHelp(label, sub) }
         r.addView(self)
         parent.addView(r)
         afterChange += { self?.text = value() }
         return r
     }
+
+    /** The hidden explanation line under each row (shown while it is selected, one screen only). */
+    private val descOf = HashMap<View, TextView>()
 
     /** Label and explanation of each focusable button (rows; plain buttons get their own label). */
     private val helpOf = HashMap<Button, Pair<String, String?>>()
@@ -449,6 +465,7 @@ class MainActivity : Activity() {
         afterChange.clear()
         valueButtons.clear()
         helpOf.clear()
+        descOf.clear()
         pageNotes.clear()
         contents.clear()
         boxPage.clear()
@@ -930,7 +947,7 @@ class MainActivity : Activity() {
     /** The explanation of one setting as a small window (ⓘ or Y); with a second screen it is shown there too. */
     private fun showInfo(label: String, sub: String) {
         showHelp(label, sub)
-        if (helpScreen != null) { helpTitle?.parent?.let { (it as View).animate().scaleX(1.03f).scaleY(1.03f).setDuration(90).withEndAction { it.animate().scaleX(1f).scaleY(1f).setDuration(90) } }; return }
+        if (helpTitle != null) { helpTitle?.parent?.let { (it as View).animate().scaleX(1.03f).scaleY(1.03f).setDuration(90).withEndAction { it.animate().scaleX(1f).scaleY(1f).setDuration(90) } }; return }
         android.app.AlertDialog.Builder(this).setTitle(label).setMessage(sub).setPositiveButton("OK", null).show()
     }
 
@@ -1005,36 +1022,114 @@ class MainActivity : Activity() {
      * built-in screen if there is one (Duo, Thor), else beside them (wide) or below them (4:3, square).
      */
     private fun frame(settings: View): View {
+        areaTiles.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.surface)
         }
-        val tabs = android.widget.FrameLayout(this)
-        tabs.addView(tabBar())
-        tabHolder = tabs
-        root.addView(tabs)
+        val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
+        val dual = second != null && openHelpScreen(second)
+        val wDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        // one wide screen (Pocket 6, Odin …): the areas as a column of tiles on the left, the explanation on the right
+        val rail = !dual && wDp >= 720
+        val card = rail && wDp >= 900
+        tabHolder = null
+        if (!rail) {
+            val tabs = android.widget.FrameLayout(this)
+            tabs.addView(tabBar())
+            tabHolder = tabs
+            root.addView(tabs)
+        }
         // problems only (service off, whitelist, last error): above every page
         statusBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
             setPadding(d(16), d(8), d(16), d(8))
         }
-        root.addView(statusBox, LinearLayout.LayoutParams(minOf(d(600), resources.displayMetrics.widthPixels - d(40)), LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = d(6) })
-        val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
+        root.addView(statusBox, LinearLayout.LayoutParams(minOf(d(600), resources.displayMetrics.widthPixels - d(40)), LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = d(6); bottomMargin = d(6) })
         // not stretched over a wide screen: at most ~600 dp, centred
         val maxW = d(600)
-        val centre = android.widget.FrameLayout(this)
-        centre.addView(settings, android.widget.FrameLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), android.widget.FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
-        val dual = second != null && openHelpScreen(second)
+        val body = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        if (rail) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(d(16), d(12), d(8), d(12))
+            }
+            col.addView(keyChip("L1"))
+            pages.forEach { col.addView(areaTile(it, 30, false), LinearLayout.LayoutParams(d(58), d(58)).apply { topMargin = d(8) }) }
+            col.addView(keyChip("R1").apply { (layoutParams as? LinearLayout.LayoutParams)?.topMargin = d(8) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(8) })
+            body.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(col) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        }
+        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (rail) {
+            val title = text("", 20f, pal.onSurface, bold = true).apply { setPadding(d(20), d(14), d(20), 0) }
+            railTitle = title
+            area.addView(title)
+        } else railTitle = null
+        area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
+        if (!dual) { closeHelpScreen(); helpTitle = null; helpBody = null }
+        if (card) {
+            body.addView(helpPanel(false), LinearLayout.LayoutParams(d(260), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(56); marginStart = d(8); marginEnd = d(16) })
+        }
         if (!dual) {
-            closeHelpScreen(); helpTitle = null; helpBody = null
-            // lower screen failed: the notes go back on their pages
+            // no lower screen: the notes stay on their pages
             pageNotes.forEach { (id, l) -> l.forEach { contentOf(id).addView(text(it, 13f, pal.onSurfaceVariant).apply { setPadding(d(4), d(12), d(4), 0) }) } }
         }
-        root.addView(centre, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (!dual) root.addView(hintBar())
+        styleTiles()
         showHelp(t(pageById(page).de, pageById(page).en), t("Wähle eine Einstellung – hier steht, was sie bewirkt.", "Pick a setting – this explains what it does."))
         return root
+    }
+
+    private fun keyChip(s: String) = text(s, 12f, pal.onSurfaceVariant, bold = true).apply {
+        background = Look.shape(this@MainActivity, pixel, 0, d(6).toFloat(), d(1), pal.outline)
+        setPadding(d(6), d(1), d(6), d(1))
+    }
+
+    /** The area tiles shown (left column or lower screen) – restyled on a page change, not rebuilt. */
+    private class AreaTile(val id: String, val box: View, val icon: IconView, val label: TextView?)
+    private val areaTiles = mutableListOf<AreaTile>()
+    private var railTitle: TextView? = null
+
+    /** One area as a tile: icon (and name); a tap opens the area. Not focusable – L1/R1 switch areas. */
+    private fun areaTile(pg: Page, iconDp: Int, withLabel: Boolean): View {
+        val icon = IconView(this, pg.icon, iconDp)
+        val box = android.widget.FrameLayout(this).apply {
+            isFocusable = false
+            addView(icon, android.widget.FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            setOnClickListener { showPage(pg.id) }
+        }
+        if (!withLabel) { areaTiles += AreaTile(pg.id, box, icon, null); return box }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setOnClickListener { showPage(pg.id) }
+        }
+        col.addView(box, LinearLayout.LayoutParams(d(iconDp * 2), d(iconDp * 2)))
+        val label = text(t(pg.de, pg.en).replace("Switcher & Control Center", "Switcher & CC"), 12f, pal.onSurfaceVariant, bold = true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, d(6), 0, 0)
+            maxLines = 2
+        }
+        col.addView(label)
+        areaTiles += AreaTile(pg.id, box, icon, label)
+        return col
+    }
+
+    private fun styleTiles() {
+        val main = mainOf(page)
+        areaTiles.forEach { tl ->
+            val on = tl.id == main
+            tl.box.background = Look.shape(this, pixel, if (on) pal.primaryContainer else pal.surfaceHigh, d(16).toFloat(), if (on) d(3) else 0, pal.primary)
+            tl.icon.setColor(if (on) pal.primary else pal.onSurfaceVariant)
+            tl.label?.setTextColor(if (on) pal.onSurface else pal.onSurfaceVariant)
+        }
+        val cur = pageById(page)
+        railTitle?.text = (if (cur.parent != null) t(pageById(main).de, pageById(main).en) + "  ›  " else "") + t(cur.de, cur.en)
     }
 
     /** The help on the lower screen (Duo, Thor): a presentation window there. */
@@ -1048,14 +1143,22 @@ class MainActivity : Activity() {
             setBackgroundColor(pal.surface)
             setPadding(d(20), d(16), d(20), d(4))
         }
-        // which area: dots for all areas, the current one filled
-        val header = text("", 13f, pal.primary, bold = true).apply { setPadding(d(4), 0, 0, d(10)) }
+        // the areas as tiles: tap one to open it (L1/R1 on the controller)
+        areaTiles.removeAll { it.label != null }
+        val tiles = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; setPadding(0, 0, 0, d(8)) }
+        tiles.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(20); marginEnd = d(6) })
+        pages.forEach { tiles.addView(areaTile(it, 28, true), LinearLayout.LayoutParams(d(92), LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        tiles.addView(keyChip("R1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(20); marginStart = d(6) })
+        box.addView(tiles, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        // where you are (only on a sub-page)
+        val header = text("", 13f, pal.primary, bold = true).apply { setPadding(d(4), 0, 0, d(8)) }
         box.addView(header)
         box.addView(helpPanel(true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val notes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(4), d(14), d(4), d(8)) }
         lowerHeader = header
         lowerNotes = notes
         updateLower()
+        styleTiles()
         box.addView(ScrollView(this).apply { isFocusable = false; addView(notes) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         box.addView(hintBar())
         p.setContentView(box)
@@ -1071,6 +1174,7 @@ class MainActivity : Activity() {
 
     /** The tab bar again (small) – the pages themselves stay. */
     private fun updateTabs() {
+        styleTiles()
         val h = tabHolder ?: return
         h.removeAllViews()
         h.addView(tabBar())
@@ -1080,8 +1184,8 @@ class MainActivity : Activity() {
     private fun updateLower() {
         val cur = pageById(page)
         val main = mainOf(page)
-        lowerHeader?.text = (if (cur.parent != null) t(pageById(main).de, pageById(main).en) + "  ›  " else "") + t(cur.de, cur.en) +
-            "   " + pages.joinToString(" ") { if (it.id == main) "●" else "○" }
+        lowerHeader?.text = if (cur.parent != null) t(pageById(main).de, pageById(main).en) + "  ›  " + t(cur.de, cur.en) else ""
+        lowerHeader?.visibility = if (cur.parent != null) View.VISIBLE else View.GONE
         val notes = lowerNotes ?: return
         notes.removeAllViews()
         val l = pageNotes[page].orEmpty()
