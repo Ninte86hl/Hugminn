@@ -786,6 +786,7 @@ object CocoonArt {
     }
 
     private fun addWindow(svc: HugminnService, ctx: WindowManager, root: View, lp: WindowManager.LayoutParams, key: String) {
+        CocoonMute.on(svc, "companion")
         root.alpha = 0f
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc) }
             .onFailure { Crash.note(svc, it) }
@@ -1041,6 +1042,7 @@ object CocoonArt {
     }
 
     private fun hideArt() {
+        HugminnService.instance?.let { CocoonMute.off(it, "companion") }
         shade = null; recolor = null
         val v = view ?: run { shownKey = null; return }
         view = null
