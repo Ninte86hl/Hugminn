@@ -574,8 +574,9 @@ class MainActivity : Activity() {
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
         row(hk, t("Übergang", "Transition"),
-            t("Beim Start eines Spiels wird der Bildschirm kurz schwarz, bis der Emulator da ist. Beim Beenden über ein Kürzel fällt das Bild wie bei einer alten Röhre zu einer Linie und einem Punkt zusammen, bis der Launcher zurück ist. Beim Wechsel im Game Switcher: Bild und Name des neuen Spiels.",
-                "When a game starts the screen goes black for a moment until the emulator is there. When it's closed by a shortcut the picture collapses into a line and a dot like an old tube until the launcher is back. When switching in the Game Switcher: the new game's picture and name."),
+            t("Beim Start aus Cocoon bleibt Cocoons letztes Bild (Logo und Cover auf Schwarz) stehen, bis das Spiel wirklich läuft – das Logo und die ersten Blitze des Emulators bleiben verdeckt. Beim Wechsel im Game Switcher: Bild und Name des neuen Spiels.",
+                "When starting from Cocoon, Cocoon's last picture (logo and cover on black) stays until the game really runs – the emulator's logo and first flashes stay hidden. When switching in the Game Switcher: the new game's picture and name."),
+
 
             { prefs.transition.label }) { prefs.transition = Transition.values()[(prefs.transition.ordinal + 1) % Transition.values().size] }
         row(hk, t("FPS-Kürzel zeigt", "FPS shortcut shows"),

@@ -68,6 +68,8 @@ object EmuShortcuts {
         m["input_hold_fast_forward_btn"] = "\"nul\""
         m["input_fps_toggle_btn"] = "\"nul\""
         m["input_slowmotion_btn"] = "\"nul\""
+        // in-game saves to the card every 5 s (Hugminn closes RetroArch behind the home screen)
+        m["autosave_interval"] = "\"5\""
         return m
     }
 

@@ -97,7 +97,8 @@ object ShortcutFeedback {
         val acts = EmuConfig.acts(pkg)
         val own = buildList {
             add(Hotkeys.Act.FPS)
-            if (acts != null && Hotkeys.Act.EXIT !in acts) add(Hotkeys.Act.EXIT)
+            // closing always Hugminn's: home at once (the system's own animation), the emulator closed behind it
+            add(Hotkeys.Act.EXIT)
             // Dolphin: pause and reset through its side menu
             if (DolphinMenu.isDolphin(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
         }
@@ -105,24 +106,30 @@ object ShortcutFeedback {
         ownSwallowed += c
         if (a == Hotkeys.Act.EXIT) closed(svc)
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
-        if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
-            // closing: the picture for it at once (no still needed then); the others' sign once done
-            if (a == Hotkeys.Act.EXIT) StartTiming.closing(svc, pkg)
-            val closingShown = a == Hotkeys.Act.EXIT && LaunchCover.closing(svc, pkg)
-            DolphinMenu.run(svc, pkg, a, e, still = !closingShown, done = { if (a != Hotkeys.Act.EXIT || !closingShown) act(svc, pkg, a) }) {
-                if (a == Hotkeys.Act.EXIT) Thread {
-                    Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
-                    svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
-                }.start()
-            }
-        } else if (a == Hotkeys.Act.EXIT) {
-            act(svc, pkg, a)
+        if (a == Hotkeys.Act.EXIT) closeBehind(svc, pkg)
+        else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
+        else act(svc, pkg, a, force = true)
+        return true
+    }
+
+    /**
+     * Closing: home at once with the system's own animation; the emulator is closed behind it once it has
+     * written its saves – RetroArch after its save interval (Hugminn sets it to 5 s), the others a moment
+     * later. Not if it came back to the front meanwhile.
+     */
+    private fun closeBehind(svc: HugminnService, pkg: String) {
+        StartTiming.closing(svc, pkg)
+        fast[pkg] = false; showBadge(svc, null)
+        svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+        val wait = if (RetroArch.isRa(pkg)) 6_500L else 2_500L
+        Glyphs.note("beenden: Home, $pkg wird in ${wait / 1000.0} s im Hintergrund geschlossen")
+        svc.ui.postDelayed({
+            if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) == pkg) { Glyphs.note("beenden: $pkg ist wieder vorne – bleibt offen"); return@postDelayed }
             Thread {
                 Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
-                svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
+                Glyphs.note("beenden: $pkg geschlossen")
             }.start()
-        } else act(svc, pkg, a, force = true)
-        return true
+        }, wait)
     }
 
     /** Watches the keys in a game (never takes them): a finished shortcut shows its sign. */
@@ -163,7 +170,7 @@ object ShortcutFeedback {
             Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
             Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
             // closing: the short picture until the launcher is back (or a sign when that's off)
-            Hotkeys.Act.EXIT -> if (!DolphinMenu.isDolphin(pkg) && StartTiming.closing(svc, pkg) == Unit && LaunchCover.closing(svc, pkg)) return else t("⏏  Emulator beendet", "⏏  Emulator closed")
+            Hotkeys.Act.EXIT -> return
             Hotkeys.Act.FPS -> {
                 // Hugminn's own display instead of the emulator's
                 val on = if (svc.prefs.fpsKeyFull) {
