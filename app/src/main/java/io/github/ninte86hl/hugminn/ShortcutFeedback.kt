@@ -53,7 +53,9 @@ object ShortcutFeedback {
         ownSwallowed += c
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
-            DolphinMenu.run(svc, pkg, a, e, { act(svc, pkg, a) }) {
+            // closing: the picture for it at once (no still needed then); the others' sign once done
+            val closingShown = a == Hotkeys.Act.EXIT && LaunchCover.closing(svc, pkg)
+            DolphinMenu.run(svc, pkg, a, e, still = !closingShown, done = { if (a != Hotkeys.Act.EXIT || !closingShown) act(svc, pkg, a) }) {
                 if (a == Hotkeys.Act.EXIT) Thread {
                     Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
                     svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
@@ -99,7 +101,8 @@ object ShortcutFeedback {
             Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; return }
             Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
             Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
-            Hotkeys.Act.EXIT -> t("⏏  Emulator beendet", "⏏  Emulator closed")
+            // closing: the short picture until the launcher is back (or a sign when that's off)
+            Hotkeys.Act.EXIT -> if (LaunchCover.closing(svc, pkg)) return else t("⏏  Emulator beendet", "⏏  Emulator closed")
             Hotkeys.Act.FPS -> {
                 // Hugminn's own display instead of the emulator's
                 val on = if (svc.prefs.fpsKeyFull) {
