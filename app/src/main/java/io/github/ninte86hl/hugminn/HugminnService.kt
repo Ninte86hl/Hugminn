@@ -357,6 +357,8 @@ class HugminnService : AccessibilityService() {
                 }
             }
             if (pkg != null && pkg != packageName && pkg !in notApps && !Apps.isHome(this, pkg) && !pkg.contains("inputmethod", true)) {
+                // an emulator straight after the launcher: a start – black at once, before its own logo shows
+                if (homeInFront && Apps.typeOf(pkg) != AppType.APP) LaunchCover.pre(this, pkg)
                 if (foregroundPkg != pkg && ::own.isInitialized) { own.touch(pkg); if (pkg != packageName && !Apps.isHome(this, pkg)) History.addApp(this, pkg) }
                 AppProfiles.onForeground(this, pkg)
                 foregroundPkg = pkg

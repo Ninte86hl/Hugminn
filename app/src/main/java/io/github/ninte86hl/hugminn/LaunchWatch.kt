@@ -20,7 +20,7 @@ object LaunchWatch {
                 try {
                     waitForWrite(svc)
                     // Cocoon wrote while in front: most likely a start – black at once, the game's picture follows
-                    if (!polling && Apps.isHome(svc, svc.foregroundPkg)) svc.ui.post { LaunchCover.pre(svc) }
+                    if (!polling && Apps.isHome(svc, svc.foregroundPkg)) svc.ui.post { LaunchCover.pre(svc, null) }
                     step(svc)
                 } catch (_: InterruptedException) { break } catch (e: Throwable) { Crash.note(svc, e); Thread.sleep(5_000) }
             }
