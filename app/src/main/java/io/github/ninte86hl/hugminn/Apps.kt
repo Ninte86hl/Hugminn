@@ -32,6 +32,11 @@ object Apps {
         "io.github.mandarine3ds" to "Nintendo 3DS", "org.yuzu" to "Switch", "dev.eden" to "Switch", "dev.legacy.eden" to "Switch",
         "org.sudachi" to "Switch", "skyline.emu" to "Switch", "io.recompiled.redream" to "Dreamcast", "com.flycast" to "Dreamcast",
         "it.dbtecno.pizzaboy" to "Game Boy", "com.retroarch" to "RetroArch",
+        // from the Obtainium Emulation Pack (RJNY)
+        "aenu.aps3e" to "PlayStation 3", "net.rpcsx" to "PlayStation 3", "com.nanodata.armsx" to "PlayStation",
+        "com.virtualapplications.play" to "PlayStation 2", "org.citron" to "Switch", "io.github.gopher64" to "Nintendo 64",
+        "io.wip.pico8" to "PICO-8", "com.izzy2lost.x1box" to "Xbox", "emu.x360mobile" to "Xbox 360", "xendroid" to "Xbox 360",
+        "io.navivani.swiff" to "Flash", "org.scummvm" to "ScummVM",
     )
 
     /** The system an emulator plays (e.g. DuckStation → PlayStation), or null if unknown. */
@@ -45,7 +50,20 @@ object Apps {
         "skyline.emu", "org.vita3k", "info.cemu", "com.swordfish.lemuroid", "org.scummvm", "com.winlator",
         "app.gamenative", "com.github.stenzek.aethersx2", "net.rpcs3", "ru.vita3k", "org.mozilla.dosbox",
         "com.armsx2", "com.armsx3", "com.rfandango", "it.dbtecno.pizzaboy", "com.retroarch",
+        // from the Obtainium Emulation Pack (RJNY)
+        "aenu.aps3e", "net.rpcsx", "com.nanodata.armsx", "com.virtualapplications.play", "org.citron",
+        "io.github.gopher64", "io.wip.pico8", "com.izzy2lost.x1box", "emu.x360mobile", "xendroid",
+        "io.navivani.swiff", "gamehub.lite", "org.force9.starboard",
     )
+
+    /** Game frontends (Cocoon, ES-DE, Daijishō …): like a home screen, never an app to switch to. */
+    private val frontends = listOf(
+        "rip.moth.cocoonshell", "org.es_de.frontend", "com.nendo.argosy", "dev.cannoli.scorza", "com.k2.consolelauncher",
+        "com.magneticchen.daijishou", "com.iisulauncher", "com.neogamelab.neostation", "org.pegasus_frontend.android",
+        "com.retrohrai.launcher",
+    )
+
+    fun isFrontend(pkg: String?) = pkg != null && frontends.any { pkg.startsWith(it) }
 
     fun typeOf(pkg: String?): AppType = when {
         pkg == null -> AppType.APP
@@ -67,6 +85,7 @@ object Apps {
     fun isHome(ctx: Context, pkg: String?): Boolean {
         if (pkg == null) return false
         if (pkg == chosenHome) return true
+        if (isFrontend(pkg)) return true
         if (pkg.contains("launcher", true)) return true
         val now = System.currentTimeMillis()
         if (now - homeAt > 30_000) {
