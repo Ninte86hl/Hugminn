@@ -57,7 +57,7 @@ object LaunchCover {
         val t0 = android.os.SystemClock.uptimeMillis()
         fun watch() {
             if (view !== root) return
-            val inFront = svc.topAppOn(display) == pkg
+            val inFront = svc.topAppOn(display) == pkg || Displays.second(svc)?.let { svc.topAppOn(it.id) == pkg } == true
             val waited = android.os.SystemClock.uptimeMillis() - t0
             if (inFront) svc.ui.postDelayed({ if (view === root) hide() }, 450)
             else if (waited > 6_000) hide()
