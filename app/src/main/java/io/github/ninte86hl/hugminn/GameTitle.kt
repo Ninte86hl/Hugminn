@@ -15,6 +15,12 @@ object GameTitle {
 
     /** package → the game file (ROM path) the title came from, where one is known. */
     @Volatile var romPaths: Map<String, String> = emptyMap()
+
+    /** Hugminn itself started [rom] in [pkg] (game change): known at once, without looking it up. */
+    fun setKnown(pkg: String, rom: String, title: String) {
+        romPaths = romPaths + (pkg to rom)
+        titles = titles + (pkg to title)
+    }
         private set
     /** The game file the last lookup found (set by the lookups, read right after them). */
     private var lastRom: String? = null
