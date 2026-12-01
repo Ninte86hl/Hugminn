@@ -281,6 +281,19 @@ object EmuShortcuts {
         val s = standard()
         var at = c + 1 + n
         names.forEach { (act, name) -> lines.add(at++, "bind${n++} = $sel,${bind(s.getValue(act)[1])}:$name:1") }
+        // the game's own buttons back where a function had taken their place (D-pad, face buttons, Start):
+        // Flycast's usual layout for an Android controller, only for what has no button now
+        run {
+            val d0 = lines.indexOfFirst { it.trim() == "[digital]" }
+            val sec = (d0 + 1 until lines.size).takeWhile { !lines[it].trim().startsWith("[") }
+            val used = sec.map { lines[it].substringAfter('=', "").trim() }.filter { it.isNotEmpty() }
+            val names = used.map { it.substringAfter(':') }.toSet()
+            val codes = used.map { it.substringBefore(':') }.toSet()
+            listOf(19 to "btn_dpad1_up", 20 to "btn_dpad1_down", 21 to "btn_dpad1_left", 22 to "btn_dpad1_right",
+                96 to "btn_a", 97 to "btn_b", 99 to "btn_x", 100 to "btn_y", 102 to "btn_z", 103 to "btn_c", 108 to "btn_start")
+                .filter { (c, n) -> n !in names && "$c" !in codes }
+                .forEach { (c, n) -> lines.add(d0 + 1, "bind = $c:$n"); Glyphs.note("kürzel: Flycast – Spieltaste wieder belegt: $c → $n") }
+        }
         // [digital] numbered without gaps too
         val d = lines.indexOfFirst { it.trim() == "[digital]" }
         var k = 0; var i = d + 1
