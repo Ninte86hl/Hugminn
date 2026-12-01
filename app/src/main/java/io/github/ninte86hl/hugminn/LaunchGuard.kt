@@ -63,11 +63,13 @@ object LaunchGuard {
         Glyphs.note("doppelstart: $pkg hatte ${oldGame ?: "?"} offen, Cocoon startet $newGame")
         val newRom = lines.lastOrNull { it.contains("Resolved file: ") }?.substringAfter("Resolved file: ")?.substringBefore(" (exists")
         val oldRom = GameTitle.romPaths[pkg]?.takeIf { it != newRom }
-        svc.ui.post { ask(svc, pkg, oldGame, newGame, oldRom, newRom) }
+        // "Player: RetroArch (64 bits) - mesen (com.retroarch.aarch64/…)": the core is the word after the last " - "
+        val core = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringBeforeLast(" (")?.substringAfterLast(" - ", "")?.trim()?.ifEmpty { null }
+        svc.ui.post { ask(svc, pkg, oldGame, newGame, oldRom, newRom, core) }
         return true
     }
 
-    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?) {
+    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?) {
         hide()
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
@@ -89,12 +91,34 @@ object LaunchGuard {
         }
         fun quit() {
             hide()
-            val done: (Boolean) -> Unit = { _ ->
-                Notice.show(svc, t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more"))
-                Unit
+            if (!RetroArch.isRa(pkg)) {
+                Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } }.start()
+                return
             }
-            if (RetroArch.isRa(pkg)) RetroArch.quit(svc, pkg, display = display) { ok -> svc.ui.post { hideChange() }; done(ok) }
-            else Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); done(true) } }.start()
+            // RetroArch: to the front (its quit hotkey only works there – and Cocoon behind it gets no keys),
+            // quit it cleanly, then start the new game in it ourselves (core from Cocoon's start log)
+            Thread {
+                val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
+                if (svc.windowPkg != pkg && launch != null) {
+                    svc.ui.post { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                    for (i in 0 until 15) { Thread.sleep(150); if (svc.windowPkg == pkg) break }
+                    Thread.sleep(250)
+                }
+                Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg})")
+                RetroArch.quit(svc, pkg, display = display) { ok ->
+                    if (ok && newRom != null && core != null) Thread {
+                        val r = start(pkg, core, newRom)
+                        Glyphs.note("doppelstart: starte $newGame mit $core → $r")
+                        svc.ui.postDelayed({ hideChange() }, if (r == "OK") 1_500 else 0)
+                        if (r != "OK") svc.ui.post { Notice.show(svc, t("„$newGame“ jetzt noch einmal starten", "Now start “$newGame” once more")) }
+                    }.start()
+                    else {
+                        svc.ui.post { hideChange() }
+                        Notice.show(svc, if (ok) t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more")
+                            else t("RetroArch hat nicht reagiert", "RetroArch did not respond"))
+                    }
+                }
+            }.start()
         }
         fun button(key: Int, text: String, on: Boolean, act: () -> Unit) = LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -144,6 +168,19 @@ object LaunchGuard {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; root.requestFocus() }.onFailure { Crash.note(svc, it) }
+    }
+
+    /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
+    private fun start(pkg: String, core: String, rom: String): String {
+        val cmd = Root.script("rastart", """
+            P="${'$'}1"; C=${'$'}(ls /data/data/${'$'}P/cores/ 2>/dev/null | grep -i "^${'$'}2_libretro" | head -n1)
+            [ -z "${'$'}C" ] && { echo NOCORE; exit 0; }
+            EXT=/storage/emulated/0/Android/data/${'$'}P/files
+            CFG=${'$'}EXT/retroarch.cfg; [ -f "${'$'}CFG" ] || CFG=/data/data/${'$'}P/retroarch.cfg
+            APK=${'$'}(pm path ${'$'}P | head -n1 | cut -d: -f2)
+            am start -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
+        """.trimIndent() + "\n") ?: return "NOROOT"
+        return Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
     }
 
     private var change: View? = null
