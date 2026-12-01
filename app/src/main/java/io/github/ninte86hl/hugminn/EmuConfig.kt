@@ -201,12 +201,35 @@ object EmuConfig {
         "Left" to KeyEvent.KEYCODE_DPAD_LEFT, "Right" to KeyEvent.KEYCODE_DPAD_RIGHT,
     )
 
-    /** One Dolphin expression: the first alternative, its buttons held together. */
+    /** Dolphin's trigger and D-pad axes (Android axis numbers) as buttons. */
+    private val dolAxes = mapOf(
+        "Axis 22+" to KeyEvent.KEYCODE_BUTTON_R2, "Axis 18+" to KeyEvent.KEYCODE_BUTTON_R2,
+        "Axis 23+" to KeyEvent.KEYCODE_BUTTON_L2, "Axis 17+" to KeyEvent.KEYCODE_BUTTON_L2,
+        "Axis 15+" to KeyEvent.KEYCODE_DPAD_RIGHT, "Axis 15-" to KeyEvent.KEYCODE_DPAD_LEFT,
+        "Axis 16+" to KeyEvent.KEYCODE_DPAD_DOWN, "Axis 16-" to KeyEvent.KEYCODE_DPAD_UP,
+    )
+
+    /**
+     * One Dolphin expression: "@(Select+`Button Y`)" (hotkey form) or "`Select` & `Button Y`"; the first
+     * alternative (before "|"), its buttons held together. "+" inside backticks belongs to the name.
+     */
     private fun dolCombo(expr: String?): IntArray? {
-        val first = expr?.split('|')?.firstOrNull()?.trim()?.ifEmpty { null } ?: return null
-        val keys = first.split('&').map { it.replace("`", "").replace("(", "").replace(")", "").trim().substringAfterLast(':') }
-            .filter { it.isNotEmpty() && !it.startsWith("!") }
-            .map { dolNames[it] ?: return null }
+        val e = expr?.trim()?.ifEmpty { null } ?: return null
+        val tokens = ArrayList<String>()
+        val cur = StringBuilder()
+        var quoted = false
+        for (c in e) {
+            when {
+                c == '`' -> quoted = !quoted
+                !quoted && c == '|' -> break
+                !quoted && (c == '+' || c == '&') -> { tokens += cur.toString(); cur.clear() }
+                !quoted && (c == '@' || c == '(' || c == ')' || c == '!') -> Unit
+                else -> cur.append(c)
+            }
+        }
+        tokens += cur.toString()
+        val keys = tokens.map { it.trim().substringAfterLast(':') }.filter { it.isNotEmpty() }
+            .map { dolNames[it] ?: dolAxes[it] ?: return null }
         return keys.toIntArray().takeIf { it.isNotEmpty() }
     }
 
