@@ -35,7 +35,8 @@ object EmuConfig {
         Kind.AZAHAR -> azKeys.keys
         Kind.MELON -> melonKeys.keys
         Kind.DOLPHIN -> dolKeys.keys
-        Kind.ARMSX -> setOf(Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.FAST)
+        Kind.ARMSX -> setOf(Hotkeys.Act.MENU, Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.SLOT,
+            Hotkeys.Act.FAST, Hotkeys.Act.SPEED_DOWN, Hotkeys.Act.RESET, Hotkeys.Act.FPS)
         Kind.PPSSPP -> ppKeys.keys
         Kind.STENZEK, null -> null
     }
@@ -260,9 +261,12 @@ object EmuConfig {
         return when {
             "load" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.LOAD
             "save" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.SAVE
-            ("next" in n || "increase" in n) && "slot" in n -> Hotkeys.Act.SLOT
+            ("next" in n || "increase" in n || "cycle" in n) && "slot" in n -> Hotkeys.Act.SLOT
             ("prev" in n || "decrease" in n) && "slot" in n -> Hotkeys.Act.SLOT_PREV
             "fastforward" in n || "turbo" in n -> Hotkeys.Act.FAST
+            "slowdown" in n || "slowmotion" in n || "decreasespeed" in n -> Hotkeys.Act.SPEED_DOWN
+            "speedup" in n || "increasespeed" in n -> Hotkeys.Act.SPEED_UP
+            "osd" in n || "fps" in n -> Hotkeys.Act.FPS
             "rewind" in n -> Hotkeys.Act.REWIND
             "pausemenu" in n || n == "menu" || "openmenu" in n -> Hotkeys.Act.MENU
             "pause" in n -> Hotkeys.Act.PAUSE
@@ -287,6 +291,8 @@ object EmuConfig {
             val act = actOfName(k.removeSuffix(".keycode")) ?: return@forEach
             val key = v[k]?.takeIf { it > 0 } ?: return@forEach
             val mod = v["$k.mod"]?.takeIf { it > 0 && it != key }
+            // "close game" (back to the list) beats "quit app" for Hugminn's "quit game"
+            if (act in m && !(act == Hotkeys.Act.EXIT && "close" in k)) return@forEach
             m[act] = if (mod != null) intArrayOf(mod, key) else intArrayOf(key)
         }
         diag = "ARMSX: " + l.joinToString("\n")
