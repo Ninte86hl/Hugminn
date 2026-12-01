@@ -166,19 +166,35 @@ object EmuShortcuts {
         // the controller's id in front of each button, as the file has it
         val dev = Regex("<string>([0-9a-zA-Z]+)/(\\+?Button|[+-]Axis)\\d+").find(text)?.groupValues?.get(1) ?: return null
         val nether = !pkg.startsWith("com.github.stenzek.duckstation")
-        val names = mapOf(
+        // the ones it surely has (added if missing); every other hotkey of its own that stands for one of
+        // Hugminn's actions is set too (menu, reset, rewind, speed, slots – whatever this version names them)
+        val sure = mapOf(
             Hotkeys.Act.SAVE to "Quick Save", Hotkeys.Act.LOAD to "Quick Load",
             Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward", Hotkeys.Act.PAUSE to "TogglePause",
         )
+        val names = LinkedHashMap<String, Hotkeys.Act>()
+        Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).forEach { m ->
+            val n = m.groupValues[1]
+            val act = EmuConfig.actOfName(n) ?: return@forEach
+            // closing and the FPS stay Hugminn's own
+            if (act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in names.values) names[n] = act
+        }
+        sure.forEach { (act, n) -> if (act !in names.values) names[n] = act }
+        // the D-pad as its axes, the way the file writes it
+        fun bind(code: Int) = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> "-Axis16"; KeyEvent.KEYCODE_DPAD_DOWN -> "+Axis16"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "-Axis15"; KeyEvent.KEYCODE_DPAD_RIGHT -> "+Axis15"
+            else -> "Button$code"
+        }
         val s = standard()
         var t = text
-        names.forEach { (act, n) ->
-            val value = "$dev/Button$sel &amp; $dev/Button${s.getValue(act)[1]}"
+        names.forEach { (n, act) ->
+            val value = "$dev/Button$sel &amp; $dev/${bind(s.getValue(act)[1])}"
             val re = Regex("(<set name=\"Hotkeys/${Regex.escape(n)}\">)(.*?)(</set>)", RegexOption.DOT_MATCHES_ALL)
             t = if (re.containsMatchIn(t)) t.replace(re) { m -> m.groupValues[1] + "\n        <string>$value</string>\n    " + m.groupValues[3] }
             else t.replace("</map>", "    <set name=\"Hotkeys/$n\">\n        <string>$value</string>\n    </set>\n</map>")
         }
-        return t to names.keys
+        return t to names.values.toSet()
     }
 
     // ---- PPSSPP (controls.ini, [ControlMapping] "Save State = 10-109:10-103") ----

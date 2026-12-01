@@ -267,7 +267,7 @@ object EmuConfig {
     }
 
     /** Turns an emulator's action name into one of Hugminn's (null = not one Hugminn shows). */
-    private fun actOfName(n0: String): Hotkeys.Act? {
+    fun actOfName(n0: String): Hotkeys.Act? {
         val n = n0.lowercase().replace(" ", "").replace("_", "").replace("-", "")
         return when {
             "load" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.LOAD
