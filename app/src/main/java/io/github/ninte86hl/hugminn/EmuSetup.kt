@@ -68,7 +68,7 @@ object EmuSetup {
             val m64 = M64Layer.active(ctx, pkg)
             val dolphin = DolphinMenu.isDolphin(pkg)
             val sets = when {
-                m64 -> M64Layer.fkeys.keys.toSet() - Hotkeys.Act.EXIT
+                m64 -> M64Layer.keysOf(pkg).keys.toSet() - Hotkeys.Act.EXIT
                 else -> plan.acts
             }
             val byHugminn = buildList {
