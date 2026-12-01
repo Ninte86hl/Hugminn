@@ -144,6 +144,10 @@ class OwnSwitcher(private val svc: HugminnService) {
     private var menu: List<Pair<String, () -> Unit>>? = null
     val menuOpen get() = menu != null || help != null
     private var menuSel = 0
+    /** -1: the cards have the D-pad; 0…: the button in the bar below that ▼ moved to. */
+    private var barFocus = -1
+    /** The bar's buttons as drawn last: what each one does (A on the focused one runs it). */
+    private var barActs: List<() -> Unit> = emptyList()
 
     /** What reading Android's task list found (for feedback reports). */
     @Volatile var diag = ""
@@ -318,6 +322,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         closedAt = SystemClock.uptimeMillis()
         hat.stop()
         menu = null
+        barFocus = -1
         help = null
         val r = root
         root = null
@@ -557,6 +562,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         val m = menu
         if (m != null) {
             when (code) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {}
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> menuSel = (menuSel - 1).coerceAtLeast(0)
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1 -> menuSel = (menuSel + 1).coerceAtMost(m.lastIndex)
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
@@ -570,6 +576,20 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
             renderBar()
             return
+        }
+        // ▼ moves into the bar of buttons, ◀ ▶ pick one there, A presses it, ▲ goes back to the cards
+        if (barFocus >= 0) {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { barFocus = (barFocus - 1).coerceAtLeast(0); renderBar(); return }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { barFocus = (barFocus + 1).coerceAtMost((barActs.size - 1).coerceAtLeast(0)); renderBar(); return }
+                KeyEvent.KEYCODE_DPAD_UP -> { barFocus = -1; carousel?.marked = true; renderBar(); return }
+                KeyEvent.KEYCODE_DPAD_DOWN -> return
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { barActs.getOrNull(barFocus)?.invoke(); return }
+            }
+        } else if (code == KeyEvent.KEYCODE_DPAD_DOWN && barActs.isNotEmpty() && (svc.prefs.switcherConsole || lower != null)) {
+            barFocus = barActs.indexOf(resumeAct).takeIf { it >= 0 } ?: 0
+            carousel?.marked = false
+            renderBar(); return
         }
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> move(-1)
@@ -926,6 +946,58 @@ class OwnSwitcher(private val svc: HugminnService) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    private val resumeAct: () -> Unit = { openSelected() }
+
+    /**
+     * One button of the bar below, in the tile look of the design: [on] = filled like a switched-on tile (the main one),
+     * [focused] = the D-pad is on it (frame), [danger] = a red edge (closes things).
+     */
+    private fun barButton(key: Int?, label: String, on: Boolean, focused: Boolean, danger: Boolean = false, small: Boolean = false, act: () -> Unit) = LinearLayout(svc).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val wdp = svc.resources.displayMetrics.widthPixels / svc.resources.displayMetrics.density
+        val large = !small && wdp >= 630
+        val h = svc.dp(if (small) 34 else if (large) 48 else 42)
+        val fillOn = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
+        val pixel = Look.pixel(svc)
+        val r = h / 2f
+        val edge = if (danger) 0xFFE5484D.toInt() else pal.tileEdge
+        background = when {
+            on -> rounded(fillOn, 999f)
+            pal.dots && !danger -> DotOutline(pal.tile, r, svc.dp(2).toFloat(), pal.outline)
+            pixel -> Look.shape(svc, true, pal.tile, svc.dp(8).toFloat(), svc.dp(2), if (danger) edge else pal.outline)
+            else -> rounded(pal.tile, 999f, if (edge != 0) svc.dp(if (danger) 2 else 1) else 0, edge)
+        }
+        if (focused) foreground = rounded(0, 999f, svc.dp(3), if (on) pal.onSurface else pal.primary)
+        setPadding(svc.dp(if (key != null) 6 else 16), 0, svc.dp(if (large) 18 else 14), 0)
+        if (key != null) {
+            val chip = Glyphs.chip(svc, svc.prefs, pal, key, if (small) 18 else if (large) 28 else 24)
+            // on a filled button the glyph sits on a dark round, so it never vanishes in the fill
+            if (on) addView(FrameLayout(svc).apply {
+                background = rounded(pal.surface, 999f); setPadding(svc.dp(2), svc.dp(2), svc.dp(2), svc.dp(2))
+                addView(chip)
+            }) else addView(chip)
+        }
+        addView(text(label, if (small) 12f else if (large) 16f else 14f, if (on) onColor(fillOn) else pal.onSurface, bold = on).apply { maxLines = 1; setPadding(svc.dp(if (key != null) 8 else 0), 0, 0, 0) })
+        isClickable = true
+        setOnClickListener { act() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, h).apply { marginStart = svc.dp(5); marginEnd = svc.dp(5) }
+    }
+
+    /** The normal bar: switch · resume · quit · options · back – the same buttons in every view. */
+    private fun mainButtons(b: LinearLayout, a: RecentApp, small: Boolean) {
+        val acts = mutableListOf<Pair<Int?, Pair<String, () -> Unit>>>()
+        if (apps.size > 1) acts += KeyEvent.KEYCODE_DPAD_LEFT to (tr("Wechseln") to { move(if (sel < apps.lastIndex) 1 else -1) })
+        acts += KeyEvent.KEYCODE_BUTTON_A to (resumeLabel(a) to resumeAct)
+        acts += KeyEvent.KEYCODE_BUTTON_X to (t("Beenden", "Quit") to { closeSelected() })
+        acts += KeyEvent.KEYCODE_BUTTON_Y to (t("Optionen", "Options") to { openMenu() })
+        acts += KeyEvent.KEYCODE_BUTTON_B to (tr("Zurück") to { close(back = true) })
+        barActs = acts.map { it.second.second }
+        if (barFocus > barActs.lastIndex) barFocus = barActs.lastIndex
+        acts.forEachIndexed { i, (k, la) ->
+            b.addView(barButton(k, la.first, on = la.second === resumeAct, focused = i == barFocus, small = small, act = la.second))
+        }
+    }
+
     /** "Resume game" for emulators, "Resume app" for everything else. */
     private fun resumeLabel(a: RecentApp?) = if (a != null && Apps.typeOf(a.pkg) != AppType.APP) t("Spiel fortsetzen", "Resume game") else t("App fortsetzen", "Resume app")
 
@@ -1031,11 +1103,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 val a = apps.getOrNull(sel)
                 if (a == null) b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), small = true))
                 else {
-                    if (apps.size > 1) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln"), small = true))
-                    b.addView(mainHint(resumeLabel(a), small = true))
-                    b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen"), small = true))
-                    b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen"), small = true))
-                    b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), small = true))
+                    b.background = null
+                    mainButtons(b, a, small = true)
                 }
                 return
             }
@@ -1043,30 +1112,20 @@ class OwnSwitcher(private val svc: HugminnService) {
         val m = menu
         val a = apps.getOrNull(sel)
         if (m != null) {
-            // one option at a time, large; the others as dots below it (◀ ▶ or L1 R1 move on)
+            // the options as the same row of buttons (◀ ▶ pick, A runs, B back); scrolls along when they don't fit
             menuSel = menuSel.coerceIn(0, (m.size - 1).coerceAtLeast(0))
-            val big = true
-            fun arrow(s: String, d: Int) = text(s, if (big) 22f else 18f, if ((d < 0 && menuSel > 0) || (d > 0 && menuSel < m.lastIndex)) pal.onSurface else pal.outline, bold = true).apply {
-                setPadding(svc.dp(10), svc.dp(4), svc.dp(10), svc.dp(4))
-                setOnClickListener { key(if (d < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+            b.gravity = Gravity.CENTER
+            val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+            m.forEachIndexed { i, (label, run) ->
+                val danger = label == tr("Alle anderen schließen") || label == t("Spiel sauber beenden", "Quit game cleanly")
+                row.addView(barButton(null, label, on = i == menuSel, focused = false, danger = danger && i != menuSel, small = lower != null) {
+                    menu = null; renderBar(); run()
+                })
             }
-            val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-            val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
-            row.addView(arrow("‹", -1))
-            row.addView(text(m.getOrNull(menuSel)?.first ?: "", if (big) 19f else 16f, pal.onPrimaryContainer, bold = true).apply {
-                maxLines = 1
-                setPadding(svc.dp(22), svc.dp(8), svc.dp(22), svc.dp(8))
-                background = Look.shape(svc, Look.pixel(svc), pal.primaryContainer, svc.dp(22).toFloat())
-                setOnClickListener { key(KeyEvent.KEYCODE_BUTTON_A) }
-            })
-            row.addView(arrow("›", 1))
-            col.addView(row)
-            if (m.size > 1) col.addView(text(m.indices.joinToString("  ") { if (it == menuSel) "●" else "○" }, if (big) 11f else 9f, pal.onSurfaceVariant).apply {
-                gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, 0)
-            })
-            b.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Ausführen")))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
+            row.addView(barButton(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), on = false, focused = false, small = lower != null) { menu = null; renderBar() })
+            val scroll = android.widget.HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+            b.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            scroll.post { row.getChildAt(menuSel)?.let { c -> scroll.smoothScrollTo((c.left - (scroll.width - c.width) / 2).coerceAtLeast(0), 0) } }
             return
         }
         if (a == null) {
@@ -1081,11 +1140,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (svc.prefs.switcherConsole) {
             // console style: the bar holds only the buttons, centred and a bit larger
             b.gravity = Gravity.CENTER
-            if (apps.size > 1) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln"), big = true))
-            b.addView(mainHint(resumeLabel(a), big = true))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen"), big = true))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen"), big = true))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), big = true))
+            mainButtons(b, a, small = false)
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
