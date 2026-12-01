@@ -300,6 +300,7 @@ class MainActivity : Activity() {
         typeface = Look.font(this@MainActivity, pixel, true)
         setPadding(d(16), 0, d(16), 0)
         stateListAnimator = null
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         setOnClickListener { click() }
         setOnFocusChangeListener { v, f ->
             v.foreground = if (f) Look.shape(this@MainActivity, pixel, 0, d(20).toFloat(), d(3), pal.primary) else null
@@ -1038,7 +1039,7 @@ class MainActivity : Activity() {
     }
 
     private fun hintBar(): View = text(
-        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w ⓘ Erklärung  ·  L1 R1 Reiter  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w ⓘ explanation  ·  L1 R1 tabs  ·  B quit") },
+        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w ⓘ Erklärung  ·  L1 R1 Bereich  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w ⓘ explanation  ·  L1 R1 area  ·  B quit") },
         12f, pal.onSurfaceVariant,
     ).apply { setPadding(d(20), d(4), d(20), d(8)); gravity = Gravity.CENTER_HORIZONTAL }
 
@@ -1076,11 +1077,11 @@ class MainActivity : Activity() {
         if (rail) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(d(16), d(14), d(8), d(12))
+                setPadding(d(12), d(8), d(10), d(8))
             }
-            col.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(12); bottomMargin = d(6) })
+            col.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(14); bottomMargin = d(4) })
             pages.forEach { col.addView(areaRow(it), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4) }) }
-            col.addView(keyChip("R1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(12); topMargin = d(10) })
+            col.addView(keyChip("R1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(14); topMargin = d(8) })
             // only the icons; the names come out over the settings for a moment (L1/R1, a tap) –
             // the settings themselves never move or get laid out again
             railView = ScrollView(this).apply {
@@ -1101,8 +1102,8 @@ class MainActivity : Activity() {
         area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (rail) {
             val stack = android.widget.FrameLayout(this)
-            stack.addView(area, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = d(76); rightMargin = d(16) })
-            stack.addView(railView, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            stack.addView(area, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = d(RAIL_NARROW); rightMargin = d(16) })
+            stack.addView(railView, android.widget.FrameLayout.LayoutParams(d(RAIL_NARROW), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
             body.addView(stack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
             railOpen(false)
         } else body.addView(area, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT).apply { marginStart = d(4); marginEnd = d(4) })
@@ -1132,6 +1133,9 @@ class MainActivity : Activity() {
     private fun railOpen(on: Boolean) {
         val r = railView ?: return
         areaTiles.filter { it.list }.forEach { it.label?.visibility = if (on) View.VISIBLE else View.GONE }
+        // fixed widths: the column never depends on how its rows measure themselves
+        val w = d(if (on) RAIL_WIDE else RAIL_NARROW)
+        r.layoutParams?.let { if (it.width != w) { it.width = w; r.layoutParams = it } }
         r.removeCallbacks(railClose)
         if (on) r.postDelayed(railClose, 1600)
     }
@@ -1144,7 +1148,7 @@ class MainActivity : Activity() {
         val label = text(t(pg.de, pg.en), 15f, pal.onSurfaceVariant, bold = true).apply { setPadding(d(12), 0, 0, 0); maxLines = 2 }
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(d(14), d(11), d(12), d(11))
+            setPadding(d(16), d(9), d(12), d(9))
             isFocusable = false
             addView(icon)
             addView(label)
@@ -1376,6 +1380,8 @@ class MainActivity : Activity() {
         internal const val REQ_BACKDROP = 43
         internal const val REQ_COCOON = 44
         const val EXTRA_PICK_BACKDROP = "pickBackdrop"
+        private const val RAIL_NARROW = 76
+        private const val RAIL_WIDE = 250
     }
 
 }
