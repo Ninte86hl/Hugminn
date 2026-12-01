@@ -164,7 +164,8 @@ object EmuShortcuts {
 
     private fun stenzek(pkg: String, text: String): Pair<String, Set<Hotkeys.Act>>? {
         // the controller's id in front of each button, as the file has it
-        val dev = Regex("<string>([0-9a-zA-Z]+)/(\\+?Button|[+-]Axis)\\d+").find(text)?.groupValues?.get(1) ?: return null
+        val dev = Regex("<string>([^<>/]+)/(\\+?Button|[+-]Axis)\\d+").find(text)?.groupValues?.get(1)
+            ?: return null.also { why = "kein Controller-Eintrag (…/Button…) in den Hotkeys: " + Regex("name=\"Hotkeys/[^\"]+\"[^<]*<string>[^<]*").findAll(text).take(3).joinToString(" | ") { it.value } }
         val nether = !pkg.startsWith("com.github.stenzek.duckstation")
         // the ones it surely has (added if missing); every other hotkey of its own that stands for one of
         // Hugminn's actions is set too (menu, reset, rewind, speed, slots – whatever this version names them)
@@ -211,7 +212,9 @@ object EmuShortcuts {
         )
         val s = standard()
         val lines = text.split('\n').toMutableList()
-        val sec = lines.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 } ?: return null
+        // a file without the section (nothing mapped yet): it's added
+        val sec = lines.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 }
+            ?: run { lines += ""; lines += "[ControlMapping]"; lines.lastIndex }
         names.forEach { (act, n) ->
             val line = "$n = $dev-$sel:$dev-${s.getValue(act)[1]}"
             val at = lines.indexOfFirst { it.trim().startsWith("$n ") || it.trim().startsWith("$n=") }
@@ -232,7 +235,7 @@ object EmuShortcuts {
             val a = list.optJSONObject(i)?.optJSONObject("assignment") ?: continue
             if (a.optString("type") == "chord") { tpl = a; break }
         }
-        tpl ?: return null
+        tpl ?: return null.also { why = "kein Zwei-Tasten-Kürzel als Vorlage – bitte in melonDS eins mit zwei Tasten belegen" }
         val names = mapOf(
             Hotkeys.Act.SAVE to "QUICK_SAVE", Hotkeys.Act.LOAD to "QUICK_LOAD", Hotkeys.Act.FAST to "FAST_FORWARD",
             Hotkeys.Act.REWIND to "REWIND", Hotkeys.Act.RESET to "RESET", Hotkeys.Act.MENU to "PAUSE",
@@ -303,11 +306,14 @@ object EmuShortcuts {
      * wrong. Blocking (root).
      */
     /** A file changed as a whole: its state before kept in Hugminn's own folder, put back when off. */
+    @Volatile private var why = ""
+
     private fun setWhole(ctx: Context, pkg: String, file: String, text: String, w: Int, on: Boolean): String? {
+        why = ""
         val copy = java.io.File(ctx.filesDir, "emu-orig/$pkg")
         if (on) {
             val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); else -> melon(text) }
-                ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt") }
+                ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt · $file · ${why.ifEmpty { text.take(300).replace('\n', ' ') }}") }
             copy.parentFile?.mkdirs(); copy.writeText(text)
             if (!writeText(ctx, file, r.first)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
             prefs(ctx).edit().putString("keysOrig_$pkg", "{}").apply()

@@ -89,12 +89,19 @@ object EmuTest {
     private var device = -1
     private const val SOURCE = 0x501
 
-    private fun pad(): Int = InputDevice.getDeviceIds().firstOrNull { id ->
+    fun pad(): Int = InputDevice.getDeviceIds().firstOrNull { id ->
         InputDevice.getDevice(id)?.let { !it.isVirtual && (it.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD } == true
     } ?: -1
 
-    /** The keys of a shortcut pressed together, held a moment, let go (in order, like a hand). */
-    private fun press(svc: HugminnService, keys: IntArray, holdMs: Long = 200) {
+    @Volatile private var curPkg = ""
+
+    /**
+     * The keys of a shortcut pressed together, held a moment, let go (in order, like a hand). What Hugminn
+     * does itself (FPS, closing, Dolphin's pause and reset) it does directly: keys pressed this way reach
+     * the emulator, but not Hugminn's own key watch.
+     */
+    private fun press(svc: HugminnService, keys: IntArray, holdMs: Long = 200, act: Hotkeys.Act? = null) {
+        if (act != null && ShortcutFeedback.runOwn(svc, curPkg, act)) { Thread.sleep(400); return }
         keys.forEach { M64Layer.inject(svc, it, device, SOURCE, "down", "test") }
         Thread.sleep(keys.size * 110L + holdMs)
         keys.reversed().forEach { M64Layer.inject(svc, it, device, SOURCE, "up", "test") }
@@ -103,7 +110,8 @@ object EmuTest {
 
     private fun combo(svc: HugminnService, pkg: String, a: Hotkeys.Act): IntArray? =
         Hotkeys.comboOf(svc, pkg, a).takeIf { it.isNotEmpty() }
-            ?: EmuShortcuts.standard()[a]?.takeIf { a == Hotkeys.Act.FPS || a == Hotkeys.Act.EXIT || (M64Layer.active(svc, pkg) && M64Layer.fkeys.containsKey(a)) }
+            ?: EmuShortcuts.standard()[a]?.takeIf { a == Hotkeys.Act.FPS || a == Hotkeys.Act.EXIT || (M64Layer.active(svc, pkg) && M64Layer.fkeys.containsKey(a))
+                || (DolphinMenu.isDolphin(pkg) && (a == Hotkeys.Act.PAUSE || a == Hotkeys.Act.RESET)) }
 
     private fun alive(pkg: String) = !Root.exec("pidof $pkg").isNullOrBlank()
 
@@ -126,6 +134,7 @@ object EmuTest {
         running = true
         synchronized(results) { results.clear() }
         device = pad()
+        curPkg = pkg
         val name = Apps.label(svc, pkg)
         note("Start: $name ($pkg) · Hugminn im Spiel=${svc.prefs.shortcutFeedback} · Controller=$device")
         Notice.show(svc, t("Kürzel-Test läuft – bitte nichts drücken", "Shortcut test running – please press nothing"), ms = 3_000)
@@ -136,17 +145,17 @@ object EmuTest {
         // FPS: Hugminn's own display on, then off again
         combo(svc, pkg, Hotkeys.Act.FPS)?.let { k ->
             val before = svc.overlay.isShown
-            press(svc, k); Thread.sleep(600)
+            press(svc, k, act = Hotkeys.Act.FPS); Thread.sleep(600)
             val after = svc.overlay.isShown
             note("FPS: " + if (after != before) "✓ Anzeige umgeschaltet" else "✗ Anzeige unverändert")
-            if (after != before) { press(svc, k); Thread.sleep(400) }
+            if (after != before) { press(svc, k, act = Hotkeys.Act.FPS); Thread.sleep(400) }
         }
 
         // pause: the picture stands still (if it moved before), then on again
         combo(svc, pkg, Hotkeys.Act.PAUSE)?.takeIf { still() }?.let { k ->
             val a = shot(svc); Thread.sleep(700); val b = shot(svc)
             val moving = diff(a, b)
-            press(svc, k); Thread.sleep(900)
+            press(svc, k, act = Hotkeys.Act.PAUSE); Thread.sleep(900)
             val c = shot(svc); Thread.sleep(700); val d = shot(svc)
             val paused = diff(c, d)
             note("Pause: " + when {
@@ -155,7 +164,7 @@ object EmuTest {
                 paused < 0.3f -> "✓ Bild steht (vorher ${"%.1f".format(moving)}, danach ${"%.2f".format(paused)})"
                 else -> "✗ Bild läuft weiter (vorher ${"%.1f".format(moving)}, danach ${"%.1f".format(paused)})"
             })
-            press(svc, k); Thread.sleep(900)
+            press(svc, k, act = Hotkeys.Act.PAUSE); Thread.sleep(1_500)
         } ?: note("Pause: – kein Kürzel")
 
         // fast forward: the frame rate goes up, then back
@@ -184,6 +193,11 @@ object EmuTest {
                 files.isNotEmpty() -> "? neue Dateien, keine sicher ein Spielstand: ${files.take(3).joinToString()}"
                 else -> "✗ keine Datei geschrieben (oder in einem Ordner, den Hugminn nicht kennt)"
             })
+            if (states.isEmpty()) {
+                // where it might have gone: everything written anywhere on the cards in the last 2 minutes
+                val recent = Root.execLong("find /storage/emulated/0 /storage/*-* -type f -mmin -2 2>/dev/null | grep -v -i -E '/Android/data/io.github|log|cache|thumb|/DCIM/|Screenshots|\\.tmp' | head -n 10 | tr '\\n' '\\t'", 20_000)
+                note("   zuletzt geschriebene Dateien: " + (recent?.replace('\t', ' · ')?.ifBlank { "keine" } ?: "?"))
+            }
         } ?: note("Speichern: – kein Kürzel")
         combo(svc, pkg, Hotkeys.Act.LOAD)?.takeIf { still() }?.let { k ->
             Thread.sleep(2_000)
@@ -215,7 +229,7 @@ object EmuTest {
         // reset: the picture jumps
         combo(svc, pkg, Hotkeys.Act.RESET)?.takeIf { still() }?.let { k ->
             val a = shot(svc)
-            press(svc, k); Thread.sleep(2_000)
+            press(svc, k, act = Hotkeys.Act.RESET); Thread.sleep(2_000)
             val b = shot(svc)
             val d = diff(a, b)
             note("Neustart: " + if (d < 0) "? kein Bildschirmfoto" else if (d > 3f) "✓ Bild verändert (${"%.1f".format(d)}) – bitte selbst prüfen" else "? kaum verändert (${"%.1f".format(d)})")
@@ -227,7 +241,7 @@ object EmuTest {
 
         // close last: the emulator is gone after a while (RetroArch saves first)
         combo(svc, pkg, Hotkeys.Act.EXIT)?.takeIf { still() }?.let { k ->
-            press(svc, k)
+            press(svc, k, act = Hotkeys.Act.EXIT)
             Thread.sleep(if (RetroArch.isRa(pkg)) 8_500 else 4_500)
             note("Beenden: " + if (!alive(pkg)) "✓ geschlossen" else "✗ läuft noch")
         } ?: note("Beenden: – nicht getestet (Spiel nicht mehr vorne)")
