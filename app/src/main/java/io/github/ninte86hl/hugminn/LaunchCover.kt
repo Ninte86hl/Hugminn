@@ -72,11 +72,25 @@ object LaunchCover {
      * stays until the game really runs, then fades away – Cocoon's own effect, just longer. The emulator's
      * own logo and first flashes stay behind it.
      */
-    fun show(svc: HugminnService, pkg: String, rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
-        if (view != null && inFront(svc, pkg)) return
-        hide(now = true)
-        if (!on(svc)) return
+    private var preRoot: FrameLayout? = null
+
+    /** Cocoon just wrote its start log: black over everything at once (show() fills in the picture). */
+    fun pre(svc: HugminnService) {
+        if (!on(svc) || view != null) return
         val root = keyCatcher(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
+        if (!add(svc, root, takeKeys = true)) return
+        preRoot = root
+        // no start after all (Cocoon wrote something else): away again
+        svc.ui.postDelayed({ if (view === root && preRoot === root) { preRoot = null; hide() } }, 1_500)
+    }
+
+    fun show(svc: HugminnService, pkg: String, rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
+        val early = preRoot?.takeIf { view === it }
+        preRoot = null
+        if (early == null && view != null && inFront(svc, pkg)) return
+        if (early == null) hide(now = true)
+        if (!on(svc)) { if (early != null) hide(); return }
+        val root = early ?: keyCatcher(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
         val logo = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.55f }
         val cover = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.55f }
         fun load() {
@@ -98,10 +112,19 @@ object LaunchCover {
         }
         root.addView(logo, FrameLayout.LayoutParams(0, 0))
         root.addView(cover, FrameLayout.LayoutParams(0, 0))
-        if (!add(svc, root, takeKeys = true)) return
+        if (early != null) {
+            // already up: the pictures fade in, and their places are set now
+            logo.alpha = 0f; cover.alpha = 0f
+            logo.animate().alpha(0.55f).setDuration(180).start(); cover.animate().alpha(0.55f).setDuration(180).start()
+            root.requestLayout()
+        } else if (!add(svc, root, takeKeys = true)) return
         CocoonMute.on(svc, "launch")
         // the emulator's own logo still runs a moment after it's in front (RetroArch about 0.7 s)
-        val hold = if (RetroArch.isRa(pkg)) 1_250L else 450L
+        val hold = when {
+            RetroArch.isRa(pkg) -> 1_800L
+            DolphinMenu.isDolphin(pkg) -> 1_300L
+            else -> 900L
+        }
         watch(svc, root, 6_000, hold) { inFront(svc, pkg) }
     }
 
