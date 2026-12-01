@@ -11,6 +11,11 @@ import android.widget.TextView
 object Notice {
     private var view: View? = null
 
+    /** Only in test builds: what Hugminn does in the background, for finding faults (normal builds stay quiet). */
+    fun debug(svc: HugminnService, text: String) {
+        if (runCatching { svc.packageManager.getPackageInfo(svc.packageName, 0).versionName }.getOrNull()?.contains("test") == true) show(svc, text, corner = true)
+    }
+
     fun show(svc: HugminnService, text: String, corner: Boolean = false) = svc.ui.post {
         val wm = svc.getSystemService(WindowManager::class.java)
         view?.let { runCatching { wm.removeViewImmediate(it) } }
