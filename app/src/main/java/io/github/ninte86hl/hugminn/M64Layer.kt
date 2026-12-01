@@ -13,7 +13,7 @@ object M64Layer {
     private const val SEL = KeyEvent.KEYCODE_BUTTON_SELECT
 
     /** Hugminn's action → the hidden key M64Plus AE gets for it. */
-    private val fkeys = linkedMapOf(
+    val fkeys = linkedMapOf(
         Hotkeys.Act.MENU to KeyEvent.KEYCODE_F1, Hotkeys.Act.SAVE to KeyEvent.KEYCODE_F2, Hotkeys.Act.LOAD to KeyEvent.KEYCODE_F3,
         Hotkeys.Act.SLOT to KeyEvent.KEYCODE_F4, Hotkeys.Act.SLOT_PREV to KeyEvent.KEYCODE_F5, Hotkeys.Act.FAST to KeyEvent.KEYCODE_F6,
         Hotkeys.Act.RESET to KeyEvent.KEYCODE_F7, Hotkeys.Act.PAUSE to KeyEvent.KEYCODE_F8, Hotkeys.Act.SPEED_UP to KeyEvent.KEYCODE_F9,
