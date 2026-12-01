@@ -100,16 +100,25 @@ object M64Layer {
 
     @Volatile private var selDown = false
     private val holding = HashMap<Int, Int>()
+    @Volatile private var fastOn = false
 
     /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
     private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
         val apk = ctx.applicationInfo.sourceDir
+        val fifo = KeyInject.FIFO
+        val pid = KeyInject.PID
         injector.execute {
             val t0 = android.os.SystemClock.uptimeMillis()
             val r = runCatching {
-                Root.execNow("CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode 2>&1 | tail -n 1")
+                // the injector running in the background: just one line into its pipe (a few ms); otherwise start it
+                // (about a second, once) – the pipe is only written while the reader is alive, so nothing blocks
+                Root.execNow("[ -p $fifo ] || mkfifo -m 600 $fifo; " +
+                    "if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo pipe; " +
+                    "else (CLASSPATH='$apk' setsid app_process /system/bin ${KeyInject::class.java.name} serve >/dev/null 2>&1 &); " +
+                    "sleep 1.2; if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo gestartet; " +
+                    "else CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode 2>&1 | tail -n 1; fi; fi")
             }.getOrElse { it.toString() }
             Glyphs.note("m64: $what → ${KeyEvent.keyCodeToString(code)} $mode · gerät=$device · $r · ${android.os.SystemClock.uptimeMillis() - t0} ms")
         }
@@ -120,6 +129,7 @@ object M64Layer {
     fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
         val pkg = svc.foregroundPkg
         if (!active(svc, pkg)) {
+            fastOn = false
             if (isM64(pkg) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
             selDown = false; return false
         }
@@ -141,10 +151,13 @@ object M64Layer {
             if (act == null) { Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false }
             swallowed += c
             val f = fkeys.getValue(act)
-            // fast forward runs while the button is held; everything else is one press
-            val hold = act == Hotkeys.Act.FAST
-            if (hold) holding[c] = f
-            inject(svc, f, e.deviceId, e.source, if (hold) "down" else "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
+            // fast forward: on with one press, off with the next (M64Plus AE runs it while its key is down)
+            if (act == Hotkeys.Act.FAST) {
+                fastOn = !fastOn
+                inject(svc, f, e.deviceId, e.source, if (fastOn) "down" else "up", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
+                return true
+            }
+            inject(svc, f, e.deviceId, e.source, "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
             return true
         }
         if (e.action == KeyEvent.ACTION_UP && c in swallowed) {

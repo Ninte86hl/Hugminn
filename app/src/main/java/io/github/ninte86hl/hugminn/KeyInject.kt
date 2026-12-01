@@ -13,25 +13,52 @@ import android.view.KeyEvent
  *   app_process … io.github.ninte86hl.hugminn.KeyInject <keycode> <deviceId> <source> <tap|down|up>
  */
 object KeyInject {
+    const val FIFO = "/data/local/tmp/hugminn_keys"
+    const val PID = "/data/local/tmp/hugminn_keys.pid"
+
     @JvmStatic
     fun main(args: Array<String>) {
+        // "serve": stays running and reads "<keycode> <device> <source> <mode>" lines from a pipe – a key
+        // then takes a few ms instead of the second app_process needs to start
+        if (args.firstOrNull() == "serve") { serve(); return }
         val code = args.getOrNull(0)?.toIntOrNull() ?: return
-        val device = args.getOrNull(1)?.toIntOrNull() ?: 0
-        val source = args.getOrNull(2)?.toIntOrNull() ?: 0x501
-        val mode = args.getOrNull(3) ?: "tap"
-        // InputManagerGlobal (Android 14+) or InputManager (before)
-        val im = runCatching { Class.forName("android.hardware.input.InputManagerGlobal").getMethod("getInstance").invoke(null) }.getOrNull()
-            ?: Class.forName("android.hardware.input.InputManager").getMethod("getInstance").invoke(null)
-        val inject = im.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
-        val t0 = SystemClock.uptimeMillis()
-        fun send(action: Int, repeat: Int) {
-            val e = KeyEvent(t0, SystemClock.uptimeMillis(), action, code, repeat, 0, device, 0, 0, source)
-            inject.invoke(im, e, 0)
-        }
-        // a held button: emulators that want a button held (M64Plus AE's menu, load …) see repeat 10
-        if (mode == "tap" || mode == "down") send(KeyEvent.ACTION_DOWN, 10)
-        if (mode == "tap") Thread.sleep(60)
-        if (mode == "tap" || mode == "up") send(KeyEvent.ACTION_UP, 0)
+        send(code, args.getOrNull(1)?.toIntOrNull() ?: 0, args.getOrNull(2)?.toIntOrNull() ?: 0x501, args.getOrNull(3) ?: "tap")
         println("ok")
+    }
+
+    private val im by lazy {
+        // InputManagerGlobal (Android 14+) or InputManager (before)
+        runCatching { Class.forName("android.hardware.input.InputManagerGlobal").getMethod("getInstance").invoke(null) }.getOrNull()
+            ?: Class.forName("android.hardware.input.InputManager").getMethod("getInstance").invoke(null)
+    }
+    private val injectMethod by lazy { im.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType) }
+
+    private fun send(code: Int, device: Int, source: Int, mode: String) {
+        val t0 = SystemClock.uptimeMillis()
+        fun key(action: Int, repeat: Int) =
+            injectMethod.invoke(im, KeyEvent(t0, SystemClock.uptimeMillis(), action, code, repeat, 0, device, 0, 0, source), 0)
+        // a held button: emulators that want a button held (M64Plus AE's menu, load …) see repeat 10
+        if (mode == "tap" || mode == "down") key(KeyEvent.ACTION_DOWN, 10)
+        if (mode == "tap") Thread.sleep(60)
+        if (mode == "tap" || mode == "up") key(KeyEvent.ACTION_UP, 0)
+    }
+
+    private fun serve() {
+        java.io.File(PID).writeText(android.os.Process.myPid().toString())
+        var last = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - last < 30 * 60_000L) {
+            // opening blocks until Hugminn writes; a closed writer ends the read, then it opens again
+            runCatching {
+                java.io.File(FIFO).bufferedReader().use { r ->
+                    while (true) {
+                        val l = r.readLine() ?: break
+                        val p = l.trim().split(' ')
+                        val code = p.getOrNull(0)?.toIntOrNull() ?: continue
+                        runCatching { send(code, p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0x501, p.getOrNull(3) ?: "tap") }
+                        last = SystemClock.uptimeMillis()
+                    }
+                }
+            }.onFailure { Thread.sleep(500) }
+        }
     }
 }
