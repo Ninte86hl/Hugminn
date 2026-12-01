@@ -31,7 +31,7 @@ object StartTiming {
         fun step() {
             val now = SystemClock.uptimeMillis() - t0
             if (front < 0 && svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) == pkg) front = now
-            if (game < 0 && front >= 0 && CocoonSync.inMenu(svc, pkg) == false) game = now
+            if (game < 0 && front >= 0 && CocoonArt.inMenu(svc, pkg) == false) game = now
             if ((game >= 0 && now - game > 0) || now > 15_000) {
                 Glyphs.note("zeitmessung start: ${if (pressAt == t0) "A gedrückt in $pressPkg 0 ms · " else ""}Cocoon-Startlog ${logOff} ms · erkannt $seen ms · Emulator vorne $front ms · Spielbildschirm $game ms ($pkg)")
                 return
