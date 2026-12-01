@@ -574,8 +574,8 @@ class MainActivity : Activity() {
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
         row(hk, t("Anzeigen im Spiel", "Signs in games"),
-            t("Hugminn: in jedem Emulator dieselbe Anzeige oben rechts (gespeichert/geladen mit Platz, Speicherplatz, Vorspulen mit ⏩ oben links, Pause, Neustart, Tempo) – die eigenen Meldungen der Emulatoren schaltet Hugminn dafür ab (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; laufende Emulatoren beim nächsten Mal). Emulator: jeder zeigt seine eigenen Meldungen, Hugminn bleibt still. Den Speicherplatz zählt Hugminn selbst ab 0.",
-                "Hugminn: the same sign top right in every emulator (saved/loaded with slot, save slot, fast forward with ⏩ top left, pause, reset, speed) – Hugminn turns the emulators' own messages off for it (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; running ones next time). Emulator: each shows its own messages, Hugminn stays quiet. Hugminn counts the slot itself from 0."),
+            t("Hugminn: in jedem Emulator dieselbe kurze Anzeige oben rechts für Speichern, Laden, Pause, Neustart, Beenden und Vorspulen (⏩ bleibt oben links, solange es läuft). Das FPS-Kürzel schaltet Hugminns eigene Leistungsanzeige. Die eigenen Meldungen der Emulatoren schaltet Hugminn dafür ab (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; laufende beim nächsten Mal). Emulator: jeder zeigt seine eigenen Meldungen, Hugminn bleibt still.",
+                "Hugminn: the same short sign top right in every emulator for save, load, pause, reset, close and fast forward (⏩ stays top left while it runs). The FPS shortcut switches Hugminn's own performance display. Hugminn turns the emulators' own messages off for it (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; running ones next time). Emulator: each shows its own messages, Hugminn stays quiet."),
             { if (prefs.shortcutFeedback) "Hugminn" else "Emulator" }) {
             prefs.shortcutFeedback = !prefs.shortcutFeedback
             thread {
