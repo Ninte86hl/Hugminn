@@ -481,6 +481,7 @@ class MainActivity : Activity() {
         pal = Palette(this)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.surface))
         window.statusBarColor = pal.surface
+        hideStatusBar()
         window.navigationBarColor = pal.surface
         buttons.clear()
         // the five areas first, in their order
@@ -1213,6 +1214,19 @@ class MainActivity : Activity() {
     private fun closeHelpScreen() {
         runCatching { helpScreen?.dismiss() }
         helpScreen = null
+    }
+
+    /** No Android status bar inside Hugminn's settings (a swipe from the top brings it back for a moment). */
+    private fun hideStatusBar() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.let {
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(android.view.WindowInsets.Type.statusBars())
+        } else @Suppress("DEPRECATION") window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBar()
     }
 
     override fun onPause() {
