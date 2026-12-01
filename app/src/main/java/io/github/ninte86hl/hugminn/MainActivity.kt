@@ -123,6 +123,7 @@ class MainActivity : Activity() {
     private fun switchTab(dir: Int) {
         val i = pages.indexOfFirst { it.id == mainOf(page) }.coerceAtLeast(0)
         showPage(pages[(i + dir + pages.size) % pages.size].id)
+        railOpen(true)
     }
 
     /** Waits for the buttons of a shortcut: everything held together counts, once they are let go. */
@@ -1018,17 +1019,19 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(d(16), d(14), d(8), d(12))
             }
-            col.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(d(6), 0, 0, d(10))
-                addView(keyChip("L1"))
-                addView(text(t("Bereich", "Area"), 12f, pal.onSurfaceVariant).apply { setPadding(d(8), 0, d(8), 0) })
-                addView(keyChip("R1"))
-            })
+            col.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(12); bottomMargin = d(6) })
             pages.forEach { col.addView(areaRow(it), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4) }) }
-            body.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(col) },
-                LinearLayout.LayoutParams(d(if (wDp >= 760) 240 else 200), LinearLayout.LayoutParams.MATCH_PARENT))
-        }
+            col.addView(keyChip("R1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(12); topMargin = d(10) })
+            // only the icons; the names come out over the settings for a moment (L1/R1, a tap) –
+            // the settings themselves never move or get laid out again
+            railView = ScrollView(this).apply {
+                isFocusable = false
+                isVerticalScrollBarEnabled = false
+                setBackgroundColor(pal.surface)
+                elevation = d(6).toFloat()
+                addView(col)
+            }
+        } else railView = null
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (rail) {
             val title = text("", 20f, pal.onSurface, bold = true).apply { setPadding(d(20), d(14), d(20), 0) }
@@ -1036,8 +1039,13 @@ class MainActivity : Activity() {
             area.addView(title)
         } else railTitle = null
         area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        if (rail) body.addView(area, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = d(16) })
-        else body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
+        if (rail) {
+            val stack = android.widget.FrameLayout(this)
+            stack.addView(area, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = d(76); rightMargin = d(16) })
+            stack.addView(railView, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            body.addView(stack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            railOpen(false)
+        } else body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
         if (!dual) { closeHelpScreen(); helpTitle = null; helpBody = null }
         if (!dual) {
             // no lower screen: the notes stay on their pages
@@ -1057,6 +1065,17 @@ class MainActivity : Activity() {
     }
 
     /** The area tiles shown (left column or lower screen) – restyled on a page change, not rebuilt. */
+    private var railView: ScrollView? = null
+    private val railClose = Runnable { railOpen(false) }
+
+    /** Names of the areas in the left column on or off (only the column changes). */
+    private fun railOpen(on: Boolean) {
+        val r = railView ?: return
+        areaTiles.filter { it.list }.forEach { it.label?.visibility = if (on) View.VISIBLE else View.GONE }
+        r.removeCallbacks(railClose)
+        if (on) r.postDelayed(railClose, 1600)
+    }
+
     private class AreaTile(val id: String, val box: View, val icon: IconView, val label: TextView?, val list: Boolean = false)
 
     /** One area as a list entry (one screen, like Cocoon): icon and name; a tap opens it. */
@@ -1069,7 +1088,7 @@ class MainActivity : Activity() {
             isFocusable = false
             addView(icon)
             addView(label)
-            setOnClickListener { showPage(pg.id) }
+            setOnClickListener { showPage(pg.id); railOpen(true) }
         }
         areaTiles += AreaTile(pg.id, row, icon, label, list = true)
         return row
