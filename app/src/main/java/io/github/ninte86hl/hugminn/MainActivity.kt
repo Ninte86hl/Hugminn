@@ -164,20 +164,17 @@ class MainActivity : Activity() {
     private val pages = listOf(
         Page("keys", IconView.Kind.GAMEPAD, "Tasten", "Buttons"),
         Page("look", IconView.Kind.PALETTE, "Design", "Design"),
-        Page("swcc", IconView.Kind.SCREEN, "Switcher & Control Center", "Switcher & Control Center"),
-        Page("play", IconView.Kind.PLAY, "Spielen", "Playing"),
+        Page("switcher", IconView.Kind.REFRESH, "Game Switcher", "Game Switcher"),
+        Page("cc", IconView.Kind.SUN, "Control Center", "Control Center"),
+        Page("perf", IconView.Kind.FAN, "Leistung & Lüfter", "Performance & fan"),
+        Page("play", IconView.Kind.SCREEN, "Companion & Medien", "Companion & media"),
         Page("system", IconView.Kind.GEAR, "System", "System"),
     )
 
     /** Pages behind a › row of an area; B goes back to the area. */
     private val subPages = listOf(
         Page("hotkeys", IconView.Kind.GAMEPAD, "Emulator-Kürzel", "Emulator shortcuts", "keys"),
-        Page("keysMore", IconView.Kind.GAMEPAD, "Mehr", "More", "keys"),
         Page("lookMore", IconView.Kind.PALETTE, "Anpassen", "Customise", "look"),
-        Page("swccMore", IconView.Kind.SCREEN, "Mehr", "More", "swcc"),
-        Page("profiles", IconView.Kind.FAN, "Profile pro App", "Profiles per app", "play"),
-        Page("playMore", IconView.Kind.PLAY, "Mehr", "More", "play"),
-        Page("systemMore", IconView.Kind.GEAR, "Mehr", "More", "system"),
     )
 
     private fun pageById(id: String) = pages.firstOrNull { it.id == id } ?: subPages.firstOrNull { it.id == id } ?: pages.first()
@@ -187,15 +184,13 @@ class MainActivity : Activity() {
 
     /** Which page a section belongs to (by its title). */
     private fun pageOf(title: String): String = when (title) {
-        tr("Home-Taste"), t("Zusatztasten", "Extra buttons") -> "keys"
-        t("Externer Controller", "External controller") -> "keysMore"
+        tr("Home-Taste"), t("Zusatztasten", "Extra buttons"), t("Controller & Bildschirme", "Controller & screens") -> "keys"
         t("Tastenkürzel", "Emulator shortcuts") -> "hotkeys"
-        tr("Darstellung"), t("Hintergrund", "Background") -> "look"
-        "Game Switcher", "Control Center" -> "swcc"
-        t("Zweiter Bildschirm (Companion)", "Second screen (companion)") -> "play"
-        "Cocoon" -> "playMore"
-        t("Profile pro App", "Profiles per app") -> "profiles"
-        t("Verknüpfungen", "Shortcuts") -> "systemMore"
+        tr("Darstellung") -> "look"
+        "Game Switcher" -> "switcher"
+        "Control Center" -> "cc"
+        t("Profile pro App", "Profiles per app"), t("Im Launcher", "In the launcher") -> "perf"
+        t("Zweiter Bildschirm (Companion)", "Second screen (companion)"), "Cocoon" -> "play"
         else -> "system"
     }
 
@@ -524,14 +519,14 @@ class MainActivity : Activity() {
                     { prefs.extraKey(code, long).label }) { prefs.setExtraKey(code, long, cycle(actions, prefs.extraKey(code, long))) }
         link(ex, t("Emulator-Kürzel", "Emulator shortcuts"), t("Welche Tasten im Emulator was tun – Hugminn zeigt sie im Game Switcher (Y → Tastenkürzel)",
             "Which buttons do what in the emulator – Hugminn shows them in the game switcher (Y → Shortcuts)"), target = "hotkeys")
-        val ga = advanced("keys", ex)
+        val ga = section(t("Controller & Bildschirme", "Controller & screens"))
         if (two) row(ga, t("Startbildschirm bei zwei Bildschirmen", "Home with two screens"),
             t("Wohin „Startbildschirm“ führt, wenn oben und unten Apps laufen", "Where “Home” goes when apps run on both screens"),
             { if (prefs.homeOnTop) t("Immer oben", "Always top") else t("Bildschirm mit Fokus", "Screen with focus") }) { prefs.homeOnTop = !prefs.homeOnTop }
         if (Device.noSticks) row(ga, t("Doppelklick testen", "Test the double click"),
             t("Zeigt, was die Taste beim Doppelklick wirklich sendet, und schickt es als Bericht", "Shows what the button really sends on a double click, and sends it as a report"),
             { t("Starten", "Start") }) { startActivity(Intent(this, DeviceTestActivity::class.java).putExtra("double", true)) }
-        val padSec = section(t("Externer Controller", "External controller"))
+        val padSec = ga
         row(padSec, t("Home-Taste am Controller", "Home button on a controller"),
             t("Die Home-/Guide-Taste eines Bluetooth- oder USB-Controllers (z. B. 8BitDo) wirkt wie die Home-Taste des Geräts",
                 "The Home/Guide button of a Bluetooth or USB controller (e.g. 8BitDo) works like the handheld's Home button"),
@@ -623,9 +618,6 @@ class MainActivity : Activity() {
             { prefs.focusStyle.label }) {
             prefs.focusStyle = cycle(FocusStyle.values().toList(), prefs.focusStyle)
         }
-        if (prefs.uiStyle != UiStyle.DOTS) row(la, tr("Farben der Anzeigen"), tr("Färbt CPU, GPU, Leistung, RAM und Temperatur nach Auslastung"), { prefs.gaugePalette.label }) {
-            prefs.gaugePalette = cycle(GaugePalette.values().toList(), prefs.gaugePalette)
-        }
         val gl = section(tr("Tastensymbole"), "lookMore")
         val combos = GlyphStyle.values().flatMap { st -> listOf(st to false, st to true) }
         row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten.",
@@ -669,12 +661,6 @@ class MainActivity : Activity() {
         row(sw, t("Bild im Switcher", "Picture in the switcher"), t("Welches Artwork aus dem Medien-Ordner (Cocoon, ES-DE …) die Spiele zeigen.", "Which artwork from the media folder (Cocoon, ES-DE …) the games show."),
             { when (prefs.switcherArt) { 1 -> t("Großes Bild", "Big picture"); 2 -> "Logo"; else -> "Cover" } }) { prefs.switcherArt = cycle(listOf(0, 1, 2), prefs.switcherArt) }
             .showIf { kind() == 0 }
-        row(sw, t("Spiel pausieren", "Pause the game"), t("Solange Control Center oder Game Switcher offen sind, hält das Spiel dahinter an (auch der Ton) und läuft danach weiter.",
-            "While the Control Center or the game switcher is open, the game behind it pauses (sound too) and goes on afterwards."),
-            { if (prefs.pauseInCc && prefs.pauseInSwitcher) tr("An") else if (!prefs.pauseInCc && !prefs.pauseInSwitcher) tr("Aus") else t("Teils", "Partly") }) {
-            val on = !(prefs.pauseInCc && prefs.pauseInSwitcher)
-            prefs.pauseInCc = on; prefs.pauseInSwitcher = on
-        }
         if (two && Prefs.dualReady(this)) row(sw, t("Zweiter Bildschirm", "Second screen"),
             t("Name, Spiel, Tastenhinweise und Tastenkürzel des Emulators unten auf dem zweiten Bildschirm – oben bleibt mehr Platz für die Vorschaubilder",
                 "Name, game, button hints and the emulator's shortcuts on the second screen – more room for the previews up top"),
@@ -687,21 +673,26 @@ class MainActivity : Activity() {
             val svc = HugminnService.instance
             if (svc == null) notRunning() else svc.controlCenter.openForEditing()
         }
+        row(ccs, t("Spiel pausieren", "Pause the game"), t("Solange Control Center oder Game Switcher offen sind, hält das Spiel dahinter an (auch der Ton) und läuft danach weiter.",
+            "While the Control Center or the game switcher is open, the game behind it pauses (sound too) and goes on afterwards."),
+            { if (prefs.pauseInCc && prefs.pauseInSwitcher) tr("An") else if (!prefs.pauseInCc && !prefs.pauseInSwitcher) tr("Aus") else t("Teils", "Partly") }) {
+            val on = !(prefs.pauseInCc && prefs.pauseInSwitcher)
+            prefs.pauseInCc = on; prefs.pauseInSwitcher = on
+        }
         if (two) row(ccs, t("Spielwechsler + Control Center", "Switcher + Control Center"),
             t("Öffnen beide zusammen (Aktion für die Home-Taste): wo das Control Center hinkommt – der Spielwechsler nimmt den anderen Bildschirm. Steuerkreuz über den Rand wechselt zwischen beiden",
                 "Open together (an action for the Home button): where the Control Center goes – the switcher takes the other screen. The D-pad past the edge moves between them"),
             { if (prefs.ccLower) t("Control Center unten", "Control Center below") else t("Control Center oben", "Control Center on top") }) { prefs.ccLower = !prefs.ccLower }
-        val swa = advanced("swcc", ccs)
+        val swa = sw
         row(swa, t("Letzten Stand zeigen", "Show the last picture"), t("Das Bildschirmfoto vom letzten Stand klein in der Ecke des gewählten Spiels (Konsolen-Ansicht).", "The screenshot of where you left off, small in the corner of the selected game (console view)."),
             { if (prefs.switcherLastShot) tr("An") else tr("Aus") }) { prefs.switcherLastShot = !prefs.switcherLastShot }
         row(swa, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
             prefs.autoSwitcher = !prefs.autoSwitcher
         }
-        if (two && Prefs.dualReady(this)) row(swa, t("Player auf dem zweiten Bildschirm", "Player on the second screen"),
-            t("Läuft oben Musik oder ein Video (Spotify, YouTube …), zeigt der untere Bildschirm Cover, Titel und Tasten – bei Videos nur den Titel. Den Balken antippen oder ziehen springt",
-                "While music or a video plays up top (Spotify, YouTube …), the lower screen shows cover, title and buttons – for videos only the title. Tap or drag the bar to jump"),
-            { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
-        row(swa, tr("LED-App"), tr("Wer die Farben der Stick-LEDs einstellt: Hugminn selbst (wie Retroids LED-Fenster) oder eine installierte LED-App"), {
+        if (prefs.uiStyle != UiStyle.DOTS) row(ccs, tr("Farben der Anzeigen"), tr("Färbt CPU, GPU, Leistung, RAM und Temperatur nach Auslastung"), { prefs.gaugePalette.label }) {
+            prefs.gaugePalette = cycle(GaugePalette.values().toList(), prefs.gaugePalette)
+        }
+        row(ccs, tr("LED-App"), tr("Wer die Farben der Stick-LEDs einstellt: Hugminn selbst (wie Retroids LED-Fenster) oder eine installierte LED-App"), {
             val cur = prefs.ledApp
             if (cur.isEmpty()) "Hugminn" else Apps.ledApps(this).firstOrNull { it.second == cur }?.first ?: tr("Nicht installiert")
         }) {
@@ -727,10 +718,12 @@ class MainActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_COCOON)
             }
         }
-        if (HugminnService.instance != null) link(cp, t("Profile pro App", "Profiles per app"),
-            t("Leistung und Lüfter, die sich Hugminn für einzelne Emulatoren, Spiele oder den Launcher merkt", "Performance and fan Hugminn remembers for single emulators, games or the launcher"), target = "profiles")
+        if (two && Prefs.dualReady(this)) row(cp, t("Player auf dem zweiten Bildschirm", "Player on the second screen"),
+            t("Läuft oben Musik oder ein Video (Spotify, YouTube …), zeigt der untere Bildschirm Cover, Titel und Tasten – bei Videos nur den Titel. Den Balken antippen oder ziehen springt",
+                "While music or a video plays up top (Spotify, YouTube …), the lower screen shows cover, title and buttons – for videos only the title. Tap or drag the bar to jump"),
+            { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
         if (CocoonSync.installed(this)) {
-            val co = advanced("play", cp, "Cocoon")
+            val co = section("Cocoon")
             if (Root.available()) row(co, t("Spielzeit an Cocoon geben", "Hand play time to Cocoon"),
                 t("Hugminn zeichnet auf, wie lange du spielst – auch zwei Spiele gleichzeitig auf beiden Bildschirmen – und trägt die Sitzungen in Cocoons Log-Pod ein, sobald ein Spiel beendet ist. " +
                     "Schalte dafür in Cocoon die eigene Game Session aus, sonst zählt es doppelt. Vorher sichert Hugminn Cocoons Datenbank einmal am Tag auf die SD-Karte (Cocoon/hugminn-backup).",
@@ -746,12 +739,13 @@ class MainActivity : Activity() {
         // Performance and fan per app (own page)
         HugminnService.instance?.let { svc ->
             val profiles = AppProfiles.all(svc)
+            val ls = section(t("Im Launcher", "In the launcher"))
             val ap = section(t("Profile pro App", "Profiles per app"))
             note(ap, t("Im Control Center bei Leistung oder Lüfter „Für … merken“ wählen, während das Spiel läuft – für den ganzen Emulator oder nur dieses Spiel: " +
                 "es startet dann immer mit diesem Profil, danach kommt die vorige Einstellung zurück. Ein Spielprofil geht vor dem des Emulators.",
                 "In the Control Center, choose “Remember for …” under performance or fan while the game runs – for the whole emulator or just this game: " +
                     "it then always starts with that profile, afterwards the previous setting comes back. A game's profile beats the emulator's."))
-            row(ap, t("Profil im Launcher", "Profile in the launcher"),
+            row(ls, t("Profil im Launcher", "Profile in the launcher"),
                 t("Im Launcher laufen immer die Leistung und der Lüfter unten – spart Akku zwischen den Spielen. Beim Start einer App ohne Profil kommt die vorige Einstellung zurück.",
                     "In the launcher the performance and fan below always apply – saves battery between games. An app without a profile gets the previous setting back."),
                 { if (svc.prefs.launcherProfile) tr("An") else tr("Aus") }) { svc.prefs.launcherProfile = !svc.prefs.launcherProfile }
@@ -759,7 +753,7 @@ class MainActivity : Activity() {
                 packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
                     ?.activityInfo?.packageName?.takeIf { it != "android" }
             }.getOrNull()
-            row(ap, t("Launcher", "Launcher"), t("Die App, die als Startbildschirm zählt", "The app that counts as the home screen"),
+            row(ls, t("Launcher", "Launcher"), t("Die App, die als Startbildschirm zählt", "The app that counts as the home screen"),
                 { svc.prefs.launcherPkg.ifBlank { null }?.let { Apps.label(this, it) }
                     ?: t("Automatisch", "Automatic") + (sysHome?.let { " (${Apps.label(this, it)})" } ?: "") }) {
                 val apps = Apps.labels(this).entries.map { it.key to it.value }.filter { it.second != packageName }
@@ -769,11 +763,11 @@ class MainActivity : Activity() {
                     .setItems(names.toTypedArray()) { _, i -> svc.prefs.launcherPkg = if (i == 0) "" else apps[i - 1].second; afterChange.forEach { it() } }
                     .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
             }.showIf { svc.prefs.launcherProfile }
-            if (Device.sys(svc, Device.perfKey) != null) row(ap, t("Leistung im Launcher", "Performance in the launcher"), null,
+            if (Device.sys(svc, Device.perfKey) != null) row(ls, t("Leistung im Launcher", "Performance in the launcher"), null,
                 { Device.perfProfiles[svc.prefs.launcherPerf] ?: svc.prefs.launcherPerf }) {
                 svc.prefs.launcherPerf = cycle(Device.perfProfiles.keys.toList(), svc.prefs.launcherPerf)
             }.showIf { svc.prefs.launcherProfile }
-            if (Device.sys(svc, "fan_mode") != null) row(ap, t("Lüfter im Launcher", "Fan in the launcher"), null,
+            if (Device.sys(svc, "fan_mode") != null) row(ls, t("Lüfter im Launcher", "Fan in the launcher"), null,
                 { Device.fanProfiles[svc.prefs.launcherFan] ?: svc.prefs.launcherFan }) {
                 svc.prefs.launcherFan = cycle(Device.fanProfiles.keys.toList(), svc.prefs.launcherFan)
             }.showIf { svc.prefs.launcherProfile }
@@ -801,6 +795,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        if (HugminnService.instance == null) section(t("Profile pro App", "Profiles per app")).addView(
+            text(t("Erst wenn Hugminn aktiv ist.", "Only once Hugminn is active."), 14f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(8)) })
 
         // ===== System =====
         val sys = section("System")
@@ -849,7 +846,7 @@ class MainActivity : Activity() {
         note(bk, tr("Öffnet auf GitHub eine neue Fehlermeldung, schon ausgefüllt mit Version, Gerät und dem letzten Fehler. ") +
             tr("Beschreib kurz, was passiert ist, und schick sie ab (dafür brauchst du ein GitHub-Konto)."))
         bk.addView(LinearLayout(this).apply { setPadding(0, 0, 0, d(6)); addView(button(tr("Fehler auf GitHub melden")) { reportBug() }) })
-        val sh = advanced("system", bk, t("Verknüpfungen", "Shortcuts"))
+        val sh = section(t("Verknüpfungen", "Shortcuts"))
         for (swi in listOf(false, true)) row(sh,
             if (swi) t("Spielwechsler auf den Startbildschirm", "Game switcher on the home screen") else t("Control Center auf den Startbildschirm", "Control Center on the home screen"),
             t("Öffnet es per Tippen, ohne Taste", "Opens it with a tap, no button needed"), { t("Hinzufügen", "Add") }) {
@@ -1049,9 +1046,8 @@ class MainActivity : Activity() {
             background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(20).toFloat())
             setPadding(d(16), d(8), d(16), d(8))
         }
-        root.addView(statusBox, LinearLayout.LayoutParams(minOf(d(600), resources.displayMetrics.widthPixels - d(40)), LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = d(6); bottomMargin = d(6) })
+        root.addView(statusBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(20); marginEnd = d(20); topMargin = d(6); bottomMargin = d(6) })
         // not stretched over a wide screen: at most ~600 dp, centred
-        val maxW = d(600)
         val body = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
         if (rail) {
             val col = LinearLayout(this).apply {
@@ -1072,10 +1068,11 @@ class MainActivity : Activity() {
             }
         } else railView = null
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // the area's name: in the middle of the screen, whether the column is open or not
         if (rail) {
-            val title = text("", 20f, pal.onSurface, bold = true).apply { setPadding(d(20), d(14), d(20), 0) }
+            val title = text("", 20f, pal.onSurface, bold = true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(d(20), d(10), d(20), d(2)) }
             railTitle = title
-            area.addView(title)
+            root.addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         } else railTitle = null
         area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (rail) {
@@ -1084,7 +1081,7 @@ class MainActivity : Activity() {
             stack.addView(railView, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
             body.addView(stack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
             railOpen(false)
-        } else body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
+        } else body.addView(area, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT).apply { marginStart = d(4); marginEnd = d(4) })
         if (!dual) { closeHelpScreen(); helpTitle = null; helpBody = null }
         if (!dual) {
             // no lower screen: the notes stay on their pages
@@ -1150,7 +1147,7 @@ class MainActivity : Activity() {
             setOnClickListener { showPage(pg.id) }
         }
         col.addView(box, LinearLayout.LayoutParams(d(iconDp * 2), d(iconDp * 2)))
-        val label = text(t(pg.de, pg.en).replace("Switcher & Control Center", "Switcher & CC"), 12f, pal.onSurfaceVariant, bold = true).apply {
+        val label = text(t(pg.de, pg.en), 11f, pal.onSurfaceVariant, bold = true).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, d(6), 0, 0)
             maxLines = 2
@@ -1188,7 +1185,7 @@ class MainActivity : Activity() {
         areaTiles.removeAll { it.label != null }
         val tiles = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; setPadding(0, 0, 0, d(8)) }
         tiles.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(20); marginEnd = d(6) })
-        pages.forEach { tiles.addView(areaTile(it, 28, true), LinearLayout.LayoutParams(d(92), LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        pages.forEach { tiles.addView(areaTile(it, 24, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
         tiles.addView(keyChip("R1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(20); marginStart = d(6) })
         box.addView(tiles, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         // where you are (only on a sub-page)
