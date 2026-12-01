@@ -43,13 +43,13 @@ object ShortcutFeedback {
     }
 
     /** One shortcut used: remember its effect and show it. [on] = the new fast forward state. */
-    fun act(svc: HugminnService, pkg: String, a: Hotkeys.Act, on: Boolean? = null) {
+    fun act(svc: HugminnService, pkg: String, a: Hotkeys.Act, on: Boolean? = null, force: Boolean = false) {
         val s = slot[pkg] ?: 0
         if (a == Hotkeys.Act.FAST) {
             fast[pkg] = on ?: !isFast(pkg)
             showBadge(svc, pkg)
         }
-        if (!enabled(svc)) return
+        if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
         val text = when (a) {
             Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; return }
