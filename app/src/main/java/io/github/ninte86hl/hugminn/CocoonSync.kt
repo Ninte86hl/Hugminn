@@ -981,8 +981,8 @@ object CocoonArt {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = svc.dp(14) }
         val w = Displays.wmFor(svc, display)
-        // Cocoon's launcher has its dock at the bottom: the pill sits in the gap above it
-        if (homeIsCocoon(svc)) runCatching { lp.y = (w.currentWindowMetrics.bounds.height() * 0.15f).toInt() }
+        // Cocoon's launcher: the pill sits at the top in the middle, between its profile and status capsules
+        if (homeIsCocoon(svc)) { lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; lp.y = svc.dp(8) }
         runCatching { w.addView(box, lp); pill = box; pillWm = w; pillKey = key }.onFailure { Crash.note(svc, it) }
     }
 
