@@ -51,7 +51,7 @@ object LaunchCover {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
-        runCatching { ctx.addView(root, lp); view = root; wm = ctx; forPkg = pkg }.onFailure { Crash.note(svc, it); return }
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; forPkg = pkg; FeedbackBubble.raise(svc) }.onFailure { Crash.note(svc, it); return }
         CocoonMute.on(svc, "launch")
         // away once the emulator is in front (a moment more, so its first picture is there), at most 6 s
         val t0 = android.os.SystemClock.uptimeMillis()

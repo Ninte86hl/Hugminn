@@ -134,8 +134,9 @@ object LaunchGuard {
                     if (ok && newRom != null && core != null) Thread {
                         // RetroArch is gone: until the new game is up the cover takes the keys (Cocoon behind it gets none)
                         svc.ui.post { keysToCover(true) }
+                        val t0 = android.os.SystemClock.uptimeMillis()
                         val r = start(svc, pkg, core, newRom)
-                        Glyphs.note("doppelstart: starte $newGame mit $core → $r")
+                        Glyphs.note("doppelstart: starte $newGame mit $core → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
                         if (r == "OK") {
                             // the companion shows the new game at once; the old game's minutes go to Cocoon, the new one's count from now
                             GameTitle.setKnown(pkg, newRom, newGame)
@@ -205,7 +206,7 @@ object LaunchGuard {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
-        runCatching { ctx.addView(root, lp); view = root; wm = ctx; root.requestFocus() }.onFailure { Crash.note(svc, it) }
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; root.requestFocus(); FeedbackBubble.raise(svc) }.onFailure { Crash.note(svc, it) }
     }
 
     /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
@@ -311,7 +312,7 @@ object LaunchGuard {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
         root.alpha = 0f
-        runCatching { ctx.addView(root, lp); change = root; changeWm = ctx; root.animate().alpha(1f).setDuration(200).start() }.onFailure { Crash.note(svc, it) }
+        runCatching { ctx.addView(root, lp); change = root; changeWm = ctx; root.animate().alpha(1f).setDuration(200).start(); FeedbackBubble.raise(svc) }.onFailure { Crash.note(svc, it) }
     }
 
     private fun hideChange() {

@@ -63,6 +63,16 @@ object FeedbackBubble {
         start(svc, display)
     }
 
+    /**
+     * Another Hugminn window just came up (companion, start picture, game change …): the button goes back on
+     * top of it, on the screen it is on – it must never be hidden (test builds).
+     */
+    fun raise(svc: HugminnService) {
+        if (goNow == null || view == null) return
+        val on = shownOn.takeIf { it >= 0 } ?: home(svc)
+        svc.ui.postDelayed({ if (view != null) place(svc, on) }, 60)
+    }
+
     private fun report(svc: HugminnService): (() -> Unit)? = runCatching {
         val c = Class.forName("io.github.ninte86hl.hugminn.Feedback")
         val inst = c.getField("INSTANCE").get(null)
