@@ -70,7 +70,14 @@ object DolphinMenu {
     fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, failed: () -> Unit) {
         Thread {
             // open it, unless it's open already (a toggle would close it)
-            if (!open(svc, pkg)) toggleMenu(svc, e)
+            // Dolphin opens its menu with Back; its menu shortcut as the second way
+            if (!open(svc, pkg)) {
+                svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                var t = 0
+                while (t < 8 && !open(svc, pkg)) { Thread.sleep(100); t++ }
+                Glyphs.note("dolphin: Menü mit Zurück · offen=${open(svc, pkg)}")
+                if (!open(svc, pkg)) toggleMenu(svc, e)
+            }
             var n: AccessibilityNodeInfo? = null
             val until = System.currentTimeMillis() + 2500
             while (n == null && System.currentTimeMillis() < until) { Thread.sleep(120); n = find(svc, pkg, a) }
@@ -84,7 +91,7 @@ object DolphinMenu {
             Thread.sleep(450)
             if (a == Hotkeys.Act.EXIT) { svc.ui.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }, 900); return@Thread }
             // the menu still open: close it again
-            if (find(svc, pkg, Hotkeys.Act.EXIT) != null) toggleMenu(svc, e)
+            if (open(svc, pkg)) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         }.start()
     }
 }
