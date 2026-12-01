@@ -75,6 +75,12 @@ object Hotkeys {
     private fun saveOwn(ctx: Context, pkg: String, m: Map<Act, IntArray>) =
         prefs(ctx).edit().putString("keys_$pkg", m.entries.joinToString(",") { "${it.key.name}=${it.value.joinToString("+")}" }).apply()
 
+    /** All shortcuts at once (read from the emulator's own settings); actions not in [m] become unset. */
+    fun setAll(ctx: Context, pkg: String, m: Map<Act, IntArray>) {
+        saveOwn(ctx, pkg, Act.values().associateWith { m[it] ?: intArrayOf() })
+        prefs(ctx).edit().putInt("mode_$pkg", Mode.OWN.ordinal).apply()
+    }
+
     /** Sets one action's keys (empty = not set); the layout becomes this emulator's own. */
     fun setKeys(ctx: Context, pkg: String, act: Act, keys: IntArray) {
         if (mode(ctx, pkg) != Mode.OWN) setMode(ctx, pkg, Mode.OWN)

@@ -361,6 +361,37 @@ class MainActivity : Activity() {
     /** Label and explanation of each focusable button (rows; plain buttons get their own label). */
     private val helpOf = HashMap<Button, Pair<String, String?>>()
 
+    /**
+     * A small file picker through the root service (so `Android/data` works too, whatever file manager
+     * is installed): folders open, a file is chosen; ".." goes up, B closes it.
+     */
+    private fun browse(dir: String, picked: (String) -> Unit) {
+        thread {
+            val items = EmuConfig.list(dir)
+            runOnUiThread {
+                if (items == null) {
+                    Toast.makeText(this, t("Ordner nicht lesbar", "Folder not readable"), Toast.LENGTH_SHORT).show()
+                    if (dir != "/storage/emulated/0") browse("/storage/emulated/0", picked)
+                    return@runOnUiThread
+                }
+                val up = dir.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" }
+                val names = (if (dir != "/") listOf("..") else emptyList()) + items
+                android.app.AlertDialog.Builder(this)
+                    .setTitle(dir)
+                    .setItems(names.map { if (it == "..") "⬆  .." else if (it.endsWith("/")) "📁  " + it.trimEnd('/') else "📄  $it" }.toTypedArray()) { _, i ->
+                        val n = names[i]
+                        when {
+                            n == ".." -> browse(up, picked)
+                            n.endsWith("/") -> browse(dir.trimEnd('/') + "/" + n.trimEnd('/'), picked)
+                            else -> picked(dir.trimEnd('/') + "/" + n)
+                        }
+                    }
+                    .setNegativeButton(t("Abbrechen", "Cancel"), null)
+                    .show()
+            }
+        }
+    }
+
     /** Next value – or the previous one while ◀ is pressed. */
     private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur) + if (reverse) -1 else 1).mod(list.size)]
 
@@ -550,6 +581,27 @@ class MainActivity : Activity() {
             val cur = hotkeyEmu?.takeIf { it in emus } ?: emus.first()
             hotkeyEmu = cur
             row(hk, t("Emulator", "Emulator"), t("◀ ▶ wechselt den Emulator", "◀ ▶ switches the emulator"), { "◀  " + Apps.label(this, hotkeyEmu ?: cur) + "  ▶" }) { switchEmu(1) }
+            // the emulator's own settings file: read the shortcuts from there (root, also in Android/data)
+            row(hk, t("Einstellungsdatei", "Settings file"), t("Wo der Emulator seine Einstellungen ablegt. Hugminn liest daraus nur die Tastenkürzel, ändert aber nichts.",
+                "Where the emulator keeps its settings. Hugminn only reads the shortcuts from it and changes nothing."),
+                { EmuConfig.path(this, hotkeyEmu ?: cur)?.substringAfterLast('/') ?: t("Wählen", "Choose") }) {
+                val e = hotkeyEmu ?: cur
+                val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage/emulated/0"
+                browse(start) { f -> EmuConfig.setPath(this, e, f); afterChange.forEach { it() } }
+            }.showIf { EmuConfig.supported(hotkeyEmu ?: cur) && Root.available() }
+            row(hk, t("Aus Emulator übernehmen", "Take over from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und trägt sie hier ein.",
+                "Reads the shortcuts from the settings file and enters them here."),
+                { t("Übernehmen", "Take over") }) {
+                val e = hotkeyEmu ?: cur
+                thread {
+                    val n = runCatching { EmuConfig.import(this, e) }.getOrDefault(-1)
+                    runOnUiThread {
+                        afterChange.forEach { it() }
+                        Toast.makeText(this, if (n < 0) t("Einstellungsdatei nicht lesbar – bitte den richtigen Ordner wählen", "Settings file not readable – please pick the right folder")
+                            else t("$n Tastenkürzel übernommen", "$n shortcuts taken over"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.showIf { EmuConfig.supported(hotkeyEmu ?: cur) && Root.available() }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {
