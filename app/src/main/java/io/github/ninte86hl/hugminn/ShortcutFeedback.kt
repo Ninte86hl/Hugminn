@@ -112,6 +112,17 @@ object ShortcutFeedback {
         return true
     }
 
+    /** What Hugminn does itself for [a] (as its shortcut would), for the shortcut test. false = nothing of its own. */
+    fun runOwn(svc: HugminnService, pkg: String, a: Hotkeys.Act): Boolean = when {
+        a == Hotkeys.Act.FPS -> { svc.ui.post { act(svc, pkg, a, force = true) }; true }
+        a == Hotkeys.Act.EXIT -> { svc.ui.post { closed(svc); closeBehind(svc, pkg) }; true }
+        DolphinMenu.isDolphin(pkg) && (a == Hotkeys.Act.PAUSE || a == Hotkeys.Act.RESET) -> {
+            val e = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A, 0, 0, EmuTest.pad(), 0, 0, 0x501)
+            svc.ui.post { DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {} }; true
+        }
+        else -> false
+    }
+
     /**
      * Closing: home at once with the system's own animation; the emulator is closed behind it once it has
      * written its saves – RetroArch after its save interval (Hugminn sets it to 5 s), the others a moment
