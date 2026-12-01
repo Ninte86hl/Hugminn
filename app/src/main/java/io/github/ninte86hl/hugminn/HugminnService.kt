@@ -490,7 +490,7 @@ class HugminnService : AccessibilityService() {
                 switcher.isOpen -> switcher.onKey(ev)
                 // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored);
                 // otherwise a used emulator shortcut only shows its sign
-                else -> M64Layer.onKey(this, event).also { if (!it) ShortcutFeedback.onKey(this, event) }
+                else -> (M64Layer.onKey(this, event) || ShortcutFeedback.take(this, event)).also { if (!it) ShortcutFeedback.onKey(this, event) }
             }
         } catch (t: Throwable) {
             Crash.note(this, t)
