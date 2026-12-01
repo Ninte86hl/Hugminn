@@ -574,8 +574,9 @@ class MainActivity : Activity() {
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
         row(hk, t("Übergang", "Transition"),
-            t("Ein kurzes Bild beim Starten eines Spiels, bis der Emulator da ist, und beim Beenden über ein Kürzel, bis der Launcher zurück ist. Schlicht: der Spielname auf ruhigem Hintergrund. Mit Bild: dahinter das Spielbild, verschwommen.",
-                "A short picture when a game starts, until the emulator is there, and when it's closed by a shortcut, until the launcher is back. Simple: the game's name on a calm background. With picture: the game's picture behind it, blurred."),
+            t("Beim Start eines Spiels wird der Bildschirm kurz schwarz, bis der Emulator da ist. Beim Beenden über ein Kürzel fällt das Bild wie bei einer alten Röhre zu einer Linie und einem Punkt zusammen, bis der Launcher zurück ist. Beim Wechsel im Game Switcher: Bild und Name des neuen Spiels.",
+                "When a game starts the screen goes black for a moment until the emulator is there. When it's closed by a shortcut the picture collapses into a line and a dot like an old tube until the launcher is back. When switching in the Game Switcher: the new game's picture and name."),
+
             { prefs.transition.label }) { prefs.transition = Transition.values()[(prefs.transition.ordinal + 1) % Transition.values().size] }
         row(hk, t("FPS-Kürzel zeigt", "FPS shortcut shows"),
             t("Was das FPS-Kürzel im Spiel ein- und ausschaltet: nur die Bildrate als kleine Zahl oder die volle Leistungsanzeige mit allen gewählten Werten. Die Ecke ist die der Leistungsanzeige.",

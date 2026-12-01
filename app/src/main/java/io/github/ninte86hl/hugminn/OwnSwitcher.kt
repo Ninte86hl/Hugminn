@@ -397,6 +397,9 @@ class OwnSwitcher(private val svc: HugminnService) {
         close(back = false)
         if (!e.isGame) { svc.packageManager.getLaunchIntentForPackage(e.pkg)?.let { svc.startApp(it) }; return }
         if (!History.canStart(e) || !Root.available()) { Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return }
+        // the new game's picture and name until it's there
+        if (!RetroArch.isRa(e.pkg) || Root.exec("pidof ${Root.quote(e.pkg)}", 1_000).isNullOrBlank())
+            LaunchCover.showArt(svc, e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
         thread {
             val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
             if (alive && RetroArch.isRa(e.pkg)) { svc.ui.post { LaunchGuard.askSwitch(svc, e.pkg, e) }; return@thread }
