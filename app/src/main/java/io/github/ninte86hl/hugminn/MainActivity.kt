@@ -1004,11 +1004,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(d(16), d(10), d(16), d(6))
         }
-        fun chip(s: String) = text(s, 12f, pal.onSurfaceVariant, bold = true).apply {
-            background = Look.shape(this@MainActivity, pixel, 0, d(6).toFloat(), d(1), pal.outline)
-            setPadding(d(6), d(1), d(6), d(1))
-        }
-        row.addView(chip("L1"))
+        row.addView(keyChip("L1"))
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         var curView: View? = null
         pages.forEach { pg ->
@@ -1028,16 +1024,26 @@ class MainActivity : Activity() {
             addView(tabs)
         }
         row.addView(hs, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = d(6); marginEnd = d(6) })
-        row.addView(chip("R1"))
+        row.addView(keyChip("R1"))
         // the current tab in the middle of the bar
         hs.post { curView?.let { v -> hs.smoothScrollTo((v.left + v.width / 2 - hs.width / 2).coerceAtLeast(0), 0) } }
         return row
     }
 
-    private fun hintBar(): View = text(
-        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w Erklärung  ·  L1 R1 Bereich  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w explanation  ·  L1 R1 area  ·  B quit") },
-        12f, pal.onSurfaceVariant,
-    ).apply { setPadding(d(20), d(4), d(20), d(8)); gravity = Gravity.CENTER_HORIZONTAL }
+    /** The button hints with the glyphs of the chosen style and layout (like in the switcher). */
+    private fun hintBar(): View = LinearLayout(this).apply {
+        gravity = Gravity.CENTER
+        setPadding(d(16), d(4), d(16), d(8))
+        val sz = 20
+        fun gap(w: Int) = addView(View(this@MainActivity), LinearLayout.LayoutParams(d(w), 1))
+        fun label(s: String) = addView(text(s, 12f, pal.onSurfaceVariant).apply { setPadding(d(5), 0, 0, 0); maxLines = 1 })
+        fun chip(code: Int) = addView(Glyphs.chip(this@MainActivity, prefs, pal, code, sz))
+        addView(text("▲▼", 12f, pal.onSurfaceVariant, bold = true)); label(t("wählen", "select")); gap(16)
+        chip(KeyEvent.KEYCODE_DPAD_LEFT); gap(4); chip(KeyEvent.KEYCODE_BUTTON_A); label(t("ändern", "change")); gap(16)
+        chip(KeyEvent.KEYCODE_BUTTON_X); label(t("Erklärung", "explanation")); gap(16)
+        chip(KeyEvent.KEYCODE_BUTTON_L1); gap(4); chip(KeyEvent.KEYCODE_BUTTON_R1); label(t("Bereich", "area")); gap(16)
+        chip(KeyEvent.KEYCODE_BUTTON_B); label(t("zurück", "back"))
+    }
 
     /**
      * Tab bar on top, hints at the bottom, the settings in between with the help panel: on a second
@@ -1119,11 +1125,8 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun keyChip(s: String) = text(s, 12f, pal.onSurfaceVariant, bold = true).apply {
-        isSingleLine = true
-        background = Look.shape(this@MainActivity, pixel, 0, d(6).toFloat(), d(1), pal.outline)
-        setPadding(d(6), d(1), d(6), d(1))
-    }
+    private fun keyChip(s: String): View = Glyphs.chip(this, prefs, pal, if (s == "L1") KeyEvent.KEYCODE_BUTTON_L1 else KeyEvent.KEYCODE_BUTTON_R1, 20)
+
 
     /** The area tiles shown (left column or lower screen) – restyled on a page change, not rebuilt. */
     private var railView: ScrollView? = null
