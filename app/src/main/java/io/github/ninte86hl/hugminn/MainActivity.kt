@@ -392,8 +392,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private val testBuild by lazy { runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()?.contains("test") == true }
-
     /** Next value – or the previous one while ◀ is pressed. */
     private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur) + if (reverse) -1 else 1).mod(list.size)]
 
@@ -610,16 +608,23 @@ class MainActivity : Activity() {
                 val e = hotkeyEmu ?: cur
                 val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage"
                 browse(start) { f -> EmuConfig.setPath(this, e, f); afterChange.forEach { it() } }
-            }.showIf { Root.available() && (EmuConfig.supported(hotkeyEmu ?: cur) || testBuild) }
+            }.showIf { Root.available() }
             row(hk, t("Aus Emulator übernehmen", "Take over from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und trägt sie hier ein.",
                 "Reads the shortcuts from the settings file and enters them here."),
                 { t("Übernehmen", "Take over") }) {
                 val e = hotkeyEmu ?: cur
-                // not read yet (test builds): collect what the emulator stores, for the report
+                // not read yet: collect what the emulator stores – and offer to report it, so a later version can read it
                 if (!EmuConfig.supported(e)) {
                     thread {
                         runCatching { EmuConfig.scan(this, e) }
-                        runOnUiThread { Toast.makeText(this, t("Noch nicht unterstützt – Einstellungen für den Bericht gesammelt", "Not supported yet – settings collected for the report"), Toast.LENGTH_LONG).show() }
+                        runOnUiThread {
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle(Apps.label(this, e))
+                                .setMessage(t("Diesen Emulator kann Hugminn noch nicht lesen. Möchtest du ihn melden? Dann öffnet sich eine GitHub-Meldung mit den gefundenen Einstellungszeilen – du kannst sie vor dem Absenden prüfen.",
+                                    "Hugminn can't read this emulator yet. Do you want to report it? A GitHub report opens with the settings lines found – you can check them before sending."))
+                                .setPositiveButton(t("Melden", "Report")) { _, _ -> reportEmulator(e) }
+                                .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+                        }
                     }
                     return@row
                 }
@@ -631,7 +636,7 @@ class MainActivity : Activity() {
                             else t("$n Tastenkürzel übernommen", "$n shortcuts taken over"), Toast.LENGTH_LONG).show()
                     }
                 }
-            }.showIf { Root.available() && (EmuConfig.supported(hotkeyEmu ?: cur) || testBuild) }
+            }.showIf { Root.available() }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {
@@ -1380,6 +1385,33 @@ class MainActivity : Activity() {
                     Toast.makeText(this, tr("„Hugminn“ in der Liste einschalten"), Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /** A GitHub report for an emulator Hugminn can't read yet, with what [EmuConfig.scan] found. */
+    private fun reportEmulator(pkg: String) {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val emuVersion = runCatching { packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull() ?: "?"
+        val body = buildString {
+            appendLine(t("**Emulator, dessen Tastenkürzel Hugminn lesen soll**", "**Emulator whose shortcuts Hugminn should read**"))
+            appendLine("- ${Apps.label(this@MainActivity, pkg)} · `$pkg` · $emuVersion")
+            appendLine("- Hugminn $version · ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}")
+            appendLine()
+            appendLine(t("<!-- Welche Kürzel hast du im Emulator eingestellt? -->", "<!-- Which shortcuts did you set in the emulator? -->"))
+            appendLine()
+            appendLine(t("**Gefundene Einstellungen**", "**Settings found**"))
+            appendLine("```")
+            appendLine(EmuConfig.diag.take(5000))
+            appendLine("```")
+        }
+        val uri = android.net.Uri.parse("https://github.com/Ninte86hl/Hugminn/issues/new").buildUpon()
+            .appendQueryParameter("title", t("Emulator-Kürzel: ", "Emulator shortcuts: ") + Apps.label(this, pkg))
+            .appendQueryParameter("body", body.take(6500))
+            .build()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (t: Throwable) {
+            Toast.makeText(this, tr("Kein Browser gefunden"), Toast.LENGTH_LONG).show()
         }
     }
 
