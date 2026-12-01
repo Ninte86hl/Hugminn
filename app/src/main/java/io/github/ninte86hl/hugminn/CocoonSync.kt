@@ -788,7 +788,7 @@ object CocoonArt {
     private fun addWindow(svc: HugminnService, ctx: WindowManager, root: View, lp: WindowManager.LayoutParams, key: String) {
         CocoonMute.on(svc, "companion")
         root.alpha = 0f
-        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc) }
+        runCatching { ctx.addView(root, lp); view = root; wm = ctx; shownKey = key; root.animate().alpha(1f).setDuration(200).start(); wake(svc); FeedbackBubble.raise(svc) }
             .onFailure { Crash.note(svc, it) }
     }
 
