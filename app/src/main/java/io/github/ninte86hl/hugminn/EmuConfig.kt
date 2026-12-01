@@ -33,6 +33,7 @@ object EmuConfig {
         Hotkeys.Act.SAVE to listOf("input_save_state_btn"),
         Hotkeys.Act.LOAD to listOf("input_load_state_btn"),
         Hotkeys.Act.SLOT to listOf("input_state_slot_increase_btn"),
+        Hotkeys.Act.SLOT_PREV to listOf("input_state_slot_decrease_btn"),
         Hotkeys.Act.FAST to listOf("input_toggle_fast_forward_btn", "input_hold_fast_forward_btn"),
         Hotkeys.Act.REWIND to listOf("input_rewind_btn"),
         Hotkeys.Act.PAUSE to listOf("input_pause_toggle_btn"),
