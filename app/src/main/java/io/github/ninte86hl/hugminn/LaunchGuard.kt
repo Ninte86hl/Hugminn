@@ -74,8 +74,9 @@ object LaunchGuard {
         }
         fun quit() {
             hide()
-            val done = { _: Boolean ->
+            val done: (Boolean) -> Unit = { _ ->
                 Notice.show(svc, t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more"))
+                Unit
             }
             if (RetroArch.isRa(pkg)) RetroArch.quit(svc, pkg, display = display, then = done)
             else Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); done(true) } }.start()
