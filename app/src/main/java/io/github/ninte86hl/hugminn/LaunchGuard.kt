@@ -110,7 +110,10 @@ object LaunchGuard {
             }
             // RetroArch: to the front (its quit hotkey only works there – and Cocoon behind it gets no keys),
             // quit it cleanly, then start the new game in it ourselves (core from Cocoon's start log)
-            // the pause screen goes first (RetroArch has to be in front for its quit keys)
+            // RetroArch silent until the new game runs (it plays on for a moment while it saves and closes),
+            // then the pause screen goes (RetroArch has to be in front for its quit keys)
+            Root.execNow("appops set ${Root.quote(pkg)} PLAY_AUDIO ignore")
+            svc.ui.postDelayed({ Thread { Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000) }.start() }, 15_000)
             unpause(svc)
             // the question becomes a cover "changing game …": it hides Cocoon behind it and takes no keys,
             // so the quit keys reach RetroArch once it is in front
@@ -142,10 +145,13 @@ object LaunchGuard {
                         }
                         // away as soon as the new game is in front (at most 4 s)
                         if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (svc.topAppOn(display) == pkg) break }
+                        // the new game may be heard again
+                        Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
                     else {
+                        Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
                         Notice.show(svc, if (ok) t("Spiel beendet", "Game closed") else t("Spiel konnte nicht gewechselt werden", "Could not change the game"))
                     }
