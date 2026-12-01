@@ -78,6 +78,18 @@ object CocoonSync {
         }.start()
     }
 
+    /**
+     * The game in [pkg] changed to [rom] (game change, or an emulator that loads the next game itself): the old
+     * session ends now with the minutes it was played and goes to Cocoon, the new one starts counting.
+     */
+    fun switched(svc: HugminnService, pkg: String, rom: String) {
+        if (!svc.prefs.cocoonSessions) return
+        val now = System.currentTimeMillis()
+        open[pkg]?.takeIf { it.rom != rom }?.let { finish(svc, it); open.remove(pkg) }
+        if (open[pkg] == null) { open[pkg] = Session(pkg, rom, now); Glyphs.note("cocoon: Sitzung beginnt $pkg ${rom.substringAfterLast('/')} (Wechsel)") }
+        lastRomCheck[pkg] = now
+    }
+
     private val statsCache = HashMap<String, Pair<Long, Triple<Int, Int, Int>?>>()
 
     /**
@@ -270,6 +282,16 @@ object CocoonArt {
     private var dismissedKey: String? = null
 
     /** The switcher resumed a game: the companion screen may show again. */
+    private var pendingPkg: String? = null
+    private var pendingAt = 0L
+
+    /** Cocoon starts a game in [pkg] (from its start log): the companion comes up now, not when the emulator shows. */
+    fun launching(svc: HugminnService, pkg: String) {
+        pendingPkg = pkg; pendingAt = System.currentTimeMillis()
+        dismissedKey = null; shownKey = null
+        runCatching { tick(svc) }
+    }
+
     /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
     fun refresh(svc: HugminnService) { shownKey = null; dismissedKey = null; runCatching { tick(svc) } }
 
@@ -285,9 +307,13 @@ object CocoonArt {
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
         val low = svc.topAppOn(other.id)
         fun game(p: String?) = p != null && Apps.typeOf(p) != AppType.APP
+        // a game Cocoon is just starting (its start log): the free screen already shows it during the start
+        if (game(top) || game(low)) pendingPkg = null
+        val pend = pendingPkg?.takeIf { System.currentTimeMillis() - pendingAt < 8_000 && !dualCapable(it) }
         val (pkg, target) = when {
             game(top) && low == null -> top!! to other.id
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
+            pend != null -> pend to other.id
             else -> return hide()
         }
         // the emulator's own menus (by its screen in front): icon and name at once, no game

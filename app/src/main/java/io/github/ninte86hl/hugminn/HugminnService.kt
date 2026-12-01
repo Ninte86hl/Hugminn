@@ -180,6 +180,8 @@ class HugminnService : AccessibilityService() {
         ui.postDelayed(cocoonTick, 6_000)
         // Hugminn's own root helper (parallel, full answers); then the controller for RetroArch's quit
         Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp() } }.start()
+        // Cocoon's start log: the companion and the game-change question as soon as a game is tapped
+        LaunchWatch.start(this)
         ui.postDelayed(helperWatch, 60_000)
         switcher = Switcher(this)
         own = OwnSwitcher(this)
@@ -303,6 +305,7 @@ class HugminnService : AccessibilityService() {
         ui.removeCallbacks(dualSnaps)
         ui.removeCallbacks(cocoonTick)
         ui.removeCallbacks(helperWatch)
+        LaunchWatch.stop()
         CocoonArt.hide()
         dualMedia?.stop()
         landscape?.hide()
