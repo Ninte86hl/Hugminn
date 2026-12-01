@@ -130,6 +130,17 @@ object M64Layer {
     }
     private val swallowed = HashSet<Int>()
 
+    /** One of Hugminn's actions straight to its hidden key (for the shortcut test). false = none for it. */
+    fun trigger(svc: HugminnService, act: Hotkeys.Act, device: Int, source: Int): Boolean {
+        val f = fkeys[act] ?: return false
+        if (act == Hotkeys.Act.FAST) {
+            fastOn = !fastOn
+            inject(svc, f, device, source, if (fastOn) "down" else "up", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
+        } else inject(svc, f, device, source, "tap", "Test → $act")
+        ShortcutFeedback.act(svc, svc.foregroundPkg ?: return true, act, if (act == Hotkeys.Act.FAST) fastOn else null)
+        return true
+    }
+
     /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
     fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
         val pkg = svc.foregroundPkg

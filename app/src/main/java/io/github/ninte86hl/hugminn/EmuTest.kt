@@ -175,7 +175,7 @@ object EmuTest {
         // fast forward: the frame rate goes up, then back
         combo(svc, pkg, Hotkeys.Act.FAST)?.takeIf { still() }?.let { k ->
             val before = fps(m)
-            press(svc, k); Thread.sleep(700)
+            press(svc, k, act = Hotkeys.Act.FAST); Thread.sleep(700)
             val during = fps(m)
             note("Vorspulen: " + when {
                 before <= 0 || during <= 0 -> "? keine Bildrate messbar ($before → $during)"
@@ -183,14 +183,14 @@ object EmuTest {
                 else -> "? $before → $during FPS (am Bildschirm nicht schneller – bitte selbst ansehen)"
             })
             // a held fast forward stops by itself; a switched one is switched back
-            if (!pkg.startsWith("org.ppsspp")) { press(svc, k); Thread.sleep(700) }
+            if (!pkg.startsWith("org.ppsspp")) { press(svc, k, act = Hotkeys.Act.FAST); Thread.sleep(700) }
         } ?: note("Vorspulen: – kein Kürzel")
 
         // save: a file written; then load: the picture jumps back
         val marker = "/data/local/tmp/hugminn_test_mark"
         combo(svc, pkg, Hotkeys.Act.SAVE)?.takeIf { still() }?.let { k ->
             Root.exec("touch $marker; sleep 1")
-            press(svc, k); Thread.sleep(2_500)
+            press(svc, k, act = Hotkeys.Act.SAVE); Thread.sleep(2_500)
             val files = written(svc, pkg, marker)
             val states = files.filter { Regex("(?i)state|\\.st\\d|\\.ss\\d|\\.ppst|\\.p2s|\\.dst|\\.cst|\\.sav|quick").containsMatchIn(it.substringAfterLast('/')) && !it.endsWith(".srm") }
             note("Speichern: " + when {
@@ -200,14 +200,14 @@ object EmuTest {
             })
             if (states.isEmpty()) {
                 // where it might have gone: everything written anywhere on the cards in the last 2 minutes
-                val recent = Root.execLong("find /storage/emulated/0 /storage/*-* -type f -mmin -2 2>/dev/null | grep -v -i -E '/Android/data/io.github|log|cache|thumb|/DCIM/|Screenshots|\\.tmp' | head -n 10 | tr '\\n' '\\t'", 20_000)
+                val recent = Root.execLong("find /storage/emulated/0 /storage/*-* /data/data/$pkg -type f -mmin -2 2>/dev/null | grep -v -i -E '/Android/data/io.github|log|cache|thumb|/DCIM/|Screenshots|\\.tmp' | head -n 10 | tr '\\n' '\\t'", 20_000)
                 note("   zuletzt geschriebene Dateien: " + (recent?.replace("\t", " · ")?.ifBlank { "keine" } ?: "?"))
             }
         } ?: note("Speichern: – kein Kürzel")
         combo(svc, pkg, Hotkeys.Act.LOAD)?.takeIf { still() }?.let { k ->
             Thread.sleep(2_000)
             val a = shot(svc)
-            press(svc, k); Thread.sleep(1_200)
+            press(svc, k, act = Hotkeys.Act.LOAD); Thread.sleep(1_200)
             val b = shot(svc)
             val d = diff(a, b)
             note("Laden: " + if (d < 0) "? kein Bildschirmfoto" else if (d > 2f) "✓ Bild sprang (${"%.1f".format(d)}) – bitte selbst prüfen, ob es der Spielstand war" else "? Bild kaum verändert (${"%.1f".format(d)})")
@@ -217,7 +217,7 @@ object EmuTest {
         combo(svc, pkg, Hotkeys.Act.MENU)?.takeIf { still() }?.let { k ->
             val actBefore = svc.activityOf[pkg]
             val a = shot(svc)
-            press(svc, k); Thread.sleep(1_200)
+            press(svc, k, act = Hotkeys.Act.MENU); Thread.sleep(1_200)
             val b = shot(svc)
             val d = diff(a, b)
             val other = svc.activityOf[pkg] != actBefore
@@ -227,7 +227,7 @@ object EmuTest {
                 d < 0 -> "? kein Bildschirmfoto"
                 else -> "? kaum verändert (${"%.1f".format(d)}) – öffnet es sich?"
             })
-            press(svc, k); Thread.sleep(1_000)
+            press(svc, k, act = Hotkeys.Act.MENU); Thread.sleep(1_000)
             if (svc.activityOf[pkg] != actBefore) { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(800) }
         } ?: note("Menü: – kein Kürzel")
 
