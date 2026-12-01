@@ -71,6 +71,7 @@ object LaunchGuard {
 
     private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?) {
         hide()
+        CocoonMute.on(svc, "guard")
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
         // (RetroArch may come to the front only a moment after the question: look again for a while)
         if (RetroArch.isRa(pkg)) {
@@ -141,12 +142,11 @@ object LaunchGuard {
                         // away as soon as the new game is in front (at most 4 s)
                         if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (svc.topAppOn(display) == pkg) break }
                         svc.ui.post { hideChange(); hide() }
-                        if (r != "OK") svc.ui.post { Notice.show(svc, t("„$newGame“ jetzt noch einmal starten", "Now start “$newGame” once more")) }
+                        if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
                     else {
                         svc.ui.post { hideChange(); hide() }
-                        Notice.show(svc, if (ok) t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more")
-                            else t("RetroArch hat nicht reagiert", "RetroArch did not respond"))
+                        Notice.show(svc, if (ok) t("Spiel beendet", "Game closed") else t("Spiel konnte nicht gewechselt werden", "Could not change the game"))
                     }
                 }
             }.start()
@@ -316,6 +316,7 @@ object LaunchGuard {
 
     fun hide() {
         covering = false
+        HugminnService.instance?.let { CocoonMute.off(it, "guard") }
         val v = view ?: return
         view = null
         runCatching { wm?.removeViewImmediate(v) }

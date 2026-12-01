@@ -182,6 +182,7 @@ class HugminnService : AccessibilityService() {
         Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp() } }.start()
         // Cocoon's start log: the companion and the game-change question as soon as a game is tapped
         LaunchWatch.start(this)
+        CocoonMute.reset(this)
         ui.postDelayed(helperWatch, 60_000)
         switcher = Switcher(this)
         own = OwnSwitcher(this)

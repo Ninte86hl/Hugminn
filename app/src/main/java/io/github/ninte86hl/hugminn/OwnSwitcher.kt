@@ -239,6 +239,7 @@ class OwnSwitcher(private val svc: HugminnService) {
     fun open(swipe: Boolean, display: Int = android.view.Display.DEFAULT_DISPLAY) {
         Displays.snapshot(svc, svc, "Switcher")
         if (isOpen) return
+        CocoonMute.on(svc, "switcher")
         wm = Displays.wmFor(svc, display)
         otherScreen = display != android.view.Display.DEFAULT_DISPLAY
         shownDisplay = display
@@ -331,6 +332,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     fun close(back: Boolean) {
         if (!isOpen) return
+        CocoonMute.off(svc, "switcher")
         svc.ui.postDelayed({ if (!isOpen) FeedbackBubble.place(svc, FeedbackBubble.home(svc)) }, 300)
         isOpen = false
         svc.ui.post { svc.comboClosed() }
@@ -394,7 +396,7 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun startFromHistory(e: History.Entry) {
         close(back = false)
         if (!e.isGame) { svc.packageManager.getLaunchIntentForPackage(e.pkg)?.let { svc.startApp(it) }; return }
-        if (!History.canStart(e) || !Root.available()) { Notice.show(svc, t("Dieses Spiel bitte über den Launcher starten", "Please start this game from the launcher")); return }
+        if (!History.canStart(e) || !Root.available()) { Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return }
         thread {
             val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
             if (alive && RetroArch.isRa(e.pkg)) { svc.ui.post { LaunchGuard.askSwitch(svc, e.pkg, e) }; return@thread }
@@ -406,7 +408,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     if (alive) CocoonSync.switched(svc, e.pkg, e.rom)
                     History.addGame(svc, e.copy(at = System.currentTimeMillis()))
                     CocoonArt.launching(svc, e.pkg)
-                } else Notice.show(svc, t("Start hat nicht geklappt – bitte über den Launcher starten", "Could not start it – please use the launcher"))
+                } else Notice.show(svc, t("Spiel konnte nicht gestartet werden", "Could not start the game"))
             }
         }
     }
@@ -447,7 +449,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         close(back = false)
         if (front) PauseActivity.release(svc, "switcher", 0) else bring(a)
         Thread {
-            svc.ui.post { Notice.show(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"), corner = true) }
+            svc.ui.post { Notice.show(svc, t("Spiel wird beendet …", "Closing the game …"), corner = true) }
             Thread.sleep(if (front) 300 else 1_500)
             RetroArch.quit(svc, a.pkg, display = svc.lastScreenOf[a.pkg] ?: android.view.Display.DEFAULT_DISPLAY) { ok ->
                 if (ok) {
@@ -455,14 +457,14 @@ class OwnSwitcher(private val svc: HugminnService) {
                     removeTask(a)
                     Snapshots.remove(svc, a.pkg)
                     synchronized(this) { known.removeAll { it.pkg == a.pkg } }
-                    Notice.show(svc, t("RetroArch sauber beendet", "RetroArch quit cleanly"), corner = true)
+                    Notice.show(svc, t("Spiel beendet", "Game closed"), corner = true)
                 } else if (fallback) {
                     // X: it has to go in any case – closed the hard way (without saving)
                     removeTask(a)
                     Snapshots.remove(svc, a.pkg)
                     synchronized(this) { known.removeAll { it.pkg == a.pkg } }
-                    Notice.show(svc, t("RetroArch hat nicht reagiert – geschlossen", "RetroArch did not respond – closed"), corner = true)
-                } else Notice.show(svc, t("RetroArch hat nicht reagiert", "RetroArch did not respond"), corner = true)
+                    Notice.show(svc, t("Spiel beendet", "Game closed"), corner = true)
+                } else Notice.show(svc, t("Spiel konnte nicht beendet werden", "Could not close the game"), corner = true)
             }
         }.start()
     }
