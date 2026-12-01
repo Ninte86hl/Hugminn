@@ -316,6 +316,22 @@ object EmuConfig {
         p.edit().putBoolean("autoDone2", true).apply()
     }
 
+    /** What [detect] found. */
+    class Found(val emulators: List<String>, val frontends: List<String>, val read: List<String>)
+
+    /**
+     * Looks at what is installed: emulators and game frontends, and takes the shortcuts over from every
+     * emulator Hugminn can read (also ones changed in Hugminn before – it's asked for). Blocking (root).
+     */
+    fun detect(ctx: Context): Found {
+        val pkgs = ctx.packageManager.getInstalledPackages(0).map { it.packageName }
+        val emus = pkgs.filter { Apps.typeOf(it) != AppType.APP }.sortedBy { Apps.label(ctx, it).lowercase() }
+        val fronts = pkgs.filter { Apps.isFrontend(it) }.sortedBy { Apps.label(ctx, it).lowercase() }
+        val read = if (!Root.available()) emptyList() else emus.filter { supported(it) && runCatching { import(ctx, it) }.getOrDefault(-1) > 0 }
+        prefs(ctx).edit().putBoolean("autoDone2", true).apply()
+        return Found(emus, fronts, read)
+    }
+
     /** One folder for the file picker: sub-folders (ending in /) first, then files. Blocking (root). */
     fun list(dir: String): List<String>? {
         val out = Root.execLong("cd ${q(dir)} 2>/dev/null && { ls -1pA | tr '\\n' '\\t'; echo @@OK@@; }") ?: return null
