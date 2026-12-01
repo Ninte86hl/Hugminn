@@ -26,6 +26,40 @@ object ShortcutFeedback {
 
     fun isFast(pkg: String) = fast[pkg] == true
 
+    private val ownDown = HashSet<Int>()
+    private val ownSwallowed = HashSet<Int>()
+
+    /**
+     * With Hugminn on: what Hugminn does itself – the FPS (its own display) everywhere, and closing the
+     * emulator where the emulator has no shortcut for it (Dolphin …). Takes those keys (true).
+     */
+    fun take(svc: HugminnService, e: KeyEvent): Boolean {
+        val c = e.keyCode
+        if (e.action == KeyEvent.ACTION_UP) { ownDown -= c; return ownSwallowed.remove(c) }
+        if (e.action != KeyEvent.ACTION_DOWN) return false
+        if (e.repeatCount > 0) return c in ownSwallowed
+        ownDown += c
+        val pkg = svc.foregroundPkg ?: return false
+        if (!enabled(svc) || Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return false
+        val std = EmuShortcuts.standard()
+        val acts = EmuConfig.acts(pkg)
+        val own = buildList {
+            add(Hotkeys.Act.FPS)
+            if (acts != null && Hotkeys.Act.EXIT !in acts) add(Hotkeys.Act.EXIT)
+        }
+        val a = own.firstOrNull { val k = std.getValue(it); k.size == 2 && k[1] == c && k[0] in ownDown } ?: return false
+        ownSwallowed += c
+        Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
+        if (a == Hotkeys.Act.EXIT) {
+            act(svc, pkg, a)
+            Thread {
+                Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
+                svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
+            }.start()
+        } else act(svc, pkg, a, force = true)
+        return true
+    }
+
     /** Watches the keys in a game (never takes them): a finished shortcut shows its sign. */
     fun onKey(svc: HugminnService, e: KeyEvent) {
         val pkg = svc.foregroundPkg ?: return
