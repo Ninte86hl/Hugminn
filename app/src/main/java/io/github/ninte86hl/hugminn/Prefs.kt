@@ -611,8 +611,8 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putString("theme", v.name).apply()
 
     var transition: Transition
-        get() = enumOr(p.getString("transition", null), Transition.ON)
-        set(v) = p.edit().putString("transition", v.name).apply()
+        get() = enumOr(p.getString("transition2", null), Transition.OFF)
+        set(v) = p.edit().putString("transition2", v.name).apply()
     var glyphStyle: GlyphStyle
         get() = enumOr(p.getString("glyphs", null), GlyphStyle.AUTO)
         set(v) = p.edit().putString("glyphs", v.name).apply()

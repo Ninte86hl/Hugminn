@@ -81,6 +81,7 @@ object LaunchWatch {
             lines.lastOrNull { it.contains("Intent extras: ") }?.substringAfter("Intent extras: ")?.trim(),
             lines.lastOrNull { it.contains("ROM URI: ") }?.substringAfter("ROM URI: ")?.trim()))
         Glyphs.note("start erkannt: $title in $pkg${if (alive) " (lief schon)" else ""}")
+        if (!alive) StartTiming.started(svc, pkg, at)
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
             if (alive && RetroArch.isRa(pkg)) LaunchGuard.check(svc, pkg, now = true)

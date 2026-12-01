@@ -54,6 +54,7 @@ object ShortcutFeedback {
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
             // closing: the picture for it at once (no still needed then); the others' sign once done
+            if (a == Hotkeys.Act.EXIT) StartTiming.closing(svc, pkg)
             val closingShown = a == Hotkeys.Act.EXIT && LaunchCover.closing(svc, pkg)
             DolphinMenu.run(svc, pkg, a, e, still = !closingShown, done = { if (a != Hotkeys.Act.EXIT || !closingShown) act(svc, pkg, a) }) {
                 if (a == Hotkeys.Act.EXIT) Thread {
@@ -94,6 +95,7 @@ object ShortcutFeedback {
             fast[pkg] = on ?: !isFast(pkg)
             showBadge(svc, pkg)
         }
+        if (a == Hotkeys.Act.EXIT && !enabled(svc)) StartTiming.closing(svc, pkg)
         if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
         val text = when (a) {
@@ -102,7 +104,7 @@ object ShortcutFeedback {
             Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
             Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
             // closing: the short picture until the launcher is back (or a sign when that's off)
-            Hotkeys.Act.EXIT -> if (LaunchCover.closing(svc, pkg)) return else t("⏏  Emulator beendet", "⏏  Emulator closed")
+            Hotkeys.Act.EXIT -> if (!DolphinMenu.isDolphin(pkg) && StartTiming.closing(svc, pkg) == Unit && LaunchCover.closing(svc, pkg)) return else t("⏏  Emulator beendet", "⏏  Emulator closed")
             Hotkeys.Act.FPS -> {
                 // Hugminn's own display instead of the emulator's
                 val on = if (svc.prefs.fpsKeyFull) {
