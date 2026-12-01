@@ -19,8 +19,6 @@ object LaunchWatch {
             while (running) {
                 try {
                     waitForWrite(svc)
-                    // Cocoon wrote while in front: most likely a start – black at once, the game's picture follows
-                    if (!polling && Apps.isHome(svc, svc.foregroundPkg)) svc.ui.post { LaunchCover.pre(svc, null) }
                     step(svc)
                 } catch (_: InterruptedException) { break } catch (e: Throwable) { Crash.note(svc, e); Thread.sleep(5_000) }
             }
@@ -92,7 +90,6 @@ object LaunchWatch {
             if (alive && RetroArch.isRa(pkg)) LaunchGuard.check(svc, pkg, now = true)
             else {
                 // a fresh start: the game shows on the screen until the emulator is there (no Cocoon list in between)
-                if (!alive && Apps.typeOf(pkg) != AppType.APP) LaunchCover.show(svc, pkg, rom, title)
                 GameTitle.setKnown(pkg, rom, title)
                 if (alive) CocoonSync.switched(svc, pkg, rom)
                 CocoonArt.launching(svc, pkg)
