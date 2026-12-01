@@ -238,9 +238,15 @@ object Glyphs {
     }
 
     /** Shoulder and menu buttons the way each style names them. */
-    private fun keyLabel(k: Int, style: GlyphStyle): String {
+    private fun keyLabel(code: Int, style: GlyphStyle): String {
         val retro = style == GlyphStyle.NINTENDO
         val alt = style == GlyphStyle.PLAYSTATION
+        // Pocket Classic: Start and Select arrive swapped – show the button as printed on the device
+        val k = if (!Device.startSelectSwapped) code else when (code) {
+            KeyEvent.KEYCODE_BUTTON_START -> KeyEvent.KEYCODE_BUTTON_SELECT
+            KeyEvent.KEYCODE_BUTTON_SELECT -> KeyEvent.KEYCODE_BUTTON_START
+            else -> code
+        }
         return when (k) {
             KeyEvent.KEYCODE_BUTTON_L1 -> if (retro) "L" else if (alt) "L1" else "LB"
             KeyEvent.KEYCODE_BUTTON_R1 -> if (retro) "R" else if (alt) "R1" else "RB"

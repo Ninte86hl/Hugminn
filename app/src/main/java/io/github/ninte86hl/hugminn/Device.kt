@@ -223,6 +223,9 @@ object Device {
         }
     }
 
+    /** Pocket Classic: its Select button sends Start and its Start button Select. */
+    val startSelectSwapped get() = noSticks
+
     fun hasStickLeds(ctx: Context) = !noSticks && (sys(ctx, "joystick_light_enabled") != null || aynLeds(ctx))
     /** The setting the device test shows for the stick LEDs. */
     fun stickLedKey(ctx: Context) = if (aynLeds(ctx)) "left_joystick_light_enabled" else "joystick_light_enabled"

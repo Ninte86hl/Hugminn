@@ -107,7 +107,10 @@ object Hotkeys {
         KeyEvent.KEYCODE_BUTTON_L2 -> "L2"; KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
         KeyEvent.KEYCODE_BUTTON_A -> "A"; KeyEvent.KEYCODE_BUTTON_B -> "B"
         KeyEvent.KEYCODE_BUTTON_X -> "X"; KeyEvent.KEYCODE_BUTTON_Y -> "Y"
-        SEL -> "Select"; ST -> "Start"; KeyEvent.KEYCODE_BUTTON_MODE -> "Home"
+        // the Pocket Classic sends Start for its Select button and the other way round: named as printed
+        SEL -> if (Device.startSelectSwapped) "Start" else "Select"
+        ST -> if (Device.startSelectSwapped) "Select" else "Start"
+        KeyEvent.KEYCODE_BUTTON_MODE -> "Home"
         KeyEvent.KEYCODE_DPAD_LEFT -> "◀"; KeyEvent.KEYCODE_DPAD_RIGHT -> "▶"
         KeyEvent.KEYCODE_DPAD_UP -> "▲"; KeyEvent.KEYCODE_DPAD_DOWN -> "▼"
         KeyEvent.KEYCODE_VOLUME_UP -> "Vol+"; KeyEvent.KEYCODE_VOLUME_DOWN -> "Vol−"
