@@ -596,7 +596,7 @@ class MainActivity : Activity() {
                 "Hugminn presses every shortcut itself in the running game and looks what happens: save written, picture standing, faster, menu, reset, closed. The result goes into the report. The test really saves and loads – best with a game where nothing can be lost."),
             value = t("Starten", "Start")) {
             EmuTest.arm()
-            Toast.makeText(this, t("Starte jetzt ein Spiel – der Test beginnt nach 5 Sekunden darin. Bitte währenddessen nichts drücken.", "Now start a game – the test begins 5 s into it. Please press nothing meanwhile."), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Starte jetzt nacheinander Spiele in den Emulatoren – jeder wird einmal getestet, 5 Sekunden nach Spielbeginn (30 Minuten lang). Bitte währenddessen nichts drücken.", "Now start games in your emulators one after another – each is tested once, 5 s into the game (for 30 minutes). Please press nothing meanwhile."), Toast.LENGTH_LONG).show()
         }
         link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
             t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
