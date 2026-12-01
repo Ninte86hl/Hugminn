@@ -18,19 +18,23 @@ object EmuTest {
         private set
     private val results = ArrayList<String>()
 
-    fun arm() { armedAt = System.currentTimeMillis() }
-    val armed get() = System.currentTimeMillis() - armedAt < 10 * 60_000
+    /** Emulators tested since it was started (each once). */
+    private val tested = HashSet<String>()
+
+    /** Started in the settings: every emulator that runs a game in the next 30 minutes is tested, each once. */
+    fun arm() { armedAt = System.currentTimeMillis(); synchronized(tested) { tested.clear() } }
+    val armed get() = System.currentTimeMillis() - armedAt < 30 * 60_000
 
     /** Last results, for the report. */
     fun report(): String = synchronized(results) { results.joinToString("\n") }
 
     /** A screen came to the front: an armed test starts once a game has been there for 5 s. */
     fun foreground(svc: HugminnService, pkg: String?) {
-        if (!armed || running || pkg == null || Apps.typeOf(pkg) == AppType.APP) return
+        if (!armed || running || pkg == null || Apps.typeOf(pkg) == AppType.APP || synchronized(tested) { pkg in tested }) return
         svc.ui.postDelayed({
             // a game screen, not the emulator's own list or settings (where its screen names tell)
             if (armed && !running && svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg) && CocoonArt.inMenu(svc, pkg) != true) {
-                armedAt = 0L
+                synchronized(tested) { tested += pkg }
                 Thread { runCatching { run(svc, pkg) }.onFailure { note("Fehler: $it"); running = false } }.start()
             }
         }, 5_000)
