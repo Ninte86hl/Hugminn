@@ -158,3 +158,14 @@ Order: framework + shared services, then the new features (Cocoon, artwork, focu
 - L1/R1 or the D-pad move to other open games and apps; games first, apps after (smaller); setting "Games first" on/off.
 - Two screens: same layout, big preview on top, companion below.
 - The launcher pill (game still running, launcher in front, last game only) stays as a touch shortcut: a tap continues the game. Part of the companion module.
+
+## Other launchers (after Cocoon)
+
+Game start, companion, game-change question and the switcher's history work from Cocoon's start log
+(Cocoon/launch_debug.log: game, file, emulator, RetroArch core, intent). No own play time / "last played"
+records in Hugminn – the launchers do that better. To check how other launchers can tell Hugminn what they start:
+- ES-DE (its log ES-DE/logs/es_log.txt, gamelists, launch commands in es_find_rules / es_systems)
+- NeoStation, Daijisho, Beacon, Pegasus, iiSU, Reset Collection and newer ones
+- per launcher: is there a log or database with game + emulator + core at start time? Otherwise the
+  intent seen at start (Android's activity log via root) as a common fallback.
+
