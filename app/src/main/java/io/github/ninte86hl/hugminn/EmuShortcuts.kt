@@ -44,6 +44,7 @@ object EmuShortcuts {
         pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> 4
         pkg.startsWith("org.ppsspp") -> 5
         pkg.startsWith("me.magnum.melond") -> 6
+        pkg.startsWith("com.flycast") -> 7
         else -> null
     }
 
@@ -256,6 +257,37 @@ object EmuShortcuts {
         return lines.joinToString("\n") to names.keys
     }
 
+    // ---- Flycast (mappings/<controller>.cfg: buttons held together under [combo]) ----
+
+    private fun flycast(text: String): Pair<String, Set<Hotkeys.Act>>? {
+        val lines = text.split('\n').toMutableList()
+        if (lines.none { it.trim() == "[digital]" }) return null.also { why = "keine [digital]-Belegung in der Datei" }
+        val names = EmuConfig.flyNames.filterKeys { it != Hotkeys.Act.EXIT }
+        // Hugminn's functions away wherever they are (single buttons or combinations), Select free again
+        lines.removeAll { l -> val v = l.substringAfter('=', "").trim(); l.trim().startsWith("bind") &&
+            (names.values.any { v.substringAfter(':').substringBefore(':') == it } || v.substringBefore(':').trim() == "$sel") }
+        fun bind(code: Int) = when (code) { KeyEvent.KEYCODE_BUTTON_R2 -> "105,22+"; KeyEvent.KEYCODE_BUTTON_L2 -> "104,23+"; else -> "$code" }
+        var c = lines.indexOfFirst { it.trim() == "[combo]" }
+        if (c < 0) { val d = lines.indexOfFirst { it.trim() == "[digital]" }; lines.add(d, "[combo]"); lines.add(d + 1, ""); c = d }
+        // numbered after the combinations already there
+        var n = (c + 1 until lines.size).takeWhile { !lines[it].trim().startsWith("[") }.count { lines[it].trim().startsWith("bind") }
+        // renumber what is left in [combo] so the numbers run without gaps
+        run {
+            var k = 0
+            var i = c + 1
+            while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
+            n = k
+        }
+        val s = standard()
+        var at = c + 1 + n
+        names.forEach { (act, name) -> lines.add(at++, "bind${n++} = $sel,${bind(s.getValue(act)[1])}:$name:1") }
+        // [digital] numbered without gaps too
+        val d = lines.indexOfFirst { it.trim() == "[digital]" }
+        var k = 0; var i = d + 1
+        while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
+        return lines.joinToString("\n") to names.keys
+    }
+
     // ---- melonDS / WatermelonDS (controller_config.json; a chord copied from one it already has) ----
 
     private fun melon(text: String): Pair<String, Set<Hotkeys.Act>>? {
@@ -381,6 +413,7 @@ object EmuShortcuts {
             4 -> stenzek(pkg, text)?.second
             5 -> ppsspp(text)?.second
             6 -> melon(text)?.second
+            7 -> flycast(text)?.second
             else -> when {
                 pkg.startsWith("org.dolphinemu") -> dolNames.keys
                 pkg.startsWith("org.azahar_emu") -> azNames.keys
@@ -398,7 +431,7 @@ object EmuShortcuts {
         why = ""
         val copy = java.io.File(ctx.filesDir, "emu-orig/$pkg")
         if (on) {
-            val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); else -> melon(text) }
+            val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); 7 -> flycast(text); else -> melon(text) }
                 ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt · $file · ${why.ifEmpty { text.take(300).replace('\n', ' ') }}") }
             // the state before Hugminn: kept from the first time only
             if (!copy.exists()) { copy.parentFile?.mkdirs(); copy.writeText(text) }
@@ -463,6 +496,21 @@ object EmuShortcuts {
             when {
                 ns != null && os != null -> { val repl = ol.subList(os.first, os.second); repeat(ns.second - ns.first) { nl.removeAt(ns.first) }; nl.addAll(ns.first, repl) }
                 ns != null -> repeat(ns.second - ns.first) { nl.removeAt(ns.first) }
+            }
+            nl.joinToString("\n")
+        }
+        7 -> {
+            // Flycast: [combo] and [digital] as they were
+            fun sec(t: List<String>, name: String): IntRange? {
+                val a = t.indexOfFirst { it.trim() == "[$name]" }.takeIf { it >= 0 } ?: return null
+                val b = (a + 1 until t.size).firstOrNull { t[it].trim().startsWith("[") } ?: t.size
+                return a until b
+            }
+            var nl = now.split('\n').toMutableList(); val ol = orig.split('\n')
+            listOf("combo", "digital").forEach { name ->
+                val ns = sec(nl, name); val os = sec(ol, name)
+                if (ns != null) repeat(ns.last - ns.first + 1) { nl.removeAt(ns.first) }
+                if (os != null) { val at = ns?.first ?: (nl.indexOfFirst { it.trim() == "[emulator]" }.takeIf { it >= 0 } ?: nl.size); nl.addAll(at, ol.subList(os.first, os.last + 1)) }
             }
             nl.joinToString("\n")
         }
