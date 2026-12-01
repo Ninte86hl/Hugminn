@@ -110,7 +110,7 @@ object M64Layer {
     /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
     private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-    private fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
+    fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
         val apk = ctx.applicationInfo.sourceDir
         val fifo = KeyInject.FIFO
         val pid = KeyInject.PID
