@@ -949,6 +949,16 @@ class OwnSwitcher(private val svc: HugminnService) {
     private val resumeAct: () -> Unit = { openSelected() }
 
     /**
+     * Two screens with the Control Center: ▲/▼ belong to the switcher while they move between the cards and the bar
+     * (▲ out of the bar, ▼ into it); otherwise they move over to the Control Center.
+     */
+    fun wantsVertical(code: Int) = menu == null && help == null && when (code) {
+        KeyEvent.KEYCODE_DPAD_UP -> barFocus >= 0
+        KeyEvent.KEYCODE_DPAD_DOWN -> barFocus < 0 && barActs.isNotEmpty()
+        else -> false
+    }
+
+    /**
      * One button of the bar below, in the tile look of the design: [on] = filled like a switched-on tile (the main one),
      * [focused] = the D-pad is on it (frame), [danger] = a red edge (closes things).
      */
@@ -986,7 +996,6 @@ class OwnSwitcher(private val svc: HugminnService) {
     /** The normal bar: switch · resume · quit · options · back – the same buttons in every view. */
     private fun mainButtons(b: LinearLayout, a: RecentApp, small: Boolean) {
         val acts = mutableListOf<Pair<Int?, Pair<String, () -> Unit>>>()
-        if (apps.size > 1) acts += KeyEvent.KEYCODE_DPAD_LEFT to (tr("Wechseln") to { move(if (sel < apps.lastIndex) 1 else -1) })
         acts += KeyEvent.KEYCODE_BUTTON_A to (resumeLabel(a) to resumeAct)
         acts += KeyEvent.KEYCODE_BUTTON_X to (t("Beenden", "Quit") to { closeSelected() })
         acts += KeyEvent.KEYCODE_BUTTON_Y to (t("Optionen", "Options") to { openMenu() })
