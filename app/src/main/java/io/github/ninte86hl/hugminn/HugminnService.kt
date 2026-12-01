@@ -363,10 +363,12 @@ class HugminnService : AccessibilityService() {
                 if (foregroundPkg != pkg && ::own.isInitialized) { own.touch(pkg); if (pkg != packageName && !Apps.isHome(this, pkg)) History.addApp(this, pkg) }
                 AppProfiles.onForeground(this, pkg)
                 foregroundPkg = pkg
+                ShortcutFeedback.foreground(this, pkg)
                 homeInFront = false
             } else if (pkg != null && Apps.isHome(this, pkg)) {
                 // back on the home screen: profiles of the last app end
                 AppProfiles.onForeground(this, null)
+                ShortcutFeedback.foreground(this, null)
                 homeInFront = true
             }
         }
@@ -486,8 +488,9 @@ class HugminnService : AccessibilityService() {
                 controlCenter.isOpen -> controlCenter.onKey(ev)
                 own.isOpen -> own.onKey(ev)
                 switcher.isOpen -> switcher.onKey(ev)
-                // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored)
-                else -> M64Layer.onKey(this, event)
+                // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored);
+                // otherwise a used emulator shortcut only shows its sign
+                else -> M64Layer.onKey(this, event).also { if (!it) ShortcutFeedback.onKey(this, event) }
             }
         } catch (t: Throwable) {
             Crash.note(this, t)

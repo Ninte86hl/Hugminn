@@ -74,6 +74,9 @@ object LaunchWatch {
         val intent = lines.lastOrNull { it.contains("Intent: ") && !it.contains("Intent extras") }?.substringAfter("Intent: ")
         fun field(k: String) = intent?.let { Regex("$k=([^,]+)").find(it)?.groupValues?.get(1)?.trim() }
         val comp = intent?.let { Regex("ComponentInfo\\{([^}]+)\\}").find(it)?.groupValues?.get(1) }
+        // a game started: its slot counts from 0 again, no fast forward
+        ShortcutFeedback.restarted(svc, pkg)
+        M64Layer.restarted(pkg)
         History.addGame(svc, History.Entry(pkg, rom, title, core, field("action"), field("data")?.takeIf { it != "null" }, comp,
             lines.lastOrNull { it.contains("Intent extras: ") }?.substringAfter("Intent extras: ")?.trim(),
             lines.lastOrNull { it.contains("ROM URI: ") }?.substringAfter("ROM URI: ")?.trim()))
