@@ -385,7 +385,8 @@ object EmuShortcuts {
         if (on) {
             val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); else -> melon(text) }
                 ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt · $file · ${why.ifEmpty { text.take(300).replace('\n', ' ') }}") }
-            copy.parentFile?.mkdirs(); copy.writeText(text)
+            // the state before Hugminn: kept from the first time only
+            if (!copy.exists()) { copy.parentFile?.mkdirs(); copy.writeText(text) }
             if (!writeText(ctx, file, r.first)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
             // read back: is it really in there?
             val back = readText(file)
@@ -396,14 +397,66 @@ object EmuShortcuts {
             Glyphs.note("kürzel: Hugminn → $pkg (${r.second.joinToString()})")
         } else {
             if (w == 5) runCatching { ppssppCombos(ctx, file, false) }
+            // only the shortcuts go back – everything else in the file stays as it is now (the emulator's own
+            // set-up, settings changed meanwhile)
             val orig = runCatching { copy.readText() }.getOrNull()
-            if (orig != null && !writeText(ctx, file, orig)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
+            val back = orig?.let { runCatching { shortcutsBack(w, text, it) }.getOrNull() }
+            if (back != null && !writeText(ctx, file, back)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
             copy.delete()
             prefs(ctx).edit().remove("keysOrig_$pkg").apply()
             runCatching { EmuConfig.import(ctx, pkg) }
             Glyphs.note("kürzel: Emulator → $pkg")
         }
         return null
+    }
+
+    /** Hugminn's shortcuts written anew in the file as it is now (newest form), without putting anything back. */
+    fun refresh(ctx: Context, pkg: String): String? {
+        if (!supported(pkg) || !Root.available() || !written(ctx, pkg)) return set(ctx, pkg, true)
+        val w = whole(pkg)
+        if (w == null) { set(ctx, pkg, false); return set(ctx, pkg, true) }
+        val file = file(ctx, pkg) ?: return t("Einstellungsdatei nicht gefunden.", "Settings file not found.")
+        if (EmuOsd.running(pkg)) return "running"
+        val text = readText(file) ?: return t("Datei nicht lesbar: ", "File not readable: ") + file
+        return setWhole(ctx, pkg, file, text, w, true)
+    }
+
+    /** The shortcut part of [orig] put into [now]; the rest of [now] stays. */
+    private fun shortcutsBack(w: Int, now: String, orig: String): String = when (w) {
+        3 -> {
+            // ARMSX: every pad.… entry as it was, those Hugminn added gone
+            val re = Regex("(?m)^\\s*<int name=\"pad\\.[^\"]+\" value=\"-?\\d+\" ?/>\\s*\\n?")
+            val keep = re.replace(now, "")
+            val olds = re.findAll(orig).joinToString("") { it.value.let { v -> if (v.endsWith("\n")) v else v + "\n" } }
+            keep.replace("</map>", olds + "</map>")
+        }
+        4 -> {
+            // DuckStation / NetherSX2: the Hotkeys/… sets as they were
+            val re = Regex("\\s*<set name=\"Hotkeys/[^\"]+\">.*?</set>", RegexOption.DOT_MATCHES_ALL)
+            val keep = re.replace(now, "")
+            keep.replace("</map>", re.findAll(orig).joinToString("") { it.value } + "\n</map>")
+        }
+        5 -> {
+            // PPSSPP: the [ControlMapping] section as it was
+            fun section(t: String): Pair<Int, Int>? {
+                val l = t.split('\n'); val a = l.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 } ?: return null
+                val b = (a + 1 until l.size).firstOrNull { l[it].trim().startsWith("[") } ?: l.size
+                return a to b
+            }
+            val nl = now.split('\n').toMutableList(); val ol = orig.split('\n')
+            val ns = section(now); val os = section(orig)
+            when {
+                ns != null && os != null -> { val repl = ol.subList(os.first, os.second); repeat(ns.second - ns.first) { nl.removeAt(ns.first) }; nl.addAll(ns.first, repl) }
+                ns != null -> repeat(ns.second - ns.first) { nl.removeAt(ns.first) }
+            }
+            nl.joinToString("\n")
+        }
+        else -> {
+            // melonDS: the inputMapper list as it was
+            val n = JSONObject(now); val o = JSONObject(orig)
+            o.optJSONArray("inputMapper")?.let { n.put("inputMapper", it) }
+            n.toString(2)
+        }
     }
 
     fun set(ctx: Context, pkg: String, on: Boolean): String? {

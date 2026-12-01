@@ -599,6 +599,7 @@ class MainActivity : Activity() {
             thread {
                 val text = runCatching { EmuSetup.analyze(this) }.getOrElse { it.toString() }
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     android.app.AlertDialog.Builder(this)
                         .setTitle(t("Kürzel-Übersicht", "Shortcut overview"))
                         .setMessage(text)
