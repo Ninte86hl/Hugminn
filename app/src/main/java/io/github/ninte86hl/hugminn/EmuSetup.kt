@@ -106,8 +106,8 @@ object EmuSetup {
         // written before: put back and written anew, so the newest form counts
         ctx.packageManager.getInstalledPackages(0).map { it.packageName }.filter { EmuShortcuts.supported(it) }.forEach { pkg ->
             if (EmuOsd.running(pkg)) { skipped += pkg; return@forEach }
-            if (EmuShortcuts.written(ctx, pkg)) runCatching { EmuShortcuts.set(ctx, pkg, false) }
-            runCatching { EmuShortcuts.set(ctx, pkg, true) }
+            // newest form, from the file as it is now (nothing of the emulator's own set-up put back)
+            runCatching { EmuShortcuts.refresh(ctx, pkg) }
         }
         skipped += EmuOsd.applyPolicy(ctx)
         return skipped.distinct().also { Glyphs.note("einrichten: gesetzt · läuft noch: ${it.joinToString()}") }
