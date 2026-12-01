@@ -36,7 +36,16 @@ object EmuShortcuts {
         Hotkeys.Act.FPS to intArrayOf(sel, west),
     )
 
-    fun supported(pkg: String) = pkg.startsWith("com.retroarch") || pkg.startsWith("org.dolphinemu") || pkg.startsWith("org.azahar_emu")
+    fun supported(pkg: String) = pkg.startsWith("com.retroarch") || pkg.startsWith("org.dolphinemu") || pkg.startsWith("org.azahar_emu") || whole(pkg) != null
+
+    /** Emulators whose file is changed as a whole (its earlier state kept as a copy and put back). */
+    private fun whole(pkg: String): Int? = when {
+        pkg.startsWith("com.armsx") || pkg.startsWith("com.nanodata.armsx") -> 3
+        pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> 4
+        pkg.startsWith("org.ppsspp") -> 5
+        pkg.startsWith("me.magnum.melond") -> 6
+        else -> null
+    }
 
     /** Whether Hugminn's shortcuts are in this emulator's settings now. */
     fun written(ctx: Context, pkg: String) = prefs(ctx).contains("keysOrig_$pkg")
@@ -132,6 +141,98 @@ object EmuShortcuts {
         return m
     }
 
+    // ---- ARMSX1/2/3 (shared preferences: <int name="pad.savestate.keycode" value="103" /> and ".mod") ----
+
+    private val armsxNames = mapOf(
+        Hotkeys.Act.SAVE to "savestate", Hotkeys.Act.LOAD to "loadstate",
+        Hotkeys.Act.FAST to "fastforwardtoggle", Hotkeys.Act.MENU to "menu",
+    )
+
+    private fun armsx(text: String): Pair<String, Set<Hotkeys.Act>> {
+        var t = text
+        val s = standard()
+        fun setInt(name: String, v: Int) {
+            val re = Regex("<int name=\"${Regex.escape(name)}\" value=\"-?\\d+\" ?/>")
+            val line = "<int name=\"$name\" value=\"$v\" />"
+            t = if (re.containsMatchIn(t)) t.replace(re, line) else t.replace("</map>", "    $line\n</map>")
+        }
+        armsxNames.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel) }
+        return t to armsxNames.keys
+    }
+
+    // ---- DuckStation / NetherSX2 (shared preferences: <set name="Hotkeys/Quick Save"><string>…/Button109 &amp; …/Button103</string></set>) ----
+
+    private fun stenzek(pkg: String, text: String): Pair<String, Set<Hotkeys.Act>>? {
+        // the controller's id in front of each button, as the file has it
+        val dev = Regex("<string>([0-9a-zA-Z]+)/(\\+?Button|[+-]Axis)\\d+").find(text)?.groupValues?.get(1) ?: return null
+        val nether = !pkg.startsWith("com.github.stenzek.duckstation")
+        val names = mapOf(
+            Hotkeys.Act.SAVE to "Quick Save", Hotkeys.Act.LOAD to "Quick Load",
+            Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward", Hotkeys.Act.PAUSE to "TogglePause",
+        )
+        val s = standard()
+        var t = text
+        names.forEach { (act, n) ->
+            val value = "$dev/Button$sel &amp; $dev/Button${s.getValue(act)[1]}"
+            val re = Regex("(<set name=\"Hotkeys/${Regex.escape(n)}\">)(.*?)(</set>)", RegexOption.DOT_MATCHES_ALL)
+            t = if (re.containsMatchIn(t)) t.replace(re) { m -> m.groupValues[1] + "\n        <string>$value</string>\n    " + m.groupValues[3] }
+            else t.replace("</map>", "    <set name=\"Hotkeys/$n\">\n        <string>$value</string>\n    </set>\n</map>")
+        }
+        return t to names.keys
+    }
+
+    // ---- PPSSPP (controls.ini, [ControlMapping] "Save State = 10-109:10-103") ----
+
+    private fun ppsspp(text: String): Pair<String, Set<Hotkeys.Act>>? {
+        // the controller's number in front of each key, as the file has it
+        val dev = Regex("(?m)^[A-Za-z][^=]*=\\s*(\\d+)-\\d+").findAll(text).map { it.groupValues[1] }.groupingBy { it }.eachCount()
+            .filterKeys { it != "1" }.maxByOrNull { it.value }?.key ?: "10"
+        val names = mapOf(
+            Hotkeys.Act.SAVE to "Save State", Hotkeys.Act.LOAD to "Load State",
+            Hotkeys.Act.SLOT to "Next Slot", Hotkeys.Act.SLOT_PREV to "Previous Slot",
+            Hotkeys.Act.FAST to "SpeedToggle", Hotkeys.Act.REWIND to "Rewind",
+            Hotkeys.Act.PAUSE to "Pause", Hotkeys.Act.RESET to "Reset",
+        )
+        val s = standard()
+        val lines = text.split('\n').toMutableList()
+        val sec = lines.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 } ?: return null
+        names.forEach { (act, n) ->
+            val line = "$n = $dev-$sel:$dev-${s.getValue(act)[1]}"
+            val at = lines.indexOfFirst { it.trim().startsWith("$n ") || it.trim().startsWith("$n=") }
+            if (at >= 0) lines[at] = line else lines.add(sec + 1, line)
+        }
+        // Hugminn's fast forward switches (the held one would hang on R2 alone)
+        lines.indexOfFirst { it.trim().startsWith("Fast-forward ") || it.trim().startsWith("Fast-forward=") }.takeIf { it >= 0 }?.let { lines[it] = "Fast-forward = " }
+        return lines.joinToString("\n") to names.keys
+    }
+
+    // ---- melonDS / WatermelonDS (controller_config.json; a chord copied from one it already has) ----
+
+    private fun melon(text: String): Pair<String, Set<Hotkeys.Act>>? {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val list = root.optJSONArray("inputMapper") ?: return null
+        var tpl: JSONObject? = null
+        for (i in 0 until list.length()) {
+            val a = list.optJSONObject(i)?.optJSONObject("assignment") ?: continue
+            if (a.optString("type") == "chord") { tpl = a; break }
+        }
+        tpl ?: return null
+        val names = mapOf(
+            Hotkeys.Act.SAVE to "QUICK_SAVE", Hotkeys.Act.LOAD to "QUICK_LOAD", Hotkeys.Act.FAST to "FAST_FORWARD",
+            Hotkeys.Act.REWIND to "REWIND", Hotkeys.Act.RESET to "RESET", Hotkeys.Act.MENU to "PAUSE",
+        )
+        val s = standard()
+        val done = HashSet<Hotkeys.Act>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val act = names.entries.firstOrNull { it.value == o.optString("input") }?.key ?: continue
+            val a = JSONObject(tpl.toString()).put("keyCode", s.getValue(act)[1]).put("modifierKeyCode", sel)
+            o.put("assignment", a)
+            done += act
+        }
+        return root.toString(2) to done
+    }
+
     // ---- reading and writing a file ----
 
     private fun file(ctx: Context, pkg: String) = EmuConfig.fileOf(ctx, pkg)
@@ -185,12 +286,35 @@ object EmuShortcuts {
      * Hugminn's shortcuts in ([on]) or the emulator's own back. null = done, "running", or what went
      * wrong. Blocking (root).
      */
+    /** A file changed as a whole: its state before kept in Hugminn's own folder, put back when off. */
+    private fun setWhole(ctx: Context, pkg: String, file: String, text: String, w: Int, on: Boolean): String? {
+        val copy = java.io.File(ctx.filesDir, "emu-orig/$pkg")
+        if (on) {
+            val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); else -> melon(text) }
+                ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt") }
+            copy.parentFile?.mkdirs(); copy.writeText(text)
+            if (!writeText(ctx, file, r.first)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
+            prefs(ctx).edit().putString("keysOrig_$pkg", "{}").apply()
+            Hotkeys.setAll(ctx, pkg, standard().filterKeys { it in r.second || it == Hotkeys.Act.FPS })
+            Glyphs.note("kürzel: Hugminn → $pkg (${r.second.joinToString()})")
+        } else {
+            val orig = runCatching { copy.readText() }.getOrNull()
+            if (orig != null && !writeText(ctx, file, orig)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
+            copy.delete()
+            prefs(ctx).edit().remove("keysOrig_$pkg").apply()
+            runCatching { EmuConfig.import(ctx, pkg) }
+            Glyphs.note("kürzel: Emulator → $pkg")
+        }
+        return null
+    }
+
     fun set(ctx: Context, pkg: String, on: Boolean): String? {
         if (!supported(pkg) || !Root.available()) return t("Nicht möglich.", "Not possible.")
         if (on == written(ctx, pkg)) return null
         val file = file(ctx, pkg) ?: return t("Einstellungsdatei nicht gefunden.", "Settings file not found.")
         if (EmuOsd.running(pkg)) return "running"
         val text = readText(file) ?: return t("Datei nicht lesbar: ", "File not readable: ") + file
+        whole(pkg)?.let { w -> return setWhole(ctx, pkg, file, text, w, on) }
         val lines = text.split('\n').toMutableList()
         val kind = when { pkg.startsWith("org.dolphinemu") -> 1; pkg.startsWith("org.azahar_emu") -> 2; else -> 0 }
         val section = if (kind == 1) "Hotkeys" else null
