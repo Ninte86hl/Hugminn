@@ -606,7 +606,7 @@ class MainActivity : Activity() {
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {
                 recordKeys(hotkeyEmu ?: cur, act)
-            }
+            }.showIf { act in Hotkeys.actsOf(hotkeyEmu ?: cur) } // only what this emulator offers
         }
 
         // ===== Design =====
