@@ -36,7 +36,8 @@ object Apps {
         "aenu.aps3e" to "PlayStation 3", "net.rpcsx" to "PlayStation 3", "com.nanodata.armsx" to "PlayStation",
         "com.virtualapplications.play" to "PlayStation 2", "org.citron" to "Switch", "io.github.gopher64" to "Nintendo 64",
         "io.wip.pico8" to "PICO-8", "com.izzy2lost.x1box" to "Xbox", "emu.x360mobile" to "Xbox 360", "xendroid" to "Xbox 360",
-        "io.navivani.swiff" to "Flash", "org.scummvm" to "ScummVM",
+        "io.navivani.swiff" to "Flash", "org.scummvm" to "ScummVM", "com.droiddeck" to "PC (Steam)",
+        "com.winlator" to "PC (Windows)", "app.gamenative" to "PC (Steam)", "gamehub.lite" to "PC",
     )
 
     /** The system an emulator plays (e.g. DuckStation → PlayStation), or null if unknown. */
@@ -53,7 +54,7 @@ object Apps {
         // from the Obtainium Emulation Pack (RJNY)
         "aenu.aps3e", "net.rpcsx", "com.nanodata.armsx", "com.virtualapplications.play", "org.citron",
         "io.github.gopher64", "io.wip.pico8", "com.izzy2lost.x1box", "emu.x360mobile", "xendroid",
-        "io.navivani.swiff", "gamehub.lite", "org.force9.starboard",
+        "io.navivani.swiff", "gamehub.lite", "org.force9.starboard", "com.droiddeck",
     )
 
     /** Game frontends (Cocoon, ES-DE, Daijishō …): like a home screen, never an app to switch to. */
@@ -86,7 +87,8 @@ object Apps {
         if (pkg == null) return false
         if (pkg == chosenHome) return true
         if (isFrontend(pkg)) return true
-        if (pkg.contains("launcher", true)) return true
+        // "launcher" in the name means a home screen – except for game apps like Droiddeck (Windows/Steam games)
+        if (pkg.contains("launcher", true) && typeOf(pkg) == AppType.APP) return true
         val now = System.currentTimeMillis()
         if (now - homeAt > 30_000) {
             homePkg = runCatching {
