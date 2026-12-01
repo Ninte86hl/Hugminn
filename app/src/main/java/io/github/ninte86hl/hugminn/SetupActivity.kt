@@ -474,6 +474,14 @@ class SetupActivity : Activity() {
             option(o, tr("Farbig"), {
                 if (prefs.glyphColored) t("Jede Taste in ihrer Farbe", "Each button in its colour") else t("Schlicht in der Textfarbe", "Plain in the text colour")
             }, { onOff(prefs.glyphColored) }) { prefs.glyphColored = !prefs.glyphColored }
+            // signs for emulator shortcuts: Hugminn's, the same everywhere, or each emulator's own
+            option(o, t("Anzeigen im Spiel", "Signs in games"), {
+                if (prefs.shortcutFeedback) t("Einheitlich von Hugminn – die Emulatoren zeigen ihre eigenen Meldungen nicht mehr", "The same from Hugminn everywhere – the emulators' own messages are turned off")
+                else t("Jeder Emulator zeigt seine eigenen Meldungen", "Each emulator shows its own messages")
+            }, { if (prefs.shortcutFeedback) "Hugminn" else "Emulator" }) {
+                prefs.shortcutFeedback = !prefs.shortcutFeedback
+                thread { runCatching { EmuOsd.applyPolicy(this) } }
+            }
         }
     }
 

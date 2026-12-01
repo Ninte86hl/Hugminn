@@ -573,10 +573,19 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
-        row(hk, t("Anzeige beim Benutzen", "Sign when used"),
-            t("Zeigt kurz oben rechts, was ein Kürzel im Spiel getan hat: gespeichert oder geladen (mit Platz), Speicherplatz, Vorspulen (solange es läuft, bleibt ⏩ oben links), Pause, Neustart, Tempo. Den Speicherplatz zählt Hugminn selbst ab 0 – Änderungen im Emulator-Menü kennt es nicht.",
-                "Briefly shows top right what a shortcut did in the game: saved or loaded (with slot), save slot, fast forward (⏩ stays top left while it runs), pause, reset, speed. Hugminn counts the slot itself from 0 – it doesn't know changes in the emulator's menu."),
-            { if (prefs.shortcutFeedback) tr("An") else tr("Aus") }) { prefs.shortcutFeedback = !prefs.shortcutFeedback }
+        row(hk, t("Anzeigen im Spiel", "Signs in games"),
+            t("Hugminn: in jedem Emulator dieselbe Anzeige oben rechts (gespeichert/geladen mit Platz, Speicherplatz, Vorspulen mit ⏩ oben links, Pause, Neustart, Tempo) – die eigenen Meldungen der Emulatoren schaltet Hugminn dafür ab (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; laufende Emulatoren beim nächsten Mal). Emulator: jeder zeigt seine eigenen Meldungen, Hugminn bleibt still. Den Speicherplatz zählt Hugminn selbst ab 0.",
+                "Hugminn: the same sign top right in every emulator (saved/loaded with slot, save slot, fast forward with ⏩ top left, pause, reset, speed) – Hugminn turns the emulators' own messages off for it (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; running ones next time). Emulator: each shows its own messages, Hugminn stays quiet. Hugminn counts the slot itself from 0."),
+            { if (prefs.shortcutFeedback) "Hugminn" else "Emulator" }) {
+            prefs.shortcutFeedback = !prefs.shortcutFeedback
+            thread {
+                val skipped = runCatching { EmuOsd.applyPolicy(this) }.getOrDefault(emptyList())
+                runOnUiThread {
+                    afterChange.forEach { it() }
+                    if (skipped.isNotEmpty()) Toast.makeText(this, t("Läuft gerade, kommt beim nächsten Mal: ", "Running now, follows next time: ") + skipped.joinToString(", ") { Apps.label(this, it) }, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
             t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
                 "Looks for installed emulators and game launchers and takes the shortcuts over from every emulator Hugminn can read."),
