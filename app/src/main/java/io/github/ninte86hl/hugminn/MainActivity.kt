@@ -658,6 +658,29 @@ class MainActivity : Activity() {
                     }
                 }
             }.showIf { M64Layer.isM64(hotkeyEmu ?: cur) && Root.available() }
+            // the emulator's own messages ("State saved" …) – off, so only Hugminn's sign shows
+            row(hk, t("Eigene Meldungen des Emulators", "The emulator's own messages"),
+                t("Schaltet die Bildschirm-Meldungen des Emulators selbst ab (z. B. „Spielstand gespeichert“), damit nur Hugminns Anzeige erscheint. Hugminn ändert dafür eine Einstellung in der Datei des Emulators (vorher Sicherung); der Emulator wird dazu beendet.",
+                    "Turns the emulator's own on-screen messages off (e.g. “State saved”), so only Hugminn's sign shows. Hugminn changes one setting in the emulator's file for it (backup first); the emulator is closed for it."),
+                { if (EmuOsd.shown(this, hotkeyEmu ?: cur) == false) tr("Aus") else tr("An") }) {
+                val e = hotkeyEmu ?: cur
+                val show = EmuOsd.shown(this, e) == false
+                fun apply(stop: Boolean) = thread {
+                    val err = runCatching { EmuOsd.set(this, e, show, stop) }.getOrElse { it.toString() }
+                    runOnUiThread {
+                        if (err == "running") {
+                            android.app.AlertDialog.Builder(this).setTitle(Apps.label(this, e))
+                                .setMessage(t("Der Emulator läuft noch. Hugminn beendet ihn dafür – nicht gespeicherter Fortschritt geht verloren.", "The emulator is still running. Hugminn closes it for this – unsaved progress is lost."))
+                                .setPositiveButton(t("Beenden und ändern", "Close and change")) { _, _ -> apply(true) }
+                                .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+                            return@runOnUiThread
+                        }
+                        afterChange.forEach { it() }
+                        Toast.makeText(this, err ?: (if (show) t("Meldungen des Emulators wieder an", "Emulator messages on again") else t("Meldungen des Emulators aus", "Emulator messages off")), Toast.LENGTH_LONG).show()
+                    }
+                }
+                apply(false)
+            }.showIf { Root.available() && EmuOsd.supported(hotkeyEmu ?: cur) }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {

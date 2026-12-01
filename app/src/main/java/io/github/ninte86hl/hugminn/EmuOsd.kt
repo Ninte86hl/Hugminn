@@ -1,0 +1,83 @@
+package io.github.ninte86hl.hugminn
+
+import android.content.Context
+
+/**
+ * The emulators' own on-screen messages ("State saved", fast forward …) off or on again, so Hugminn's
+ * sign is the only one. Changes one setting in the emulator's own file (a backup is kept next to it the
+ * first time); the emulator has to be closed for it – it would write its old settings back otherwise.
+ * Only the names of the settings are taken from the emulators, no code:
+ *  RetroArch retroarch.cfg  video_font_enable · Dolphin Config/GFX.ini [Settings] OnScreenDisplayMessages
+ *  PPSSPP PSP/SYSTEM/ppsspp.ini [General] NotificationPos (-1 = none) · DuckStation Display/ShowOSDMessages
+ *  NetherSX2 EmuCore/GS/OsdShowMessages (both in their shared preferences)
+ */
+object EmuOsd {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
+
+    private class Target(val file: String, val edit: (String, Boolean) -> String)
+
+    private fun ini(section: String, key: String, offValue: String, onValue: String) = { text: String, show: Boolean ->
+        val v = if (show) onValue else offValue
+        val lines = text.split('\n').toMutableList()
+        val keyAt = lines.indexOfFirst { it.trim().startsWith("$key ") || it.trim().startsWith("$key=") }
+        if (keyAt >= 0) lines[keyAt] = "$key = $v"
+        else {
+            val sec = lines.indexOfFirst { it.trim() == "[$section]" }
+            if (sec >= 0) lines.add(sec + 1, "$key = $v") else { lines += ""; lines += "[$section]"; lines += "$key = $v" }
+        }
+        lines.joinToString("\n")
+    }
+
+    private fun cfg(key: String) = { text: String, show: Boolean ->
+        val line = "$key = \"$show\""
+        val lines = text.split('\n').toMutableList()
+        val at = lines.indexOfFirst { it.trim().startsWith("$key ") || it.trim().startsWith("$key=") }
+        if (at >= 0) lines[at] = line else lines.add(lines.indexOfLast { it.isNotBlank() } + 1, line)
+        lines.joinToString("\n")
+    }
+
+    private fun xmlBool(key: String) = { text: String, show: Boolean ->
+        val line = "<boolean name=\"$key\" value=\"$show\" />"
+        val re = Regex("<boolean name=\"${Regex.escape(key)}\" value=\"(true|false)\" ?/>")
+        if (re.containsMatchIn(text)) text.replace(re, line) else text.replace("</map>", "    $line\n</map>")
+    }
+
+    private fun target(ctx: Context, pkg: String): Target? = when {
+        pkg.startsWith("com.retroarch") -> EmuConfig.path(ctx, pkg)?.let { Target(it, cfg("video_font_enable")) }
+        pkg.startsWith("org.dolphinemu") -> EmuConfig.path(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/GFX.ini", ini("Settings", "OnScreenDisplayMessages", "False", "True")) }
+        pkg.startsWith("org.ppsspp") -> EmuConfig.controlsPath(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/ppsspp.ini", ini("General", "NotificationPos", "-1", "4")) }
+        pkg.startsWith("com.github.stenzek.duckstation") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("Display/ShowOSDMessages"))
+        pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("EmuCore/GS/OsdShowMessages"))
+        else -> null
+    }
+
+    /** Whether Hugminn can switch this emulator's own messages. */
+    fun supported(pkg: String) = listOf("com.retroarch", "org.dolphinemu", "org.ppsspp", "com.github.stenzek.duckstation", "xyz.aethersx2", "xyz.nethersx2").any { pkg.startsWith(it) }
+
+    /** What Hugminn last set: true = the emulator shows its messages, false = off, null = never changed. */
+    fun shown(ctx: Context, pkg: String): Boolean? = prefs(ctx).let { if (it.contains("osd_$pkg")) it.getBoolean("osd_$pkg", true) else null }
+
+    /** Is the emulator running (its settings can't be changed then)? Blocking (root). */
+    fun running(pkg: String) = !Root.exec("pidof $pkg").isNullOrBlank()
+
+    /**
+     * Messages on or off. [stop] ends a running emulator first (unsaved progress is lost – asked before).
+     * null = done, else what went wrong. Blocking (root).
+     */
+    fun set(ctx: Context, pkg: String, show: Boolean, stop: Boolean): String? {
+        if (!Root.available()) return t("Dafür braucht Hugminn Root.", "Hugminn needs root for this.")
+        val tg = target(ctx, pkg) ?: return t("Einstellungsdatei nicht gefunden.", "Settings file not found.")
+        if (running(pkg)) { if (!stop) return "running"; Root.exec("am force-stop $pkg; sleep 0.5") }
+        val f = EmuConfig.q(tg.file)
+        val b64 = Root.execLong("[ -r $f ] && { base64 -w 0 $f; echo; echo @@OK@@; } | tr -d '\\n'") ?: return t("Datei nicht lesbar.", "File not readable.")
+        if (!b64.contains("@@OK@@")) return t("Datei nicht lesbar: ", "File not readable: ") + tg.file
+        val text = runCatching { String(android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT)) }.getOrElse { return it.toString() }
+        val out = tg.edit(text, show)
+        val tmp = java.io.File(ctx.cacheDir, "emu-osd.tmp")
+        runCatching { tmp.writeText(out); tmp.setReadable(true, false) }.onFailure { return it.toString() }
+        val ok = Root.execLong("[ -e $f.hugminn-backup ] || cp -p $f $f.hugminn-backup; cat '${tmp.absolutePath}' > $f && echo OK")
+        if (ok?.contains("OK") != true) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
+        prefs(ctx).edit().putBoolean("osd_$pkg", show).apply()
+        return null
+    }
+}

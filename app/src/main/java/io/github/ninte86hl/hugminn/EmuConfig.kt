@@ -322,6 +322,9 @@ object EmuConfig {
         return m
     }
 
+    /** PPSSPP's controls.ini (chosen, or found through memstick_dir.txt). Blocking (root). */
+    fun controlsPath(ctx: Context, pkg: String): String? = prefs(ctx).getString("path_$pkg", null) ?: ppssppControls(pkg)
+
     /** PPSSPP: the memory stick folder from memstick_dir.txt, then PSP/SYSTEM/controls.ini there. */
     private fun ppssppControls(pkg: String): String? {
         val dir = Root.exec("cat /data/data/$pkg/files/memstick_dir.txt 2>/dev/null")?.trim()?.ifEmpty { null }
