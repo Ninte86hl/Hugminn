@@ -323,6 +323,7 @@ object Feedback {
             if (all.isNotEmpty()) { appendLine(); appendLine("Alle Einstellungen (${all.size}):"); all.sorted().forEach { appendLine(it) } }
         }
         runCatching { svc.own.diag + svc.own.removeDiag }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Eigener Switcher:"); appendLine(it) }
+        if (EmuConfig.diag.isNotEmpty()) { appendLine(); appendLine("Emulator-Kürzel (letzte Übernahme):"); appendLine(EmuConfig.diag) }
         appendLine(); appendLine("Root-Helfer: ${RootHelper.note}"); appendLine("Spieltitel: ${GameTitle.titles}"); if (GameTitle.diag.isNotEmpty()) appendLine(GameTitle.diag)
         if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()); appendLine(cocoonRows(svc)) }
         appendLine(); appendLine("Musik: Listener ${Media.listenerInfo} · spielt=${Media.playing} · app=${Media.app} · titel=${Media.title} · cover=${Media.art != null}"); if (Media.diag.isNotEmpty()) appendLine(Media.diag)
