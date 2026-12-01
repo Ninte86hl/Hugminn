@@ -120,7 +120,19 @@ object ShortcutFeedback {
     private fun closeBehind(svc: HugminnService, pkg: String) {
         StartTiming.closing(svc, pkg)
         fast[pkg] = false; showBadge(svc, null)
-        svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+        // the launcher's own task to the front (Home would send Cocoon back to its start page): it stays where
+        // it was, the game list; only if its task isn't known, Home
+        val home = Apps.chosenHome ?: runCatching {
+            svc.packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        }.getOrNull()
+        val task = home?.let { svc.taskOf(it) } ?: -1
+        val moved = task > 0 && runCatching {
+            val opts = android.app.ActivityOptions.makeCustomAnimation(svc, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
+            svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0, opts)
+            true
+        }.getOrDefault(false)
+        if (!moved) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+        Glyphs.note("beenden: ${if (moved) "$home nach vorne (Task $task)" else "Home"}")
         val wait = if (RetroArch.isRa(pkg)) 6_500L else 2_500L
         Glyphs.note("beenden: Home, $pkg wird in ${wait / 1000.0} s im Hintergrund geschlossen")
         svc.ui.postDelayed({

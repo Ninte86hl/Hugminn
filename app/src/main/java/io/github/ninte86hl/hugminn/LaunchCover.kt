@@ -101,7 +101,7 @@ object LaunchCover {
         if (!add(svc, root, takeKeys = true)) return
         CocoonMute.on(svc, "launch")
         // the emulator's own logo still runs a moment after it's in front (RetroArch about 0.7 s)
-        val hold = if (RetroArch.isRa(pkg)) 750L else 450L
+        val hold = if (RetroArch.isRa(pkg)) 1_250L else 450L
         watch(svc, root, 6_000, hold) { inFront(svc, pkg) }
     }
 
