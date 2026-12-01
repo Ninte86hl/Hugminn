@@ -242,8 +242,20 @@ object EmuConfig {
     }
 
     /** Takes the shortcuts over; the number found, or -1 when the file could not be read. */
+    /** What the last import saw (for the feedback report). */
+    @Volatile var diag = ""
+
     fun import(ctx: Context, pkg: String): Int {
-        val m = read(ctx, pkg) ?: return -1
+        val file = path(ctx, pkg)
+        val m = read(ctx, pkg)
+        // nothing found: keep a look at the file for the report (names, folder)
+        if (m.isNullOrEmpty() && file != null) diag = "$pkg · $file · " + m?.size + "\n" + (Root.execLong(
+            "grep -i -E 'menu|slot|speed|state|device|\\[' ${q(file)} | head -40 | tr '\\n' '\\t'; printf ' ## '; ls -la ${q(file.substringBeforeLast('/'))} | tr '\\n' '\\t'") ?: "-")
+            .replace('\t', '\n')
+        else diag = "$pkg · $file · ${m?.size}"
+        m ?: return -1
+        // nothing found: leave Hugminn's shortcuts as they are
+        if (m.isEmpty()) return 0
         Hotkeys.setAll(ctx, pkg, m)
         return m.size
     }
