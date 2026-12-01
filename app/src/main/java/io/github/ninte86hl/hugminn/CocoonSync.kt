@@ -270,6 +270,9 @@ object CocoonArt {
     private var dismissedKey: String? = null
 
     /** The switcher resumed a game: the companion screen may show again. */
+    /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
+    fun refresh(svc: HugminnService) { shownKey = null; dismissedKey = null; runCatching { tick(svc) } }
+
     fun undismiss(svc: HugminnService) { if (dismissedKey != null) { dismissedKey = null; svc.ui.postDelayed({ runCatching { tick(svc) } }, 600) } }
     private val loading = HashSet<String>()
     private val waitingSince = HashMap<String, Long>()

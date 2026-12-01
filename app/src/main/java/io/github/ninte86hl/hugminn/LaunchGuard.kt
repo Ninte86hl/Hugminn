@@ -90,18 +90,25 @@ object LaunchGuard {
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.primary) else null
         }
         fun quit() {
-            hide()
             if (!RetroArch.isRa(pkg)) {
+                hide()
                 Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } }.start()
                 return
             }
             // RetroArch: to the front (its quit hotkey only works there – and Cocoon behind it gets no keys),
             // quit it cleanly, then start the new game in it ourselves (core from Cocoon's start log)
+            // the question becomes a cover "changing game …": it hides Cocoon behind it and takes no keys,
+            // so the quit keys reach RetroArch once it is in front
+            cover(svc, t("Spiel wird gewechselt …", "Changing game …"), pal)
             Thread {
                 val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
-                if (svc.windowPkg != pkg && launch != null) {
+                // really in front (a window event of RetroArch alone does not say so: Cocoon was in front again)
+                fun front() = svc.topAppOn(display) == pkg
+                if (!front() && launch != null) {
                     svc.ui.post { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
-                    for (i in 0 until 15) { Thread.sleep(150); if (svc.windowPkg == pkg) break }
+                    for (i in 0 until 20) { Thread.sleep(150); if (front()) break }
+                    if (!front()) Root.execLong("am start -n ${launch.component!!.flattenToShortString()} -f 0x10200000", 3_000)
+                    for (i in 0 until 10) { Thread.sleep(150); if (front()) break }
                     Thread.sleep(250)
                 }
                 Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg})")
@@ -109,11 +116,16 @@ object LaunchGuard {
                     if (ok && newRom != null && core != null) Thread {
                         val r = start(pkg, core, newRom)
                         Glyphs.note("doppelstart: starte $newGame mit $core → $r")
-                        svc.ui.postDelayed({ hideChange() }, if (r == "OK") 1_500 else 0)
+                        if (r == "OK") {
+                            // the companion shows the new game at once
+                            GameTitle.setKnown(pkg, newRom, newGame)
+                            svc.ui.post { CocoonArt.refresh(svc) }
+                        }
+                        svc.ui.postDelayed({ hideChange(); hide() }, if (r == "OK") 1_500 else 0)
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("„$newGame“ jetzt noch einmal starten", "Now start “$newGame” once more")) }
                     }.start()
                     else {
-                        svc.ui.post { hideChange() }
+                        svc.ui.post { hideChange(); hide() }
                         Notice.show(svc, if (ok) t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more")
                             else t("RetroArch hat nicht reagiert", "RetroArch did not respond"))
                     }
@@ -158,7 +170,7 @@ object LaunchGuard {
                 }
                 return true
             }
-        }.apply { setBackgroundColor(0xB3000000.toInt()); isClickable = true }
+        }.apply { setBackgroundColor(pal.surface); isClickable = true }
         root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         mark()
         val lp = WindowManager.LayoutParams(
@@ -181,6 +193,20 @@ object LaunchGuard {
             am start -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
         """.trimIndent() + "\n") ?: return "NOROOT"
         return Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
+    }
+
+    /** The question's window turns into a plain cover with [text]: no buttons, no keys (they go on to RetroArch). */
+    private fun cover(svc: HugminnService, text: String, pal: Palette) {
+        val v = view as? FrameLayout ?: return
+        v.removeAllViews()
+        v.addView(TextView(svc).apply {
+            this.text = text; textSize = 20f; setTextColor(pal.onSurface); gravity = Gravity.CENTER
+            typeface = Look.font(svc, Look.pixel(svc), true)
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { wm?.updateViewLayout(v, lp) }
+        }
     }
 
     private var change: View? = null
