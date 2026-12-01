@@ -28,7 +28,8 @@ object EmuTest {
     fun foreground(svc: HugminnService, pkg: String?) {
         if (!armed || running || pkg == null || Apps.typeOf(pkg) == AppType.APP) return
         svc.ui.postDelayed({
-            if (armed && !running && svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg)) {
+            // a game screen, not the emulator's own list or settings (where its screen names tell)
+            if (armed && !running && svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg) && CocoonArt.inMenu(svc, pkg) != true) {
                 armedAt = 0L
                 Thread { runCatching { run(svc, pkg) }.onFailure { note("Fehler: $it"); running = false } }.start()
             }
