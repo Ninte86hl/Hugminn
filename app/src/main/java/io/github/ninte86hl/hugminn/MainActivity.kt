@@ -721,19 +721,26 @@ class MainActivity : Activity() {
                 t("Startet Cocoon ein Spiel auf dem anderen Bildschirm, bekommt es sofort den Controller – sonst landen die Tasten im Launcher.",
                     "When Cocoon starts a game on the other screen, it gets the controller right away – otherwise the buttons end up in the launcher."),
                 { if (prefs.focusFollowsGame) tr("An") else tr("Aus") }) { prefs.focusFollowsGame = !prefs.focusFollowsGame }
-            if (Displays.second(this) != null) row(co, t("Zugriff auf Cocoon-Ordner", "Access to the Cocoon folder"),
-                t("Für die Artworks: einmal den Ordner „Cocoon“ auf der SD-Karte wählen. Hugminn liest dann nur die Bilder daraus, ohne Root.",
-                    "For the artwork: pick the “Cocoon” folder on the SD card once. Hugminn then only reads the pictures from it, without root."),
-                { if (CocoonArt.hasTree(this)) t("Erteilt", "Granted") else t("Wählen", "Choose") }) {
+        }
+
+        // the companion on the free second screen: works with any launcher, from a media folder (Cocoon, ES-DE or own)
+        if (Displays.second(this) != null) {
+            val cp = section(t("Zweiter Bildschirm (Companion)", "Second screen (companion)"))
+            row(cp, t("Freier Bildschirm", "Free screen"),
+                t("Läuft ein Spiel nur auf einem Bildschirm, zeigt der andere das Artwork, die Spielinfo und die Tasten – unabhängig vom Launcher. Antippen macht ihn schwarz.",
+                    "When a game runs on one screen only, the other shows its artwork, game info and buttons – whatever the launcher. A tap turns it black."),
+                { when (prefs.cocoonDim) { 1 -> t("Mit Artwork", "With artwork"); 2 -> t("Nur dunkel", "Dark only"); else -> tr("Aus") } }) {
+                prefs.cocoonDim = cycle(listOf(0, 1, 2), prefs.cocoonDim)
+            }
+            row(cp, t("Medien-Ordner", "Media folder"),
+                t("Einmal den Ordner wählen, in dem „downloaded_media“ und „gamelists“ liegen: „Cocoon“, „ES-DE“ oder ein eigener mit gleichem Aufbau " +
+                    "(downloaded_media/<System>/covers, fanart, marquees … und gamelists/<System>/gamelist.xml). Hugminn liest daraus nur Bilder und Spielinfos, ohne Root.",
+                    "Pick the folder that holds “downloaded_media” and “gamelists” once: “Cocoon”, “ES-DE” or your own with the same layout " +
+                        "(downloaded_media/<system>/covers, fanart, marquees … and gamelists/<system>/gamelist.xml). Hugminn only reads pictures and game info from it, without root."),
+                { if (CocoonArt.hasTree(this)) (android.net.Uri.parse(prefs.cocoonTree).lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifEmpty { null } ?: t("Erteilt", "Granted")) else t("Wählen", "Choose") }) {
                 runCatching {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_COCOON)
                 }
-            }
-            if (Displays.second(this) != null) row(co, t("Freien Bildschirm abdunkeln", "Dim the free screen"),
-                t("Läuft ein Spiel nur auf einem Bildschirm und der andere zeigt den Launcher, wird dieser abgedunkelt – auf Wunsch mit dem Artwork des Spiels aus Cocoons Ordner. Antippen blendet es aus.",
-                    "When a game runs on one screen only and the other shows the launcher, that one is dimmed – with the game's artwork from Cocoon's folder if you like. A tap hides it."),
-                { when (prefs.cocoonDim) { 1 -> t("Mit Artwork", "With artwork"); 2 -> t("Nur dunkel", "Dark only"); else -> tr("Aus") } }) {
-                prefs.cocoonDim = cycle(listOf(0, 1, 2), prefs.cocoonDim)
             }
         }
 
@@ -1141,7 +1148,9 @@ class MainActivity : Activity() {
         if (requestCode == REQ_COCOON) {
             runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             prefs.cocoonTree = uri.toString()
-            Toast.makeText(this, t("Zugriff auf den Cocoon-Ordner erteilt", "Access to the Cocoon folder granted"), Toast.LENGTH_SHORT).show()
+            // another folder: look for every game's pictures again
+            runCatching { java.io.File(cacheDir, "art").deleteRecursively() }
+            Toast.makeText(this, t("Zugriff auf den Medien-Ordner erteilt", "Access to the media folder granted"), Toast.LENGTH_SHORT).show()
             build()
             return
         }
