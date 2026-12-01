@@ -196,7 +196,7 @@ object EmuTest {
             if (states.isEmpty()) {
                 // where it might have gone: everything written anywhere on the cards in the last 2 minutes
                 val recent = Root.execLong("find /storage/emulated/0 /storage/*-* -type f -mmin -2 2>/dev/null | grep -v -i -E '/Android/data/io.github|log|cache|thumb|/DCIM/|Screenshots|\\.tmp' | head -n 10 | tr '\\n' '\\t'", 20_000)
-                note("   zuletzt geschriebene Dateien: " + (recent?.replace('\t', ' · ')?.ifBlank { "keine" } ?: "?"))
+                note("   zuletzt geschriebene Dateien: " + (recent?.replace("\t", " · ")?.ifBlank { "keine" } ?: "?"))
             }
         } ?: note("Speichern: – kein Kürzel")
         combo(svc, pkg, Hotkeys.Act.LOAD)?.takeIf { still() }?.let { k ->
