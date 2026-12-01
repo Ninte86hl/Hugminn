@@ -83,6 +83,8 @@ object M64Layer {
             Hotkeys.Act.SLOT to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_RIGHT),
             Hotkeys.Act.SLOT_PREV to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_LEFT),
             Hotkeys.Act.FAST to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_R2),
+            Hotkeys.Act.SPEED_UP to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_UP),
+            Hotkeys.Act.SPEED_DOWN to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_DOWN),
             Hotkeys.Act.PAUSE to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_A),
             Hotkeys.Act.RESET to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_B),
             Hotkeys.Act.EXIT to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_START),
