@@ -13,7 +13,9 @@ object CocoonGames {
         val out = RootHelper.call(RootHelper.OP_COCOON_GAMES, "", 20_000)?.second ?: return emptyMap()
         val m = LinkedHashMap<String, Game>()
         out.lines().forEach { l ->
-            val f = l.split('\t'); if (f.size < 6) return@forEach
+            val f = l.split('\t'); if (f.size < 9) return@forEach
+            // the player takes this kind of file (RetroArch cores, for one)
+            if (f[7].isNotEmpty() && runCatching { !Regex(f[7]).containsMatchIn(f[8]) }.getOrDefault(false)) return@forEach
             val args = f[2].replace('\u0001', '\n')
             val pkg = f[3].ifEmpty { Regex("-n\\s+([\\w.]+)/").find(args)?.groupValues?.get(1) ?: "" }
             // games that need more than the file (tags) are left out

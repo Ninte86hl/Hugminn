@@ -231,10 +231,14 @@ object CocoonDbTool {
             android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
         val sb = StringBuilder()
         try {
-            db.rawQuery("SELECT g.displayName, g.uri, COALESCE(p.amStartArguments, ''), COALESCE(p.intentPackage, ''), COALESCE(p.intentActivity, ''), COALESCE(p.intentAction, '') " +
-                "FROM games g JOIN players p ON p.id = COALESCE(g.playerId, (SELECT d.id FROM players d WHERE d.platformId = g.platformId AND d.isDefault = 1 LIMIT 1)) " +
-                "WHERE g.isHidden = 0 ORDER BY (g.lastPlayed IS NULL), g.lastPlayed DESC, g.playCount DESC LIMIT 3000", null).use { c ->
-                while (c.moveToNext()) sb.append((0 until 6).joinToString("\t") { (c.getString(it) ?: "").replace('\t', ' ').replace("\n", "\u0001") }).append('\n')
+            // every player Cocoon knows, with one game of its system: one it plays already first, else the last
+            // played of that system – so an emulator gets a game even where another is the system's default
+            db.rawQuery("SELECT g.displayName, g.uri, COALESCE(p.amStartArguments, ''), COALESCE(p.intentPackage, ''), COALESCE(p.intentActivity, ''), " +
+                "COALESCE(p.intentAction, ''), COALESCE(g.lastPlayed, 0), COALESCE(p.acceptedFilenameRegex, ''), g.fileName " +
+                "FROM players p JOIN games g ON g.id = (SELECT g2.id FROM games g2 WHERE g2.platformId = p.platformId AND g2.isHidden = 0 " +
+                "ORDER BY (g2.playerId = p.id) DESC, (g2.lastPlayed IS NULL), g2.lastPlayed DESC, g2.playCount DESC LIMIT 1) " +
+                "ORDER BY COALESCE(g.lastPlayed, 0) DESC", null).use { c ->
+                while (c.moveToNext()) sb.append((0 until 9).joinToString("\t") { (c.getString(it) ?: "").replace('\t', ' ').replace("\n", "\u0001") }).append('\n')
             }
         } finally { db.close() }
         return sb.toString()
