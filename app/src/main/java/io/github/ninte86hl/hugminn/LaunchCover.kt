@@ -5,60 +5,31 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * The short picture between launcher and game: at a start until the emulator is really in front (instead
- * of Cocoon's list or the emulator's own menu for a moment), and when a game is closed until the launcher
- * is back. "Simple": the game's name on a calm background; "with picture": its picture, blurred, behind it.
- * Fades in and out; never stays longer than a few seconds.
+ * The short pictures between launcher and game:
+ *  start (Cocoon) – the screen black for a moment until the emulator is there, then it fades away;
+ *  closing by a shortcut – the game's picture collapses into a line and a dot like an old tube (clean,
+ *    without noise), black until the launcher is back, then it fades away;
+ *  switching in the Game Switcher – the new game's picture and name until it's there.
+ * Never longer than a few seconds.
  */
 object LaunchCover {
     private var view: View? = null
     private var wm: WindowManager? = null
-    private const val FADE_IN = 140L
+    private const val FADE_IN = 150L
     private const val FADE_OUT = 220L
+    private val display get() = android.view.Display.DEFAULT_DISPLAY
 
-    private fun build(svc: HugminnService, rom: String?, title: String, sub: String): FrameLayout {
-        val pal = Palette(svc)
-        val pixel = Look.pixel(svc)
-        val picture = Prefs(svc).transition == Transition.PICTURE
-        // takes the keys and touches meanwhile (the launcher behind it gets none)
-        val root = object : FrameLayout(svc) {
-            override fun dispatchKeyEvent(event: KeyEvent) = true
-        }.apply { setBackgroundColor(pal.surface); isClickable = true }
-        if (picture && rom != null) {
-            val bg = ImageView(svc).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setRenderEffect(android.graphics.RenderEffect.createBlurEffect(40f, 40f, android.graphics.Shader.TileMode.CLAMP))
-            }
-            fun load() { (CocoonArt.artForRom(svc, rom, "hero") { load() } ?: CocoonArt.artForRom(svc, rom, "icon") { load() })?.let { bg.setImageBitmap(it) } }
-            load()
-            root.addView(bg, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            // a dim layer so the name stays readable
-            root.addView(View(svc).apply { setBackgroundColor((pal.surface and 0x00FFFFFF) or 0xB0000000.toInt()) },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
-        val col = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(TextView(svc).apply {
-                text = title; textSize = 24f; setTextColor(pal.onSurface); gravity = Gravity.CENTER; maxLines = 2
-                typeface = Look.font(svc, pixel, true); setPadding(svc.dp(32), 0, svc.dp(32), 0)
-            })
-            addView(TextView(svc).apply {
-                text = sub; textSize = 14f; setTextColor(pal.onSurfaceVariant); gravity = Gravity.CENTER
-                typeface = Look.font(svc, pixel, false); setPadding(0, svc.dp(10), 0, 0)
-            })
-        }
-        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        return root
-    }
+    private fun on(svc: HugminnService) = Prefs(svc).transition != Transition.OFF
 
-    private fun add(svc: HugminnService, root: View, takeKeys: Boolean): Boolean {
-        val ctx = Displays.wmFor(svc, android.view.Display.DEFAULT_DISPLAY)
+    private fun add(svc: HugminnService, root: View, takeKeys: Boolean, fadeIn: Boolean = true): Boolean {
+        val ctx = Displays.wmFor(svc, display)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -70,9 +41,9 @@ object LaunchCover {
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        root.alpha = 0f
+        if (fadeIn) root.alpha = 0f
         return runCatching { ctx.addView(root, lp); view = root; wm = ctx; FeedbackBubble.raise(svc) }
-            .onFailure { Crash.note(svc, it) }.isSuccess.also { if (it) root.animate().alpha(1f).setDuration(FADE_IN).start() }
+            .onFailure { Crash.note(svc, it) }.isSuccess.also { if (it && fadeIn) root.animate().alpha(1f).setDuration(FADE_IN).start() }
     }
 
     /** Watches until [done] (then a short moment more and fade out) – at most [maxMs]. */
@@ -88,28 +59,99 @@ object LaunchCover {
         svc.ui.postDelayed({ step() }, FADE_IN)
     }
 
-    /** A game starts: until its emulator is in front. */
-    fun show(svc: HugminnService, pkg: String, rom: String, title: String) {
+    private fun inFront(svc: HugminnService, pkg: String) =
+        svc.topAppOn(display) == pkg || Displays.second(svc)?.let { svc.topAppOn(it.id) == pkg } == true
+
+    /** Takes the keys meanwhile (the launcher behind gets none). */
+    private fun keyCatcher(svc: HugminnService) = object : FrameLayout(svc) {
+        override fun dispatchKeyEvent(event: KeyEvent) = true
+    }.apply { isClickable = true }
+
+    /** A game starts from the launcher: black until its emulator is in front. */
+    fun show(svc: HugminnService, pkg: String, @Suppress("UNUSED_PARAMETER") rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
+        if (view != null && inFront(svc, pkg)) return
         hide(now = true)
-        if (Prefs(svc).transition == Transition.OFF) return
-        val root = build(svc, rom, title, t("Wird gestartet …", "Starting …"))
+        if (!on(svc)) return
+        val root = keyCatcher(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
         if (!add(svc, root, takeKeys = true)) return
         CocoonMute.on(svc, "launch")
-        val display = android.view.Display.DEFAULT_DISPLAY
-        watch(svc, root, 6_000, 250) { svc.topAppOn(display) == pkg || Displays.second(svc)?.let { svc.topAppOn(it.id) == pkg } == true }
+        watch(svc, root, 6_000, 250) { inFront(svc, pkg) }
     }
 
-    /** A game is being closed (by a shortcut): until the launcher is back. false = off. */
-    fun closing(svc: HugminnService, pkg: String): Boolean {
-        if (Prefs(svc).transition == Transition.OFF) return false
+    /** A game started from the Game Switcher: its picture and name until it's there. */
+    fun showArt(svc: HugminnService, pkg: String, rom: String, title: String) {
         hide(now = true)
-        val e = History.all(svc).firstOrNull { it.pkg == pkg && it.isGame }
-        val title = GameTitle.current(pkg) ?: e?.title ?: Apps.label(svc, pkg)
-        val root = build(svc, e?.rom, title, t("Wird beendet …", "Closing …"))
-        // the emulator still gets its keys (Hugminn may be closing it through its own menu)
-        if (!add(svc, root, takeKeys = false)) return false
-        val display = android.view.Display.DEFAULT_DISPLAY
-        watch(svc, root, 3_500, 200) { svc.topAppOn(display).let { it != pkg && it != null } }
+        val pal = Palette(svc)
+        val pixel = Look.pixel(svc)
+        val img = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        fun load() { (CocoonArt.artForRom(svc, rom, "icon") { load() } ?: CocoonArt.artForRom(svc, rom, "hero") { load() })?.let { img.setImageBitmap(it) } }
+        load()
+        val col = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            addView(img, LinearLayout.LayoutParams(svc.dp(200), svc.dp(200)))
+            addView(TextView(svc).apply {
+                text = title; textSize = 22f; setTextColor(pal.onSurface); gravity = Gravity.CENTER; maxLines = 2
+                typeface = Look.font(svc, pixel, true); setPadding(svc.dp(24), svc.dp(16), svc.dp(24), 0)
+            })
+            addView(TextView(svc).apply {
+                text = t("Wird gestartet …", "Starting …"); textSize = 14f; setTextColor(pal.onSurfaceVariant); gravity = Gravity.CENTER
+                typeface = Look.font(svc, pixel, false); setPadding(0, svc.dp(8), 0, 0)
+            })
+        }
+        val root = keyCatcher(svc).apply { setBackgroundColor(pal.surface) }
+        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (!add(svc, root, takeKeys = true)) return
+        CocoonMute.on(svc, "launch")
+        // the emulator may be in front already (switching within it): wait for its new picture a little longer
+        val t0 = android.os.SystemClock.uptimeMillis()
+        watch(svc, root, 8_000, 350) { inFront(svc, pkg) && android.os.SystemClock.uptimeMillis() - t0 > 900 }
+    }
+
+    /**
+     * A game is being closed by a shortcut: its picture collapses like an old tube, then black until the
+     * launcher is back. The emulator still gets its keys (Hugminn may be closing it through its menu).
+     * false = off.
+     */
+    fun closing(svc: HugminnService, pkg: String): Boolean {
+        if (!on(svc)) return false
+        hide(now = true)
+        val root = FrameLayout(svc).apply { setBackgroundColor(0x00000000) }
+        val black = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
+        val still = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        val beam = View(svc).apply { setBackgroundColor(0xFFFFFFFF.toInt()); alpha = 0f }
+        val mp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        root.addView(black, mp); root.addView(still, mp); root.addView(beam, mp)
+        if (!add(svc, root, takeKeys = false, fadeIn = false)) return false
+        val ease = PathInterpolator(0.6f, 0f, 0.9f, 0.4f)
+        fun collapse() {
+            if (view !== root) return
+            black.alpha = 1f
+            // the picture (or just the white) squeezes into a thin bright line …
+            beam.animate().alpha(0.85f).setDuration(200).start()
+            listOf(still, beam).forEach { it.animate().scaleY(0.012f).setInterpolator(ease).setDuration(220).start() }
+            svc.ui.postDelayed({
+                if (view !== root) return@postDelayed
+                still.visibility = View.GONE
+                beam.alpha = 1f
+                // … the line into a dot, and out
+                beam.animate().scaleX(0.004f).setDuration(180).setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction {
+                    beam.animate().alpha(0f).setDuration(140).start()
+                }.start()
+            }, 230)
+        }
+        runCatching {
+            svc.takeScreenshot(display, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(shot: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
+                    android.graphics.Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)?.let { still.setImageBitmap(it) }
+                    shot.hardwareBuffer.close()
+                    collapse()
+                }
+                override fun onFailure(code: Int) { collapse() }
+            })
+        }.onFailure { collapse() }
+        // black stays until the launcher is back (at least the tube's moment), then fades away
+        val t0 = android.os.SystemClock.uptimeMillis()
+        watch(svc, root, 4_000, 150) { android.os.SystemClock.uptimeMillis() - t0 > 650 && svc.topAppOn(display).let { it != pkg && it != null } }
         return true
     }
 
