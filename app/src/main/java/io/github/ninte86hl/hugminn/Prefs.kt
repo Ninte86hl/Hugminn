@@ -590,6 +590,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("glyphColored", true)
         set(v) = p.edit().putBoolean("glyphColored", v).apply()
 
+    /** Retro glyphs in Game Boy colours: purple-red caps with light letters (only coloured, retro style). */
+    var glyphGameBoy: Boolean
+        get() = p.getBoolean("glyphGameBoy", false)
+        set(v) = p.edit().putBoolean("glyphGameBoy", v).apply()
+
 
     /** Max gap between two presses for a double press, in ms. */
     var doubleMs: Int

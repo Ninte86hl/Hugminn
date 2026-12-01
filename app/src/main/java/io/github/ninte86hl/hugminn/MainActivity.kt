@@ -623,12 +623,18 @@ class MainActivity : Activity() {
             prefs.focusStyle = cycle(FocusStyle.values().toList(), prefs.focusStyle)
         }
         val gl = section(tr("Tastensymbole"), "lookMore")
-        val combos = GlyphStyle.values().flatMap { st -> listOf(st to false, st to true) }
-        row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten.",
+        // per style: plain, coloured – and for retro (also automatic) the Game Boy colours
+        data class GOpt(val st: GlyphStyle, val col: Boolean, val gb: Boolean)
+        val combos = GlyphStyle.values().flatMap { st ->
+            listOf(GOpt(st, false, false), GOpt(st, true, false)) + if (st == GlyphStyle.NINTENDO || st == GlyphStyle.AUTO) listOf(GOpt(st, true, true)) else emptyList()
+        }
+        row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten, „Game Boy“ (Retro) in Lila-Rot wie beim Game Boy.",
             "How Hugminn shows the buttons. Automatic follows the device's layout; “coloured” in the buttons' colours."),
-            { prefs.glyphStyle.label + if (prefs.glyphColored) t(" · farbig", " · coloured") else "" }) {
-            val n = cycle(combos, prefs.glyphStyle to prefs.glyphColored)
-            prefs.glyphStyle = n.first; prefs.glyphColored = n.second
+            { prefs.glyphStyle.label + if (prefs.glyphColored && prefs.glyphGameBoy && Glyphs.retroShown(prefs)) " · Game Boy" else if (prefs.glyphColored) t(" · farbig", " · coloured") else "" }) {
+            val cur = GOpt(prefs.glyphStyle, prefs.glyphColored, prefs.glyphColored && prefs.glyphGameBoy && (prefs.glyphStyle == GlyphStyle.NINTENDO || prefs.glyphStyle == GlyphStyle.AUTO))
+            val n = cycle(combos, cur)
+            prefs.glyphStyle = n.st; prefs.glyphColored = n.col; prefs.glyphGameBoy = n.gb
+            content.post { build() } // every button hint shows the new glyphs
         }
         val preview = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -643,9 +649,9 @@ class MainActivity : Activity() {
             preview.addView(text(if (Glyphs.nintendoLayout()) tr("  (Gerät im Retro-Layout)") else tr("  (Gerät im Modern-Layout)"), 12f, pal.onSurfaceVariant))
         }
         fillPreview()
-        var glyphKey = prefs.glyphStyle to prefs.glyphColored
+        var glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy)
         // only when the glyphs really changed
-        afterChange += { if (glyphKey != (prefs.glyphStyle to prefs.glyphColored)) { glyphKey = prefs.glyphStyle to prefs.glyphColored; fillPreview() } }
+        afterChange += { if (glyphKey != Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy)) { glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy); fillPreview() } }
         gl.addView(preview)
 
         // ===== Switcher & Control Center =====
