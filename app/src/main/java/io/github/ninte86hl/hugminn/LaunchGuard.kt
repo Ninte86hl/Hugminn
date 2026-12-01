@@ -36,7 +36,7 @@ object LaunchGuard {
     /** true: settled (asked, or clearly nothing to ask); false: look again a moment later. */
     private fun look(svc: HugminnService, pkg: String): Boolean {
         val cmd = Root.script("lastlaunch",
-            "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: ' \"\$f\" | tail -n 3; done | tr '\\n' '\\t'; " +
+            "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: |Resolved file: ' \"\$f\" | tail -n 4; done | tr '\\n' '\\t'; " +
                 "echo \"ST \$(stat -c %Y /proc/\$(pidof -s \$1) 2>/dev/null)\"\n") ?: return true
         val out = Root.execLong("$cmd ${Root.quote(pkg)}", 3_000)
         if (out.isNullOrBlank()) { Glyphs.note("doppelstart: $pkg – Cocoon-Protokoll nicht lesbar"); return true }
@@ -61,15 +61,19 @@ object LaunchGuard {
         val oldGame = GameTitle.titles[pkg]?.takeIf { !it.equals(newGame, ignoreCase = true) }
         if (oldGame == null && GameTitle.titles[pkg] != null) { Glyphs.note("doppelstart: $pkg zeigt schon $newGame"); return true }
         Glyphs.note("doppelstart: $pkg hatte ${oldGame ?: "?"} offen, Cocoon startet $newGame")
-        svc.ui.post { ask(svc, pkg, oldGame, newGame) }
+        val newRom = lines.lastOrNull { it.contains("Resolved file: ") }?.substringAfter("Resolved file: ")?.substringBefore(" (exists")
+        val oldRom = GameTitle.romPaths[pkg]?.takeIf { it != newRom }
+        svc.ui.post { ask(svc, pkg, oldGame, newGame, oldRom, newRom) }
         return true
     }
 
-    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String) {
+    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?) {
         hide()
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
+        // the other screen (two screens): the change shown with both games' pictures; it also keeps Cocoon there from taps
+        Displays.second(svc)?.let { sec -> showChange(svc, if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id, oldGame, newGame, oldRom, newRom, pal) }
         val ctx = Displays.wmFor(svc, display)
         val app = Apps.label(svc, pkg)
         fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
@@ -89,8 +93,8 @@ object LaunchGuard {
                 Notice.show(svc, t("„${oldGame ?: app}“ beendet – jetzt „$newGame“ noch einmal starten", "“${oldGame ?: app}” closed – now start “$newGame” once more"))
                 Unit
             }
-            if (RetroArch.isRa(pkg)) RetroArch.quit(svc, pkg, display = display, then = done)
-            else Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); done(true) } }.start()
+            if (RetroArch.isRa(pkg)) RetroArch.quit(svc, pkg, display = display) { ok -> svc.ui.post { hideChange() }; done(ok) }
+            else Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); done(true) } }.start()
         }
         fun button(key: Int, text: String, on: Boolean, act: () -> Unit) = LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -114,7 +118,7 @@ object LaunchGuard {
                 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(10), 0, svc.dp(18)); maxWidth = svc.dp(460) })
             val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
             quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Beenden", "Quit"), true) { quit() }
-            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Weiterspielen", "Keep playing"), false) { hide() }
+            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Weiterspielen", "Keep playing"), false) { hide(); hideChange() }
             row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
@@ -125,8 +129,8 @@ object LaunchGuard {
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { sel = 1; mark() }
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else hide()
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> hide()
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else { hide(); hideChange() }
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> { hide(); hideChange() }
                 }
                 return true
             }
@@ -140,6 +144,66 @@ object LaunchGuard {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; root.requestFocus() }.onFailure { Crash.note(svc, it) }
+    }
+
+    private var change: View? = null
+    private var changeWm: WindowManager? = null
+
+    /** The other screen during the question: old game → new game, each with its cover; while quitting it says so. */
+    private fun showChange(svc: HugminnService, display: Int, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, pal: Palette) {
+        hideChange()
+        val pixel = Look.pixel(svc)
+        val ctx = Displays.wmFor(svc, display)
+        fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
+            text = s; textSize = sp; setTextColor(c); gravity = Gravity.CENTER; maxLines = 2
+            typeface = Look.font(svc, pixel, bold)
+        }
+        fun card(rom: String?, name: String, dim: Boolean) = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            val img = android.widget.ImageView(svc).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                background = Look.shape(svc, pixel, pal.tile, svc.dp(18).toFloat())
+                clipToOutline = true
+                alpha = if (dim) 0.55f else 1f
+            }
+            fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { load() }?.let { img.setImageBitmap(it) } } }
+            load()
+            addView(img, LinearLayout.LayoutParams(svc.dp(200), svc.dp(200)))
+            addView(label(name, 14f, if (dim) pal.onSurfaceVariant else pal.onSurface, !dim).apply { setPadding(0, svc.dp(10), 0, 0); maxWidth = svc.dp(220) })
+        }
+        val arrow = label("➜", 44f, pal.primary, true).apply { setPadding(svc.dp(26), 0, svc.dp(26), svc.dp(30)) }
+        val row = LinearLayout(svc).apply {
+            gravity = Gravity.CENTER
+            addView(card(oldRom, oldGame ?: t("Vorheriges Spiel", "Previous game"), true))
+            addView(arrow)
+            addView(card(newRom, newGame, false))
+        }
+        val col = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            addView(label(t("Spielwechsel", "Change of game"), 20f, pal.onSurface, true).apply { setPadding(0, 0, 0, svc.dp(22)) })
+            addView(row)
+        }
+        val root = FrameLayout(svc).apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = false }
+        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // the arrow moves gently, so the screen reads as "from … to …"
+        android.animation.ObjectAnimator.ofFloat(arrow, View.TRANSLATION_X, -svc.dp(8).toFloat(), svc.dp(8).toFloat()).apply {
+            duration = 700; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE; start()
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        root.alpha = 0f
+        runCatching { ctx.addView(root, lp); change = root; changeWm = ctx; root.animate().alpha(1f).setDuration(200).start() }.onFailure { Crash.note(svc, it) }
+    }
+
+    private fun hideChange() {
+        val v = change ?: return
+        change = null
+        runCatching { changeWm?.removeViewImmediate(v) }
+        changeWm = null
     }
 
     fun hide() {

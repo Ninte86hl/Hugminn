@@ -371,8 +371,11 @@ object CocoonArt {
      * A game's picture ("hero", "icon" or "logo") for the game switcher: from the cache, else fetched in
      * the background (granted folder, else root) and [ready] called on the main thread when it is there.
      */
-    fun artFor(svc: HugminnService, pkg: String, kind: String, ready: () -> Unit): android.graphics.Bitmap? {
-        val rom = GameTitle.romPaths[pkg] ?: return null
+    fun artFor(svc: HugminnService, pkg: String, kind: String, ready: () -> Unit): android.graphics.Bitmap? =
+        GameTitle.romPaths[pkg]?.let { artForRom(svc, it, kind, ready) }
+
+    /** The picture of [kind] ("icon", "hero", "logo") for a game file; null while it is fetched ([ready] then). */
+    fun artForRom(svc: HugminnService, rom: String, kind: String, ready: () -> Unit): android.graphics.Bitmap? {
         val base = rom.substringAfterLast('/').substringBeforeLast('.')
         val platform = rom.substringBeforeLast('/').substringAfterLast('/').lowercase()
         val key = "${kind}_$base"
