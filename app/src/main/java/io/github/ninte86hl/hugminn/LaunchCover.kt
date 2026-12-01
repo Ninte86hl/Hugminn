@@ -67,15 +67,42 @@ object LaunchCover {
         override fun dispatchKeyEvent(event: KeyEvent) = true
     }.apply { isClickable = true }
 
-    /** A game starts from the launcher: black until its emulator is in front. */
-    fun show(svc: HugminnService, pkg: String, @Suppress("UNUSED_PARAMETER") rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
+    /**
+     * A game starts from Cocoon: Cocoon's last picture (the game's logo above, its cover below, on black)
+     * stays until the game really runs, then fades away – Cocoon's own effect, just longer. The emulator's
+     * own logo and first flashes stay behind it.
+     */
+    fun show(svc: HugminnService, pkg: String, rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
         if (view != null && inFront(svc, pkg)) return
         hide(now = true)
         if (!on(svc)) return
         val root = keyCatcher(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val logo = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.55f }
+        val cover = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.55f }
+        fun load() {
+            CocoonArt.artForRom(svc, rom, "logo") { load() }?.let { logo.setImageBitmap(it) }
+            CocoonArt.artForRom(svc, rom, "icon") { load() }?.let { cover.setImageBitmap(it) }
+        }
+        load()
+        // where Cocoon has them (measured on its start picture): logo around 32 % of the height, cover at 83 %
+        root.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val w = r - l; val h = b - t
+            if (w == 0 || logo.layoutParams != null && (logo.layoutParams as FrameLayout.LayoutParams).width == (w * 0.30f).toInt()) return@addOnLayoutChangeListener
+            v.post {
+                logo.layoutParams = FrameLayout.LayoutParams((w * 0.30f).toInt(), (h * 0.32f).toInt()).apply {
+                    leftMargin = ((w - w * 0.30f) / 2).toInt(); topMargin = (h * 0.32f - h * 0.16f).toInt()
+                }
+                val cs = (h * 0.21f).toInt()
+                cover.layoutParams = FrameLayout.LayoutParams(cs, cs).apply { leftMargin = (w - cs) / 2; topMargin = (h * 0.83f - cs / 2f).toInt() }
+            }
+        }
+        root.addView(logo, FrameLayout.LayoutParams(0, 0))
+        root.addView(cover, FrameLayout.LayoutParams(0, 0))
         if (!add(svc, root, takeKeys = true)) return
         CocoonMute.on(svc, "launch")
-        watch(svc, root, 6_000, 250) { inFront(svc, pkg) }
+        // the emulator's own logo still runs a moment after it's in front (RetroArch about 0.7 s)
+        val hold = if (RetroArch.isRa(pkg)) 750L else 450L
+        watch(svc, root, 6_000, hold) { inFront(svc, pkg) }
     }
 
     /** A game started from the Game Switcher: its picture and name until it's there. */
