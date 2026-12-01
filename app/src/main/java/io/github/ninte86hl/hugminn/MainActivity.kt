@@ -588,6 +588,8 @@ class MainActivity : Activity() {
                         .setMessage(t("Emulatoren (${f.emulators.size}): ", "Emulators (${f.emulators.size}): ") + names(f.emulators) +
                             "\n\n" + t("Launcher: ", "Launchers: ") + names(f.frontends) +
                             "\n\n" + t("Tastenkürzel übernommen aus: ", "Shortcuts taken over from: ") + names(f.read) +
+                            (if (f.notFound.isNotEmpty()) "\n\n" + t("Einstellungsdatei nicht gefunden – bitte beim Emulator selbst wählen: ", "Settings file not found – please choose it at the emulator: ") + names(f.notFound) else "") +
+                            (if (f.unsupported.isNotEmpty()) "\n\n" + t("Noch nicht lesbar (über „Aus Emulator übernehmen“ meldbar): ", "Not readable yet (can be reported via “Take over”): ") + names(f.unsupported) else "") +
                             (if (hotkeyEmus.toSet() != f.emulators.toSet()) "\n\n" + t("Die Liste wird beim nächsten Öffnen der Einstellungen aktualisiert.", "The list updates the next time the settings open.") else ""))
                         .setPositiveButton("OK", null).show()
                 }

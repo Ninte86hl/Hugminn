@@ -437,18 +437,35 @@ object EmuConfig {
      * Hugminn takes them from its own settings.
      */
     fun autoImport(ctx: Context) {
-        val p = prefs(ctx)
-        if (p.getBoolean("autoDone2", false) || !Root.available()) return
-        val pm = ctx.packageManager
-        pm.getInstalledPackages(0).map { it.packageName }.filter { supported(it) }.forEach { pkg ->
-            if (Hotkeys.mode(ctx, pkg) != Hotkeys.Mode.COMMON) return@forEach
-            runCatching { import(ctx, pkg) }
-        }
-        p.edit().putBoolean("autoDone2", true).apply()
+        if (prefs(ctx).getBoolean("autoDone2", false) || !Root.available()) return
+        runCatching { detect(ctx) }
     }
 
     /** What [detect] found. */
-    class Found(val emulators: List<String>, val frontends: List<String>, val read: List<String>)
+    class Found(val emulators: List<String>, val frontends: List<String>, val read: List<String>,
+                val notFound: List<String>, val unsupported: List<String>)
+
+    /** A settings file that can lie anywhere (own folder on the SD card …): its name, a word inside, the end of its path. */
+    private class Look(val name: String, val marker: String, val tail: String)
+
+    private fun lookFor(pkg: String): Look? = when (kindOf(pkg)) {
+        Kind.RETROARCH -> Look("retroarch.cfg", "input_enable_hotkey", "/retroarch.cfg")
+        Kind.DOLPHIN -> Look("Hotkeys.ini", "Emulation Speed", "/Config/Hotkeys.ini")
+        Kind.PPSSPP -> Look("controls.ini", "ControlMapping", "/PSP/SYSTEM/controls.ini")
+        Kind.AZAHAR -> Look("config.ini", "hotkey_close", "/config/config.ini")
+        else -> null
+    }
+
+    /**
+     * Searches internal storage and SD cards for the emulator's settings file (by name, path and a word
+     * inside it). Blocking (root, a few seconds).
+     */
+    fun search(pkg: String): String? {
+        val l = lookFor(pkg) ?: return null
+        val out = Root.execLong("find /storage/emulated/0 /storage/*-* -maxdepth 7 -type f -name ${q(l.name)} 2>/dev/null | " +
+            "grep -F ${q(l.tail)} | while IFS= read -r f; do grep -q -F ${q(l.marker)} \"\$f\" && printf '%s\\t' \"\$f\"; done; echo @@OK@@", 40_000) ?: return null
+        return out.substringBefore("@@OK@@").split('\t').map { it.trim() }.firstOrNull { it.isNotEmpty() }
+    }
 
     /**
      * Looks at what is installed: emulators and game frontends, and takes the shortcuts over from every
@@ -458,9 +475,16 @@ object EmuConfig {
         val pkgs = ctx.packageManager.getInstalledPackages(0).map { it.packageName }
         val emus = pkgs.filter { Apps.typeOf(it) != AppType.APP }.sortedBy { Apps.label(ctx, it).lowercase() }
         val fronts = pkgs.filter { Apps.isFrontend(it) }.sortedBy { Apps.label(ctx, it).lowercase() }
-        val read = if (!Root.available()) emptyList() else emus.filter { supported(it) && runCatching { import(ctx, it) }.getOrDefault(-1) > 0 }
+        val read = ArrayList<String>()
+        val notFound = ArrayList<String>()
+        if (Root.available()) emus.filter { supported(it) }.forEach { e ->
+            var n = runCatching { import(ctx, e) }.getOrDefault(-1)
+            // file not where expected: look for it on internal storage and the SD cards
+            if (n < 0) search(e)?.let { f -> setPath(ctx, e, f); n = runCatching { import(ctx, e) }.getOrDefault(-1) }
+            if (n > 0) read += e else if (n < 0) notFound += e
+        }
         prefs(ctx).edit().putBoolean("autoDone2", true).apply()
-        return Found(emus, fronts, read)
+        return Found(emus, fronts, read, notFound, emus.filter { !supported(it) })
     }
 
     /** One folder for the file picker: sub-folders (ending in /) first, then files. Blocking (root). */
