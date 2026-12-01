@@ -48,7 +48,7 @@ object LaunchGuard {
         val ago = System.currentTimeMillis() - at
         if (stamp == handled) return true
         if (ago !in 0..10_000) { Glyphs.note("doppelstart: letzter Start vor ${ago / 1000} s ($stamp) – warte"); return false }
-        val player = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("(", "")?.substringBefore('/') ?: return true
+        val player = lines.lastOrNull { it.contains("Player: ") }?.let { GameTitle.playerOf(it) } ?: return true
         if (player != pkg) { Glyphs.note("doppelstart: Start ist für $player, nicht $pkg"); return false }
         handled = stamp
         // the emulator ran already before this start: it only came back with its old game

@@ -180,6 +180,9 @@ object GameTitle {
      */
     private var cocoonLog: Pair<Long, List<String>>? = null
 
+    /** "Player: RetroArch (64 bits) - mesen (com.retroarch.aarch64/…Activity)": the package in the last brackets. */
+    fun playerOf(line: String): String? = Regex("\\(([A-Za-z0-9_.]+)/").findAll(line).lastOrNull()?.groupValues?.get(1)
+
     /**
      * Cocoon writes every start into Cocoon/launch_debug.log ("Player: Name (pkg/activity)" then
      * "Resolved file: /storage/…"); the newest start with this app is the game it plays. Works for
@@ -195,7 +198,7 @@ object GameTitle {
         var player: String? = null
         var hit: String? = null
         for (l in lines) {
-            if (l.contains("Player: ")) player = l.substringAfter("(", "").substringBefore('/')
+            if (l.contains("Player: ")) player = playerOf(l)
             else if (l.contains("Resolved file: ") && player == pkg) hit = l.substringAfter("Resolved file: ").substringBefore(" (exists")
         }
         d?.append("  Cocoon-Start: ")?.append(hit ?: "nichts")?.append('\n')
