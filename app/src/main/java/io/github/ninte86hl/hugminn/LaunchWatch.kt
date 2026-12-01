@@ -82,6 +82,8 @@ object LaunchWatch {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
             if (alive && RetroArch.isRa(pkg)) LaunchGuard.check(svc, pkg, now = true)
             else {
+                // a fresh start: the game shows on the screen until the emulator is there (no Cocoon list in between)
+                if (!alive && Apps.typeOf(pkg) != AppType.APP) LaunchCover.show(svc, pkg, rom, title)
                 GameTitle.setKnown(pkg, rom, title)
                 if (alive) CocoonSync.switched(svc, pkg, rom)
                 CocoonArt.launching(svc, pkg)
