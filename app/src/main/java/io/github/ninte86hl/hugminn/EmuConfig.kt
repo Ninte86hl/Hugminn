@@ -25,6 +25,14 @@ object EmuConfig {
 
     fun supported(pkg: String) = kindOf(pkg) != null
 
+    /** Which of Hugminn's actions the emulator has a shortcut for at all; null = not known (show all). */
+    fun acts(pkg: String): Set<Hotkeys.Act>? = when (kindOf(pkg)) {
+        Kind.RETROARCH -> raKeys.keys + Hotkeys.Act.RESET
+        Kind.AZAHAR -> azKeys.keys
+        Kind.MELON -> melonKeys.keys
+        null -> null
+    }
+
     /** Where the emulator usually keeps its settings (Azahar: in the folder chosen there, found on reading). */
     fun defaultPath(pkg: String): String? = when (kindOf(pkg)) {
         Kind.RETROARCH -> "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg"
@@ -133,6 +141,8 @@ object EmuConfig {
         Hotkeys.Act.SAVE to listOf("hotkey_quicksave"),
         Hotkeys.Act.LOAD to listOf("hotkey_quickload"),
         Hotkeys.Act.FAST to listOf("hotkey_turbo_toggle", "hotkey_turbo_hold"),
+        Hotkeys.Act.SWAP to listOf("hotkey_swap"),
+        Hotkeys.Act.LAYOUT to listOf("hotkey_cycle_layout"),
     )
 
     private fun azButton(v: String?): Int? {
@@ -161,6 +171,8 @@ object EmuConfig {
         Hotkeys.Act.FAST to listOf("FAST_FORWARD", "HOLD_FAST_FORWARD"),
         Hotkeys.Act.REWIND to listOf("REWIND"),
         Hotkeys.Act.RESET to listOf("RESET"),
+        Hotkeys.Act.SWAP to listOf("SWAP_SCREENS"),
+        Hotkeys.Act.LAYOUT to listOf("CYCLE_LAYOUT"),
     )
 
     private fun readMelon(file: String): Map<Hotkeys.Act, IntArray>? {

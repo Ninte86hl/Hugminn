@@ -20,7 +20,9 @@ object Hotkeys {
         REWIND("Zurückspulen", "Rewind"),
         PAUSE("Pause", "Pause"),
         RESET("Spiel neu starten", "Reset game"),
-        FPS("FPS / Anzeige ein/aus", "FPS / overlay on/off");
+        FPS("FPS / Anzeige ein/aus", "FPS / overlay on/off"),
+        SWAP("Bildschirme tauschen", "Swap screens"),
+        LAYOUT("Bildschirm-Layout wechseln", "Change screen layout");
         val label get() = t(de, en)
     }
 
@@ -99,7 +101,10 @@ object Hotkeys {
     /** What the switcher shows for [pkg]: action to keys, only the ones that are set. */
     fun list(ctx: Context, pkg: String): List<Pair<Act, IntArray>> =
         if (mode(ctx, pkg) == Mode.OFF) emptyList()
-        else Act.values().map { it to comboOf(ctx, pkg, it) }.filter { it.second.isNotEmpty() }
+        else actsOf(pkg).map { it to comboOf(ctx, pkg, it) }.filter { it.second.isNotEmpty() }
+
+    /** The shortcuts this emulator really offers (known ones); all others: every action. */
+    fun actsOf(pkg: String): List<Act> = EmuConfig.acts(pkg)?.let { s -> Act.values().filter { it in s } } ?: Act.values().toList()
 
     /** Text form, e.g. "Select + R1", for settings and reports. */
     fun text(keys: IntArray): String = if (keys.isEmpty()) t("Nicht belegt", "Not set") else keys.joinToString(" + ") { name(it) }
