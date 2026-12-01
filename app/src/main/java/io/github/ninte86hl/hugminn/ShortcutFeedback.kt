@@ -44,15 +44,48 @@ object ShortcutFeedback {
     private val afterExit = HashSet<Int>()
     @Volatile private var afterExitUntil = 0L
 
-    private fun closed() {
+    private var catcher: android.view.View? = null
+
+    /**
+     * A game was closed by its shortcut: the keys still held (and everything for a moment) never reach the
+     * launcher – taken here, and by an invisible window that holds the focus until they're let go.
+     */
+    private fun closed(svc: HugminnService) {
         afterExit.clear(); afterExit.addAll(held); afterExit.addAll(ownDown)
         afterExitUntil = android.os.SystemClock.uptimeMillis() + 500
+        Glyphs.note("beenden: Tasten zurückgehalten bis losgelassen: ${afterExit.joinToString { KeyEvent.keyCodeToString(it) }}")
+        svc.ui.post {
+            if (catcher != null) return@post
+            val wm = svc.getSystemService(WindowManager::class.java)
+            val v = object : android.widget.FrameLayout(svc) {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    Glyphs.note("beenden: ${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} abgefangen (Fenster)")
+                    return true
+                }
+            }
+            val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
+                .apply { gravity = Gravity.TOP or Gravity.START }
+            if (runCatching { wm.addView(v, lp) }.isFailure) return@post
+            catcher = v
+            val t0 = android.os.SystemClock.uptimeMillis()
+            fun check() {
+                val waited = android.os.SystemClock.uptimeMillis() - t0
+                if ((afterExit.isEmpty() && android.os.SystemClock.uptimeMillis() > afterExitUntil + 300) || waited > 8_000) {
+                    runCatching { wm.removeView(v) }; catcher = null
+                } else svc.ui.postDelayed({ check() }, 100)
+            }
+            svc.ui.postDelayed({ check() }, 300)
+        }
     }
 
     fun take(svc: HugminnService, e: KeyEvent): Boolean {
         val c = e.keyCode
         // just closed: the held keys until let go, everything else for a moment
-        if (c in afterExit) { if (e.action == KeyEvent.ACTION_UP) afterExit -= c; held -= c; ownDown -= c; return true }
+        if (c in afterExit) {
+            if (e.action == KeyEvent.ACTION_UP) { afterExit -= c; Glyphs.note("beenden: ${KeyEvent.keyCodeToString(c)} losgelassen, abgefangen") }
+            held -= c; ownDown -= c; return true
+        }
         if (android.os.SystemClock.uptimeMillis() < afterExitUntil) return true
         if (e.action == KeyEvent.ACTION_UP) { ownDown -= c; return ownSwallowed.remove(c) }
         if (e.action != KeyEvent.ACTION_DOWN) return false
@@ -70,7 +103,7 @@ object ShortcutFeedback {
         }
         val a = own.firstOrNull { val k = std.getValue(it); k.size == 2 && k[1] == c && k[0] in ownDown } ?: return false
         ownSwallowed += c
-        if (a == Hotkeys.Act.EXIT) closed()
+        if (a == Hotkeys.Act.EXIT) closed(svc)
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
             // closing: the picture for it at once (no still needed then); the others' sign once done
@@ -106,7 +139,7 @@ object ShortcutFeedback {
         if (!inGame(svc, pkg) || M64Layer.active(svc, pkg)) return
         // the emulator's own close shortcut (also with Hugminn off): the rest of the keys stays away from the launcher
         if (!enabled(svc)) {
-            if (Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).let { k -> k.isNotEmpty() && e.keyCode in k && k.all { it in held } }) closed()
+            if (Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).let { k -> k.isNotEmpty() && e.keyCode in k && k.all { it in held } }) closed(svc)
             return
         }
         val a = Hotkeys.list(svc, pkg).firstOrNull { (_, keys) -> e.keyCode in keys && keys.all { it in held } }?.first ?: return
@@ -120,7 +153,7 @@ object ShortcutFeedback {
             fast[pkg] = on ?: !isFast(pkg)
             showBadge(svc, pkg)
         }
-        if (a == Hotkeys.Act.EXIT) closed()
+        if (a == Hotkeys.Act.EXIT) closed(svc)
         if (a == Hotkeys.Act.EXIT && !enabled(svc)) StartTiming.closing(svc, pkg)
         if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
