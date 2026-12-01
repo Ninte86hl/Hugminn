@@ -60,7 +60,9 @@ object DolphinMenu {
         val north = if (Glyphs.nintendoLayout()) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
         val sel = KeyEvent.KEYCODE_BUTTON_SELECT
         M64Layer.inject(svc, sel, e.deviceId, e.source, "down", "dolphin: Menü")
-        M64Layer.inject(svc, north, e.deviceId, e.source, "tap", "dolphin: Menü")
+        // held for a moment each (Dolphin looks at the buttons once per frame – a tap can fall between two)
+        M64Layer.inject(svc, north, e.deviceId, e.source, "down", "dolphin: Menü")
+        M64Layer.inject(svc, north, e.deviceId, e.source, "up", "dolphin: Menü")
         M64Layer.inject(svc, sel, e.deviceId, e.source, "up", "dolphin: Menü")
     }
 
