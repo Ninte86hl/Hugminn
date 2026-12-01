@@ -231,11 +231,14 @@ class MainActivity : Activity() {
     private var dualHelp = false
 
     /** Notes per page, on the lower screen instead of between the settings. */
-    private val pageNotes = HashMap<String, MutableList<String>>()
+    private val boxNotes = HashMap<View, MutableList<String>>()
+
+    /** The section box of each row's button: its notes show as a quiet tip while the row is selected. */
+    private val sectionOf = HashMap<View, View>()
 
     /** A short note in a section; with two screens it moves to the lower one. */
     private fun note(parent: LinearLayout, s: String) {
-        if (dualHelp) { pageNotes.getOrPut(boxPage[parent] ?: page) { mutableListOf() } += s; return }
+        if (dualHelp) { boxNotes.getOrPut(parent) { mutableListOf() } += s; return }
         parent.addView(text(s, 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(6)) })
     }
 
@@ -253,6 +256,7 @@ class MainActivity : Activity() {
         val b = button(if (value.isEmpty()) "›" else "$value  ›") { if (target != null) showPage(target) else click?.invoke() }
         helpOf[b] = label to sub
         if (target != null) linkOf[target] = b
+        sectionOf[b] = parent
         r.setOnClickListener { b.performClick() }
         r.isFocusable = false
         r.addView(b)
@@ -300,6 +304,7 @@ class MainActivity : Activity() {
         setOnFocusChangeListener { v, f ->
             v.foreground = if (f) Look.shape(this@MainActivity, pixel, 0, d(20).toFloat(), d(3), pal.primary) else null
             if (f) (helpOf[v] ?: (label to null)).let { (l, sub) -> showHelp(l, sub) }
+            if (f) showTip(sectionOf[v]?.let { boxNotes[it] })
             // one screen without a help panel: the explanation right under the selected row
             descOf[v]?.visibility = if (f && helpTitle == null) View.VISIBLE else View.GONE
         }
@@ -345,6 +350,7 @@ class MainActivity : Activity() {
         valueButtons += self
         helpOf[self] = label to sub
         if (desc != null) descOf[self] = desc
+        sectionOf[self] = parent
         r.setOnClickListener { self.requestFocus(); showHelp(label, sub) }
         r.isFocusable = false
         r.addView(self)
@@ -465,7 +471,8 @@ class MainActivity : Activity() {
         valueButtons.clear()
         helpOf.clear()
         descOf.clear()
-        pageNotes.clear()
+        boxNotes.clear()
+        sectionOf.clear()
         contents.clear()
         boxPage.clear()
         linkOf.clear()
@@ -960,6 +967,17 @@ class MainActivity : Activity() {
         if (sub != null) lastHelp = label to sub
         helpTitle?.text = label
         helpBody?.text = sub ?: t("Mit A oder ◀ ▶ ändern.", "Change with A or ◀ ▶.")
+        showTip(null)
+    }
+
+    private var helpTip: TextView? = null
+
+    /** A note of the selected row's group, quietly under its explanation (lower screen only). */
+    private fun showTip(notes: List<String>?) {
+        val tv = helpTip ?: return
+        if (notes.isNullOrEmpty()) { tv.visibility = View.GONE; return }
+        tv.text = notes.joinToString("\n\n")
+        tv.visibility = View.VISIBLE
     }
 
     private fun helpPanel(big: Boolean): LinearLayout {
@@ -974,6 +992,12 @@ class MainActivity : Activity() {
         box.addView(body)
         helpTitle = title
         helpBody = body
+        helpTip = if (!big) null else text("", 14f, pal.onSurfaceVariant).apply {
+            alpha = 0.75f
+            setPadding(0, d(14), 0, 0)
+            visibility = View.GONE
+            box.addView(this)
+        }
         return box
     }
 
@@ -1085,7 +1109,7 @@ class MainActivity : Activity() {
         if (!dual) { closeHelpScreen(); helpTitle = null; helpBody = null }
         if (!dual) {
             // no lower screen: the notes stay on their pages
-            pageNotes.forEach { (id, l) -> l.forEach { contentOf(id).addView(text(it, 13f, pal.onSurfaceVariant).apply { setPadding(d(4), d(12), d(4), 0) }) } }
+            boxNotes.forEach { (box, l) -> l.forEach { (box as LinearLayout).addView(text(it, 13f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(6)) }) } }
         }
         root.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (!dual) root.addView(hintBar())
@@ -1191,13 +1215,12 @@ class MainActivity : Activity() {
         // where you are (only on a sub-page)
         val header = text("", 13f, pal.primary, bold = true).apply { setPadding(d(4), 0, 0, d(8)) }
         box.addView(header)
-        box.addView(helpPanel(true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val notes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(4), d(14), d(4), d(8)) }
+        // the explanation of the selected row (with its group's tip), scrolling if long
+        val panel = helpPanel(true)
+        box.addView(ScrollView(this).apply { isFocusable = false; addView(panel) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         lowerHeader = header
-        lowerNotes = notes
         updateLower()
         styleTiles()
-        box.addView(ScrollView(this).apply { isFocusable = false; addView(notes) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         box.addView(hintBar())
         p.setContentView(box)
         p.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.surface))
@@ -1208,7 +1231,6 @@ class MainActivity : Activity() {
 
     private var tabHolder: android.widget.FrameLayout? = null
     private var lowerHeader: TextView? = null
-    private var lowerNotes: LinearLayout? = null
 
     /** The tab bar again (small) – the pages themselves stay. */
     private fun updateTabs() {
@@ -1224,11 +1246,6 @@ class MainActivity : Activity() {
         val main = mainOf(page)
         lowerHeader?.text = if (cur.parent != null) t(pageById(main).de, pageById(main).en) + "  ›  " + t(cur.de, cur.en) else ""
         lowerHeader?.visibility = if (cur.parent != null) View.VISIBLE else View.GONE
-        val notes = lowerNotes ?: return
-        notes.removeAllViews()
-        val l = pageNotes[page].orEmpty()
-        if (l.isNotEmpty()) notes.addView(text(t("Gut zu wissen", "Good to know"), 14f, pal.primary, bold = true).apply { setPadding(0, 0, 0, d(4)) })
-        l.forEach { notes.addView(text("•  $it", 14f, pal.onSurfaceVariant).apply { setPadding(0, d(6), 0, 0) }) }
     }
 
     private fun closeHelpScreen() {
