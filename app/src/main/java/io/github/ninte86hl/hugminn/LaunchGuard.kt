@@ -22,36 +22,44 @@ object LaunchGuard {
 
     /** The emulator [pkg] came to the front: was it just started by Cocoon while it still had a game open? */
     fun check(svc: HugminnService, pkg: String) {
-        if (busy || view != null || !CocoonSync.installed(svc) || !Root.available()) return
+        // WatermelonDS, Azahar … load the new game themselves; RetroArch only brings the open one back
+        if (!RetroArch.isRa(pkg) || busy || view != null || !CocoonSync.installed(svc) || !Root.available()) return
         busy = true
         Thread {
-            try { look(svc, pkg) } catch (e: Throwable) { Crash.note(svc, e) } finally { busy = false }
+            // Cocoon writes its log a moment around the start: look now and twice more shortly after
+            try { for (wait in longArrayOf(250, 700, 1_500)) { Thread.sleep(wait); if (look(svc, pkg)) break } }
+            catch (e: Throwable) { Crash.note(svc, e) } finally { busy = false }
         }.start()
     }
 
-    private fun look(svc: HugminnService, pkg: String) {
+    /** true: settled (asked, or clearly nothing to ask); false: look again a moment later. */
+    private fun look(svc: HugminnService, pkg: String): Boolean {
         val cmd = Root.script("lastlaunch",
             "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: ' \"\$f\" | tail -n 3; done; " +
-                "echo \"ET \$(ps -o etimes= -p \$(pidof -s \$1) 2>/dev/null)\"\n") ?: return
-        val out = Root.execLong("$cmd ${Root.quote(pkg)}", 3_000) ?: return
+                "echo \"ST \$(stat -c %Y /proc/\$(pidof -s \$1) 2>/dev/null)\"\n") ?: return true
+        val out = Root.execLong("$cmd ${Root.quote(pkg)}", 3_000) ?: return true
         val lines = out.lines()
-        val launch = lines.lastOrNull { it.contains("Launch: ") } ?: return
+        val launch = lines.lastOrNull { it.contains("Launch: ") } ?: return true
         val stamp = launch.substringAfter('[').substringBefore(']')
-        val at = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse(stamp)?.time }.getOrNull() ?: return
+        val at = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse(stamp)?.time }.getOrNull() ?: return true
         val ago = System.currentTimeMillis() - at
-        if (ago !in 0..10_000 || stamp == handled) return
-        val player = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("(", "")?.substringBefore('/') ?: return
-        if (player != pkg) return
+        if (stamp == handled) return true
+        if (ago !in 0..10_000) return false
+        val player = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("(", "")?.substringBefore('/') ?: return true
+        if (player != pkg) return false
         handled = stamp
         // the emulator ran already before this start: it only came back with its old game
-        val running = lines.lastOrNull { it.startsWith("ET") }?.removePrefix("ET")?.trim()?.toLongOrNull() ?: return
-        if (running * 1000 < ago + 3_000) return
+        val started = lines.lastOrNull { it.startsWith("ST") }?.removePrefix("ST")?.trim()?.toLongOrNull()
+        if (started == null) { Glyphs.note("doppelstart: $pkg – Startzeit nicht lesbar"); return true }
+        val running = System.currentTimeMillis() - started * 1000
+        if (running < ago + 3_000) { Glyphs.note("doppelstart: $pkg frisch gestartet – keine Frage"); return true }
         val newGame = lines.lastOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
             ?: launch.substringAfter("Launch: ").trim('═', ' ')
         val oldGame = GameTitle.titles[pkg]?.takeIf { !it.equals(newGame, ignoreCase = true) }
-        if (oldGame == null && GameTitle.titles[pkg] != null) return
+        if (oldGame == null && GameTitle.titles[pkg] != null) { Glyphs.note("doppelstart: $pkg zeigt schon $newGame"); return true }
         Glyphs.note("doppelstart: $pkg hatte ${oldGame ?: "?"} offen, Cocoon startet $newGame")
         svc.ui.post { ask(svc, pkg, oldGame, newGame) }
+        return true
     }
 
     private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String) {
