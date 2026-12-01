@@ -19,6 +19,7 @@ object Hotkeys {
         FAST("Vorspulen", "Fast forward"),
         REWIND("Zurückspulen", "Rewind"),
         PAUSE("Pause", "Pause"),
+        RESET("Spiel neu starten", "Reset game"),
         FPS("FPS / Anzeige ein/aus", "FPS / overlay on/off");
         val label get() = t(de, en)
     }
@@ -45,7 +46,7 @@ object Hotkeys {
     /** The common layout (EmuDeck / ROCKNIX style). */
     private val common = mapOf(
         Act.MENU to 1, Act.EXIT to 2, Act.SAVE to 3, Act.LOAD to 4,
-        Act.SLOT to 17, Act.SLOT_PREV to 18, Act.FAST to 5, Act.REWIND to 6, Act.PAUSE to 7, Act.FPS to 10,
+        Act.SLOT to 17, Act.SLOT_PREV to 18, Act.FAST to 5, Act.REWIND to 6, Act.PAUSE to 7, Act.RESET to 8, Act.FPS to 10,
     )
 
     enum class Mode(private val de: String, private val en: String) {
