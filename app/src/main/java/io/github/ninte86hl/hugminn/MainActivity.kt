@@ -647,6 +647,7 @@ class MainActivity : Activity() {
                 val e = hotkeyEmu ?: cur
                 thread {
                     val err = runCatching { M64Layer.install(this, e) }.getOrElse { it.toString() }
+                    Glyphs.note("m64 einrichten: " + (err ?: "ok"))
                     runOnUiThread {
                         afterChange.forEach { it() }
                         Toast.makeText(this, err ?: t("Eingerichtet – Menü mit Select + Nord", "Set up – menu with Select + north"), Toast.LENGTH_LONG).show()
