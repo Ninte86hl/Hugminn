@@ -584,9 +584,9 @@ class MainActivity : Activity() {
             // the emulator's own settings file: read the shortcuts from there (root, also in Android/data)
             row(hk, t("Einstellungsdatei", "Settings file"), t("Wo der Emulator seine Einstellungen ablegt. Hugminn liest daraus nur die Tastenkürzel, ändert aber nichts.",
                 "Where the emulator keeps its settings. Hugminn only reads the shortcuts from it and changes nothing."),
-                { EmuConfig.path(this, hotkeyEmu ?: cur)?.substringAfterLast('/') ?: t("Wählen", "Choose") }) {
+                { EmuConfig.path(this, hotkeyEmu ?: cur)?.substringAfterLast('/') ?: t("Automatisch", "Automatic") }) {
                 val e = hotkeyEmu ?: cur
-                val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage/emulated/0"
+                val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage"
                 browse(start) { f -> EmuConfig.setPath(this, e, f); afterChange.forEach { it() } }
             }.showIf { EmuConfig.supported(hotkeyEmu ?: cur) && Root.available() }
             row(hk, t("Aus Emulator übernehmen", "Take over from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und trägt sie hier ein.",

@@ -211,7 +211,7 @@ object GameTitle {
         return hit?.takeIf { !isBios(it) }?.let { lastRom = it; fromPath(it) }
     }
 
-    private fun pathOfIntent(raw: String): String? {
+    fun pathOfIntent(raw: String): String? {
         val s = Uri.decode(raw.trim().trimEnd('}', ',')).substringBefore('?')
         if (s.startsWith("/")) return s
         if (!s.startsWith("content://")) return null
