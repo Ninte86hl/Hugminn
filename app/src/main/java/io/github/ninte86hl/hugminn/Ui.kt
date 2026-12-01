@@ -123,7 +123,14 @@ object Glyphs {
     enum class Shape { CROSS, CIRCLE, SQUARE, TRIANGLE }
 
     /** What to draw: a letter or a PlayStation shape, or a label for other buttons. */
-    data class Glyph(val text: String?, val shape: Shape?, val color: Int)
+    data class Glyph(val text: String?, val shape: Shape?, val color: Int, val cap: Int = 0)
+
+    /** Game Boy buttons: purple-red caps, light letters. */
+    private const val GB_CAP = 0xFF9E2A5E.toInt()
+    private const val GB_INK = 0xFFF1EBDC.toInt()
+
+    /** The retro style is shown (chosen, or automatic on a retro-layout device). */
+    fun retroShown(prefs: Prefs) = styleFor(prefs, nintendoLayout()) == GlyphStyle.NINTENDO
 
     /** True when the handheld runs in Retroid/Nintendo layout (A on the right). */
     fun nintendoLayout(): Boolean = Device.aynNintendo ?: InputDevice.getDeviceIds().any { id ->
@@ -187,7 +194,12 @@ object Glyphs {
                 Pos.LEFT -> Glyph(null, Shape.SQUARE, 0xFFE59AD9.toInt())
                 Pos.TOP -> Glyph(null, Shape.TRIANGLE, 0xFF4CD1B0.toInt())
             }
-            GlyphStyle.NINTENDO -> when (pos) {
+            GlyphStyle.NINTENDO -> if (prefs.glyphColored && prefs.glyphGameBoy) when (pos) {
+                Pos.BOTTOM -> Glyph("B", null, GB_INK, GB_CAP)
+                Pos.RIGHT -> Glyph("A", null, GB_INK, GB_CAP)
+                Pos.LEFT -> Glyph("Y", null, GB_INK, GB_CAP)
+                Pos.TOP -> Glyph("X", null, GB_INK, GB_CAP)
+            } else when (pos) {
                 Pos.BOTTOM -> Glyph("B", null, 0xFFF2CF4A.toInt())
                 Pos.RIGHT -> Glyph("A", null, 0xFFF0625C.toInt())
                 Pos.LEFT -> Glyph("Y", null, 0xFF5CCB68.toInt())
@@ -233,7 +245,7 @@ object Glyphs {
 
 class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private val sizeDp: Int) : View(ctx) {
     private val cap = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (g.color != 0) (if (pal.dark) 0xFF34343A.toInt() else 0xFF2B2B30.toInt()) else pal.onSurface
+        color = if (g.cap != 0) g.cap else if (g.color != 0) (if (pal.dark) 0xFF34343A.toInt() else 0xFF2B2B30.toInt()) else pal.onSurface
     }
     private val ink = if (g.color != 0) g.color else pal.surface
     private val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -277,7 +289,7 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
                     style = android.graphics.Paint.Style.STROKE
                     strokeWidth = h * 0.09f
                     strokeCap = android.graphics.Paint.Cap.ROUND
-                    color = if (g.color != 0) g.color else cap.color
+                    color = if (g.cap != 0) g.cap else if (g.color != 0) g.color else cap.color
                     pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.1f, h * 0.17f), 0f)
                 }
                 c.drawRoundRect(h * 0.06f, h * 0.06f, w - h * 0.06f, h - h * 0.06f, r, r, ring)
@@ -291,7 +303,7 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
             stroke.strokeJoin = android.graphics.Paint.Join.MITER
         }
         if (dots) {
-            stroke.color = if (g.color != 0) g.color else cap.color
+            stroke.color = if (g.cap != 0) g.cap else if (g.color != 0) g.color else cap.color
             textPaint.color = stroke.color
             stroke.strokeWidth = h * 0.1f
             stroke.strokeCap = android.graphics.Paint.Cap.ROUND
