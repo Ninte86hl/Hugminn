@@ -221,6 +221,25 @@ object CocoonDbTool {
         } finally { db.close() }
     }
 
+    /**
+     * For each emulator one game of the library with what Cocoon starts it with (read only): one line per
+     * game, tab-separated – game name, its file (uri), the player's start arguments, package, activity,
+     * action; the last played first.
+     */
+    fun games(): String {
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase("/data/data/${CocoonSync.PKG}/databases/cocoon_db", null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+        val sb = StringBuilder()
+        try {
+            db.rawQuery("SELECT g.displayName, g.uri, COALESCE(p.amStartArguments, ''), COALESCE(p.intentPackage, ''), COALESCE(p.intentActivity, ''), COALESCE(p.intentAction, '') " +
+                "FROM games g JOIN players p ON p.id = COALESCE(g.playerId, (SELECT d.id FROM players d WHERE d.platformId = g.platformId AND d.isDefault = 1 LIMIT 1)) " +
+                "WHERE g.isHidden = 0 ORDER BY (g.lastPlayed IS NULL), g.lastPlayed DESC, g.playCount DESC LIMIT 3000", null).use { c ->
+                while (c.moveToNext()) sb.append((0 until 6).joinToString("\t") { (c.getString(it) ?: "").replace('\t', ' ').replace("\n", "\u0001") }).append('\n')
+            }
+        } finally { db.close() }
+        return sb.toString()
+    }
+
     /** The job's lines (line 1: the APK, ignored) → one answer line per session. Also used by [RootHelper]. */
     fun run(lines: List<String>): String {
         val sb = StringBuilder()

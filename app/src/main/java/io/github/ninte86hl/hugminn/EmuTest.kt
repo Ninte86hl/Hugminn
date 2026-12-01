@@ -68,8 +68,10 @@ object EmuTest {
                 .sortedBy { Apps.label(svc, it).lowercase() }
             Glyphs.note("test: Verlauf ${History.all(svc).size} Einträge: " + History.all(svc).take(20).joinToString(" | ") {
                 "${it.pkg.substringAfterLast('.')} spiel=${it.isGame} start=${History.canStart(it)} comp=${it.component != null} core=${it.core != null}" })
-            val queue = emus.filter { it in games }
-            val left = emus.filter { it !in games }
+            // never played (not in Hugminn's history): a game of the Cocoon library, started the way Cocoon does
+            val library = runCatching { CocoonGames.perEmulator() }.getOrDefault(emptyMap())
+            val queue = emus.filter { it in games || it in library }
+            val left = emus.filter { it !in games && it !in library }
             Glyphs.note("test: Automatik · ${queue.size} Emulatoren: ${queue.joinToString { Apps.label(svc, it) }} · ohne bekanntes Spiel: ${left.joinToString { Apps.label(svc, it) }}")
             Notice.show(svc, t("Automatik-Test: Kürzel werden eingerichtet …", "Automatic test: setting up shortcuts …"), ms = 3_000)
             // closed first, so their settings can be written
@@ -77,12 +79,14 @@ object EmuTest {
             Thread.sleep(800)
             runCatching { EmuSetup.apply(svc) }
             queue.forEachIndexed { i, pkg ->
-                val e = games.getValue(pkg)
+                val e = games[pkg]
+                val lib = library[pkg]
+                val title = e?.title ?: lib?.title ?: ""
                 val name = Apps.label(svc, pkg)
-                Notice.show(svc, t("Test ${i + 1}/${queue.size}: $name – ${e.title ?: ""}", "Test ${i + 1}/${queue.size}: $name – ${e.title ?: ""}"), ms = 3_000)
+                Notice.show(svc, t("Test ${i + 1}/${queue.size}: $name – $title", "Test ${i + 1}/${queue.size}: $name – $title"), ms = 3_000)
                 Thread.sleep(1_500)
-                val r = runCatching { History.start(svc, e) }.getOrDefault("?")
-                Glyphs.note("test: starte $name mit ${e.title} → $r")
+                val r = runCatching { if (e != null) History.start(svc, e) else CocoonGames.start(lib!!) }.getOrDefault("?")
+                Glyphs.note("test: starte $name mit $title (${if (e != null) "Verlauf" else "Cocoon-Bibliothek"}) → $r")
                 // the game in front (not the emulator's own list)
                 var waited = 0
                 // (ARMSX runs its games in a screen called "Main…": after 8 s in front that counts too)
