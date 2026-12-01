@@ -372,6 +372,9 @@ class HugminnService : AccessibilityService() {
             dualMedia?.kick()
             ui.removeCallbacks(focusFollow)
             ui.postDelayed(focusFollow, 700)
+            // the companion on the free screen follows at once (show and hide), not only with the next tick
+            ui.removeCallbacks(artKick)
+            ui.postDelayed(artKick, 150)
             ui.removeCallbacks(landscapeCheck)
             ui.postDelayed(landscapeCheck, 150)
         }
@@ -907,6 +910,8 @@ class HugminnService : AccessibilityService() {
         }.start()
     }
 
+    private val artKick = Runnable { runCatching { CocoonArt.tick(this) }.onFailure { Crash.note(this, it) } }
+
     /** Every minute: the root helper still there? Otherwise started again (at most every 30 s). */
     private val helperWatch = object : Runnable {
         override fun run() {
@@ -921,7 +926,7 @@ class HugminnService : AccessibilityService() {
     /** Cocoon: play sessions and the dimmed unused screen (every 2 s). */
     private val cocoonTick = object : Runnable {
         override fun run() {
-            ui.postDelayed(this, 2_000)
+            ui.postDelayed(this, 1_000)
             if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
             runCatching { CocoonSync.tick(this@HugminnService); CocoonArt.tick(this@HugminnService) }.onFailure { Crash.note(this@HugminnService, it) }
         }
