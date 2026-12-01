@@ -473,6 +473,8 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     /** The switcher's window takes the focus (normal) or lets it to the app under it (while Hugminn quits it). */
     private fun focusable(on: Boolean) {
+        // with the Control Center on the other screen: that one too
+        if (svc.comboMode) runCatching { svc.controlCenter.focusable(on) }
         val w = window ?: return
         (w.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
             lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
