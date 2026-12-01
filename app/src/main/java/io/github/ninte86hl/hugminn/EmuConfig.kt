@@ -14,12 +14,13 @@ import android.view.KeyEvent
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    private enum class Kind { RETROARCH, AZAHAR, MELON }
+    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN }
 
     private fun kindOf(pkg: String) = when {
         pkg.startsWith("com.retroarch") -> Kind.RETROARCH
         pkg.startsWith("org.azahar_emu") -> Kind.AZAHAR
         pkg.startsWith("me.magnum.melond") -> Kind.MELON
+        pkg.startsWith("org.dolphinemu") -> Kind.DOLPHIN
         else -> null
     }
 
@@ -30,6 +31,7 @@ object EmuConfig {
         Kind.RETROARCH -> raKeys.keys + Hotkeys.Act.RESET
         Kind.AZAHAR -> azKeys.keys
         Kind.MELON -> melonKeys.keys
+        Kind.DOLPHIN -> dolKeys.keys
         null -> null
     }
 
@@ -37,6 +39,7 @@ object EmuConfig {
     fun defaultPath(pkg: String): String? = when (kindOf(pkg)) {
         Kind.RETROARCH -> "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg"
         Kind.MELON -> "/data/data/$pkg/files/controller_config.json"
+        Kind.DOLPHIN -> "/storage/emulated/0/Android/data/$pkg/files/Config/Hotkeys.ini"
         else -> null
     }
 
@@ -106,6 +109,7 @@ object EmuConfig {
         Kind.RETROARCH -> chosen?.let { readRetroArch(it) }
         Kind.AZAHAR -> (chosen ?: azaharConfig(pkg))?.let { readAzahar(it) }
         Kind.MELON -> chosen?.let { readMelon(it) }
+        Kind.DOLPHIN -> chosen?.let { readDolphin(it) }
         null -> null
     }
 
@@ -174,6 +178,45 @@ object EmuConfig {
         Hotkeys.Act.SWAP to listOf("SWAP_SCREENS"),
         Hotkeys.Act.LAYOUT to listOf("CYCLE_LAYOUT"),
     )
+
+    /** Dolphin (newer development builds have Android hotkeys): Hotkeys.ini, "Group/Name = `Select` & `Button X`". */
+    private val dolKeys = linkedMapOf(
+        Hotkeys.Act.MENU to listOf("General/Emulation Menu"),
+        Hotkeys.Act.SAVE to listOf("Save State/Save to Selected Slot"),
+        Hotkeys.Act.LOAD to listOf("Load State/Load from Selected Slot"),
+        Hotkeys.Act.SLOT to listOf("Other State Hotkeys/Increase Selected State Slot"),
+        Hotkeys.Act.SLOT_PREV to listOf("Other State Hotkeys/Decrease Selected State Slot"),
+        Hotkeys.Act.FAST to listOf("Emulation Speed/Disable Emulation Speed Limit"),
+    )
+
+    /** Dolphin's names for the Android buttons. */
+    private val dolNames = mapOf(
+        "Button A" to KeyEvent.KEYCODE_BUTTON_A, "Button B" to KeyEvent.KEYCODE_BUTTON_B, "Button C" to KeyEvent.KEYCODE_BUTTON_C,
+        "Button X" to KeyEvent.KEYCODE_BUTTON_X, "Button Y" to KeyEvent.KEYCODE_BUTTON_Y, "Button Z" to KeyEvent.KEYCODE_BUTTON_Z,
+        "Button L1" to KeyEvent.KEYCODE_BUTTON_L1, "Button R1" to KeyEvent.KEYCODE_BUTTON_R1,
+        "Button L2" to KeyEvent.KEYCODE_BUTTON_L2, "Button R2" to KeyEvent.KEYCODE_BUTTON_R2,
+        "Button L3" to KeyEvent.KEYCODE_BUTTON_THUMBL, "Button R3" to KeyEvent.KEYCODE_BUTTON_THUMBR,
+        "Start" to KeyEvent.KEYCODE_BUTTON_START, "Select" to KeyEvent.KEYCODE_BUTTON_SELECT, "Mode" to KeyEvent.KEYCODE_BUTTON_MODE,
+        "Up" to KeyEvent.KEYCODE_DPAD_UP, "Down" to KeyEvent.KEYCODE_DPAD_DOWN,
+        "Left" to KeyEvent.KEYCODE_DPAD_LEFT, "Right" to KeyEvent.KEYCODE_DPAD_RIGHT,
+    )
+
+    /** One Dolphin expression: the first alternative, its buttons held together. */
+    private fun dolCombo(expr: String?): IntArray? {
+        val first = expr?.split('|')?.firstOrNull()?.trim()?.ifEmpty { null } ?: return null
+        val keys = first.split('&').map { it.replace("`", "").replace("(", "").replace(")", "").trim().substringAfterLast(':') }
+            .filter { it.isNotEmpty() && !it.startsWith("!") }
+            .map { dolNames[it] ?: return null }
+        return keys.toIntArray().takeIf { it.isNotEmpty() }
+    }
+
+    private fun readDolphin(file: String): Map<Hotkeys.Act, IntArray>? {
+        val names = dolKeys.values.flatten().joinToString("|")
+        val v = keyValues(lines(file, "^($names) *=") ?: return null)
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        dolKeys.forEach { (act, keys) -> keys.firstNotNullOfOrNull { dolCombo(v[it]) }?.let { m[act] = it } }
+        return m
+    }
 
     private fun readMelon(file: String): Map<Hotkeys.Act, IntArray>? {
         val out = Root.execLong("[ -r ${q(file)} ] && { tr -d '\\n' < ${q(file)}; echo @@OK@@; }") ?: return null
