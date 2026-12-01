@@ -577,10 +577,11 @@ class MainActivity : Activity() {
             t("Was das FPS-Kürzel im Spiel ein- und ausschaltet: nur die Bildrate als kleine Zahl oder die volle Leistungsanzeige mit allen gewählten Werten. Die Ecke ist die der Leistungsanzeige.",
                 "What the FPS shortcut switches in a game: just the frame rate as a small number, or the full performance overlay with all chosen values. The corner is the performance overlay's."),
             { if (prefs.fpsKeyFull) t("Leistungsanzeige", "Performance overlay") else t("Nur FPS", "Just FPS") }) { prefs.fpsKeyFull = !prefs.fpsKeyFull }
-        row(hk, t("Anzeigen im Spiel", "Signs in games"),
-            t("Hugminn: in jedem Emulator dieselbe kurze Anzeige oben rechts für Speichern, Laden, Pause, Neustart, Beenden und Vorspulen (⏩ bleibt oben links, solange es läuft). Das FPS-Kürzel schaltet Hugminns eigene Leistungsanzeige. Die eigenen Meldungen der Emulatoren schaltet Hugminn dafür ab (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; laufende beim nächsten Mal). Emulator: jeder zeigt seine eigenen Meldungen, Hugminn bleibt still.",
-                "Hugminn: the same short sign top right in every emulator for save, load, pause, reset, close and fast forward (⏩ stays top left while it runs). The FPS shortcut switches Hugminn's own performance display. Hugminn turns the emulators' own messages off for it (RetroArch, Dolphin, PPSSPP, DuckStation, NetherSX2; running ones next time). Emulator: each shows its own messages, Hugminn stays quiet."),
-            { if (prefs.shortcutFeedback) "Hugminn" else "Emulator" }) {
+        row(hk, t("Hugminn im Spiel", "Hugminn in games"),
+            t("An: in jedem Emulator dieselben Kürzel (Select + Taste: R1 Speichern, L1 Laden, R2 Vorspulen, Start Beenden, Nord Menü …) und dieselbe kurze Anzeige oben rechts. Hugminn trägt die Kürzel dafür in die Emulatoren ein (zuerst RetroArch und Dolphin; die alten Zeilen merkt es sich) und schaltet deren eigene Meldungen ab. Laufende Emulatoren folgen beim nächsten Mal. Aus: jeder Emulator mit seinen eigenen Kürzeln und Meldungen – Hugminn stellt sie wieder her und bleibt still.",
+                "On: the same shortcuts in every emulator (Select + button: R1 save, L1 load, R2 fast forward, Start close, north menu …) and the same short sign top right. Hugminn puts the shortcuts into the emulators (RetroArch and Dolphin first; it keeps the old lines) and turns their own messages off. Running emulators follow next time. Off: each emulator with its own shortcuts and messages – Hugminn puts them back and stays quiet."),
+            { if (prefs.shortcutFeedback) tr("An") else tr("Aus") }) {
+            prefs.hugminnChosen = true
             prefs.shortcutFeedback = !prefs.shortcutFeedback
             thread {
                 val skipped = runCatching { EmuOsd.applyPolicy(this) }.getOrDefault(emptyList())

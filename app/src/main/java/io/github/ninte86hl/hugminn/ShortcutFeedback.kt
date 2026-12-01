@@ -78,6 +78,7 @@ object ShortcutFeedback {
 
     /** The emulator is no longer in front (or closed): its badge goes, its states stay until it restarts. */
     fun foreground(svc: HugminnService, pkg: String?) {
+        EmuOsd.retryIfPending(svc)
         if (pkg != badgePkg) showBadge(svc, pkg)
     }
 
