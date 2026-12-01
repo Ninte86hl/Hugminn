@@ -133,7 +133,7 @@ object M64Layer {
     /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
     fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
         val pkg = svc.foregroundPkg
-        if (!active(svc, pkg)) {
+        if (!active(svc, pkg) || !ShortcutFeedback.inGame(svc, pkg!!)) {
             fastOn = false
             if (isM64(pkg) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
             selDown = false; return false

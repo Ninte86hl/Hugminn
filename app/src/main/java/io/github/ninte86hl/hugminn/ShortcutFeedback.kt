@@ -33,6 +33,13 @@ object ShortcutFeedback {
      * With Hugminn on: what Hugminn does itself – the FPS (its own display) everywhere, and closing the
      * emulator where the emulator has no shortcut for it (Dolphin …). Takes those keys (true).
      */
+    /** A game is really in front: an emulator, not the launcher (nor the launcher back over a closed emulator). */
+    fun inGame(svc: HugminnService, pkg: String): Boolean {
+        if (Apps.typeOf(pkg) == AppType.APP || Apps.isHome(svc, pkg) || Apps.isFrontend(pkg)) return false
+        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return true
+        return top == pkg && !Apps.isHome(svc, top)
+    }
+
     /** Keys still held when a game was closed: their rest (repeats, letting go) never reaches the launcher. */
     private val afterExit = HashSet<Int>()
     @Volatile private var afterExitUntil = 0L
@@ -52,7 +59,7 @@ object ShortcutFeedback {
         if (e.repeatCount > 0) return c in ownSwallowed
         ownDown += c
         val pkg = svc.foregroundPkg ?: return false
-        if (!enabled(svc) || Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return false
+        if (!enabled(svc) || !inGame(svc, pkg) || M64Layer.active(svc, pkg)) return false
         val std = EmuShortcuts.standard()
         val acts = EmuConfig.acts(pkg)
         val own = buildList {
@@ -96,7 +103,7 @@ object ShortcutFeedback {
         }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return
         held += e.keyCode
-        if (Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return
+        if (!inGame(svc, pkg) || M64Layer.active(svc, pkg)) return
         // the emulator's own close shortcut (also with Hugminn off): the rest of the keys stays away from the launcher
         if (!enabled(svc)) {
             if (Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).let { k -> k.isNotEmpty() && e.keyCode in k && k.all { it in held } }) closed()
