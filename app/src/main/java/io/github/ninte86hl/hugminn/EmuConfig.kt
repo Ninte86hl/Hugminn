@@ -39,7 +39,7 @@ object EmuConfig {
         Kind.ARMSX -> setOf(Hotkeys.Act.MENU, Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.SLOT,
             Hotkeys.Act.FAST, Hotkeys.Act.SPEED_DOWN, Hotkeys.Act.RESET, Hotkeys.Act.FPS)
         Kind.PPSSPP -> ppKeys.keys
-        Kind.M64 -> m64Funcs.values.toSet()
+        Kind.M64 -> m64Funcs.values.toSet() + Hotkeys.Act.FPS // FPS: Hugminn's own display
         Kind.STENZEK, null -> null
     }
 

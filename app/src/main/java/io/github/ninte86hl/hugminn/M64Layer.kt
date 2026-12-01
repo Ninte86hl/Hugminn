@@ -90,11 +90,14 @@ object M64Layer {
             Hotkeys.Act.PAUSE to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_A),
             Hotkeys.Act.RESET to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_B),
             Hotkeys.Act.EXIT to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_START),
+            Hotkeys.Act.FPS to intArrayOf(SEL, west()),
         ))
         prefs(ctx).edit().putBoolean("m64layer_$pkg", true).apply()
         Glyphs.note("m64: eingerichtet · Profil=$chosen · ${lines[target].take(300)}")
         return null
     }
+
+    private fun west() = if (Glyphs.nintendoLayout()) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
 
     // ---- while M64Plus AE is in front ----
 
@@ -150,7 +153,17 @@ object M64Layer {
         if (e.action == KeyEvent.ACTION_DOWN && selDown) {
             if (e.repeatCount > 0) return c in swallowed
             val act = fkeys.keys.firstOrNull { a -> Hotkeys.comboOf(svc, pkg!!, a).let { it.size == 2 && it[0] == SEL && it[1] == c } }
-            if (act == null) { Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false }
+            if (act == null) {
+                // FPS: M64Plus AE has none – Hugminn's own display (Select + west, unless set otherwise)
+                val fps = Hotkeys.comboOf(svc, pkg!!, Hotkeys.Act.FPS).takeIf { it.size == 2 } ?: intArrayOf(SEL, west())
+                if (fps[0] == SEL && fps[1] == c) {
+                    swallowed += c
+                    Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} → FPS (Hugminn)")
+                    ShortcutFeedback.act(svc, pkg, Hotkeys.Act.FPS, force = true)
+                    return true
+                }
+                Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false
+            }
             swallowed += c
             val f = fkeys.getValue(act)
             // fast forward: on with one press, off with the next (M64Plus AE runs it while its key is down)
