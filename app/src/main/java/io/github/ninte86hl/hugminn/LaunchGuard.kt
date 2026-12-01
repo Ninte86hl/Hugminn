@@ -71,6 +71,8 @@ object LaunchGuard {
 
     private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?) {
         hide()
+        // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
+        if (RetroArch.isRa(pkg) && svc.topAppOn(svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY) == pkg) { paused = true; PauseActivity.hold(svc, "launchguard") }
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
@@ -97,6 +99,8 @@ object LaunchGuard {
             }
             // RetroArch: to the front (its quit hotkey only works there – and Cocoon behind it gets no keys),
             // quit it cleanly, then start the new game in it ourselves (core from Cocoon's start log)
+            // the pause screen goes first (RetroArch has to be in front for its quit keys)
+            unpause(svc)
             // the question becomes a cover "changing game …": it hides Cocoon behind it and takes no keys,
             // so the quit keys reach RetroArch once it is in front
             cover(svc, t("Spiel wird gewechselt …", "Changing game …"), pal)
@@ -160,7 +164,7 @@ object LaunchGuard {
                 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(10), 0, svc.dp(18)); maxWidth = svc.dp(460) })
             val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
             quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Beenden", "Quit"), true) { quit() }
-            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Weiterspielen", "Keep playing"), false) { hide(); hideChange() }
+            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Weiterspielen", "Keep playing"), false) { hide(); hideChange(); unpause(svc) }
             row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
@@ -171,8 +175,8 @@ object LaunchGuard {
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { sel = 1; mark() }
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else { hide(); hideChange() }
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> { hide(); hideChange() }
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> { hide(); hideChange(); unpause(svc) }
                 }
                 return true
             }
@@ -214,6 +218,9 @@ object LaunchGuard {
 
     /** The question's window turns into a plain cover with [text]: no buttons, no keys (they go on to RetroArch). */
     @Volatile private var covering = false
+    private var paused = false
+
+    private fun unpause(svc: HugminnService) { if (paused) { paused = false; PauseActivity.release(svc, "launchguard", 0) } }
 
     private fun cover(svc: HugminnService, text: String, pal: Palette) {
         val v = view as? FrameLayout ?: return
