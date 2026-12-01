@@ -58,7 +58,8 @@ class HugminnService : AccessibilityService() {
             if (windowPkg == pkg && onTopScreen(pkg)) Snapshots.capture(this@HugminnService, pkg)
         }
     }
-    private lateinit var controlCenter: ControlCenter
+    lateinit var controlCenter: ControlCenter
+        private set
     private var dualMedia: DualMedia? = null
     private var landscape: Landscape? = null
     private val landscapeCheck = Runnable { landscape?.check() }

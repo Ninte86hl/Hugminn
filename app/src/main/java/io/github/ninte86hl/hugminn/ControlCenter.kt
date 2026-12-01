@@ -47,6 +47,15 @@ class ControlCenter(private val svc: HugminnService) {
     private val mainWm = svc.getSystemService(WindowManager::class.java)
     /** What is in the window manager: the root itself, or on another screen a frame that scales it. */
     private var window: View? = null
+
+    /** The window lets the focus through to the app under it (Hugminn quits RetroArch under it) or takes it again. */
+    fun focusable(on: Boolean) {
+        val w = window ?: return
+        (w.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { wm.updateViewLayout(w, lp) }
+        }
+    }
     private var otherScreen = false
     private val audio = svc.getSystemService(AudioManager::class.java)
     private lateinit var pal: Palette
