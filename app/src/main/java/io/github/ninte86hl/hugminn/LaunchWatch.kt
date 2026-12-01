@@ -48,7 +48,10 @@ object LaunchWatch {
         val rom = resolved!!.substringAfter("Resolved file: ").substringBefore(" (exists")
         val title = lines.lastOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
             ?: launch.substringAfter("Launch: ").trim('═', ' ')
-        val alive = !Root.exec("pidof ${Root.quote(pkg)}", 1_000).isNullOrBlank()
+        // ran already before this start (not just started by it): its process is older than the start
+        val at = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse(stamp)?.time }.getOrNull() ?: System.currentTimeMillis()
+        val started = Root.execLong("stat -c %Y /proc/\$(pidof -s ${Root.quote(pkg)}) 2>/dev/null", 3_000)?.trim()?.toLongOrNull()
+        val alive = started != null && started * 1000 < at - 3_000
         Glyphs.note("start erkannt: $title in $pkg${if (alive) " (lief schon)" else ""}")
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
