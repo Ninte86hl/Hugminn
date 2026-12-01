@@ -204,6 +204,25 @@ object Device {
     val noSticks: Boolean = listOf(android.os.Build.MODEL, android.os.Build.DEVICE, android.os.Build.PRODUCT)
         .any { it?.contains("classic", true) == true }
 
+    /**
+     * The two extra buttons (they arrive as C and Z) and where they sit, per device – null where there
+     * are none: Pocket 6 and Odin 2 on the back, Nova on top beside the shoulder buttons, Classic 6 on
+     * the front (C and Z). Pocket 5, G2, Flip 2, Duo and Thor have none.
+     */
+    class Extra(val c: String, val z: String, val whereDe: String, val whereEn: String)
+
+    val extraKeys: Extra? get() {
+        val m = android.os.Build.MODEL.lowercase()
+        return when {
+            noSticks -> Extra("C", "Z", "vorne, Classic 6", "front, Classic 6")
+            "nova" in m -> Extra("M1", "M2", "oben neben L/R", "on top beside L/R")
+            m.contains("pocket 6") || m.contains("pocket6") || m.contains("rp6") -> Extra("M1", "M2", "hinten", "on the back")
+            isAyn && "odin" in m -> Extra("M1", "M2", "hinten", "on the back")
+            isDual || (isRetroid && listOf("pocket 5", "pocket5", "g2", "flip", "mini").any { it in m }) -> null
+            else -> Extra("M1", "M2", "", "")
+        }
+    }
+
     fun hasStickLeds(ctx: Context) = !noSticks && (sys(ctx, "joystick_light_enabled") != null || aynLeds(ctx))
     /** The setting the device test shows for the stick LEDs. */
     fun stickLedKey(ctx: Context) = if (aynLeds(ctx)) "left_joystick_light_enabled" else "joystick_light_enabled"
