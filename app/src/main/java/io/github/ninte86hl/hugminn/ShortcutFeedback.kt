@@ -50,17 +50,23 @@ object ShortcutFeedback {
             showBadge(svc, pkg)
         }
         if (!enabled(svc)) return
+        // only the most important ones; slots and the emulator menu come later in the Control Center
         val text = when (a) {
-            Hotkeys.Act.SAVE -> t("💾  Gespeichert · Platz $s", "💾  Saved · slot $s")
-            Hotkeys.Act.LOAD -> t("📂  Geladen · Platz $s", "📂  Loaded · slot $s")
-            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; t("Speicherplatz ${slot[pkg]}", "Save slot ${slot[pkg]}") }
-            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; t("Speicherplatz ${slot[pkg]}", "Save slot ${slot[pkg]}") }
+            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; return }
+            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; return }
+            Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
+            Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
+            Hotkeys.Act.EXIT -> t("⏏  Emulator beendet", "⏏  Emulator closed")
+            Hotkeys.Act.FPS -> {
+                // Hugminn's own display instead of the emulator's
+                svc.prefs.overlayOn = !svc.prefs.overlayOn
+                runCatching { svc.overlay.refresh() }
+                if (svc.prefs.overlayOn) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off")
+            }
             Hotkeys.Act.FAST -> if (isFast(pkg)) t("⏩  Vorspulen an", "⏩  Fast forward on") else t("▶  Normale Geschwindigkeit", "▶  Normal speed")
             Hotkeys.Act.PAUSE -> { val p = paused[pkg] != true; paused[pkg] = p; if (p) t("⏸  Pause", "⏸  Paused") else t("▶  Weiter", "▶  Resumed") }
             Hotkeys.Act.RESET -> { paused[pkg] = false; t("↺  Neustart", "↺  Reset") }
             Hotkeys.Act.REWIND -> t("⏪  Zurückspulen", "⏪  Rewind")
-            Hotkeys.Act.SPEED_UP -> t("Tempo +", "Speed +")
-            Hotkeys.Act.SPEED_DOWN -> t("Tempo −", "Speed −")
             else -> return
         }
         Notice.show(svc, text, corner = true, ms = 1400)
