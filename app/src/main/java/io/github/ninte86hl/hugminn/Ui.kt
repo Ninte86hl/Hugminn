@@ -196,7 +196,7 @@ object Glyphs {
             RetroColors.GAMECUBE -> when (letter) {
                 "A" -> 0xFFFFFFFF.toInt() to 0xFF1FBF8F.toInt()
                 "B" -> 0xFFFFFFFF.toInt() to 0xFFE0262B.toInt()
-                else -> 0xFF9A9A9E.toInt() to 0xFFF0F0F0.toInt()
+                else -> 0xFF5E6064.toInt() to 0xFFB4B6BA.toInt() // X/Y: grey like the GameCube's
             }
             RetroColors.CLASSIC_LIGHT -> when (letter) {
                 "A" -> 0xFFF4F4F4.toInt() to 0xFF2DB35A.toInt()
