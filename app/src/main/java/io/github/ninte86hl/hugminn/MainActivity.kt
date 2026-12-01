@@ -251,12 +251,14 @@ class MainActivity : Activity() {
         val r = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, d(6), 0, d(6))
+            isFocusable = false
         }
         r.addView(text(label, 16f, pal.onSurface), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val b = button(if (value.isEmpty()) "›" else "$value  ›") { if (target != null) showPage(target) else click?.invoke() }
         helpOf[b] = label to sub
         if (target != null) linkOf[target] = b
         r.setOnClickListener { b.performClick() }
+        r.isFocusable = false
         r.addView(b)
         parent.addView(r)
         return r
@@ -348,6 +350,7 @@ class MainActivity : Activity() {
         helpOf[self] = label to sub
         if (desc != null) descOf[self] = desc
         r.setOnClickListener { self.requestFocus(); showHelp(label, sub) }
+        r.isFocusable = false
         r.addView(self)
         parent.addView(r)
         afterChange += { self?.text = value() }
@@ -991,9 +994,8 @@ class MainActivity : Activity() {
         val second = Displays.second(this)?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(it.id) }
         val dual = second != null && openHelpScreen(second)
         val wDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        // one wide screen (Pocket 6, Odin …): the areas as a column of tiles on the left, the explanation on the right
-        val rail = !dual && wDp >= 720
-        val card = rail && wDp >= 900
+        // one screen (Pocket 6, Nova, Classic …): the areas as a list on the left, like Cocoon's settings
+        val rail = !dual && wDp >= 560
         tabHolder = null
         if (!rail) {
             val tabs = android.widget.FrameLayout(this)
@@ -1014,14 +1016,18 @@ class MainActivity : Activity() {
         if (rail) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(d(16), d(12), d(8), d(12))
+                setPadding(d(16), d(14), d(8), d(12))
             }
-            col.addView(keyChip("L1"))
-            pages.forEach { col.addView(areaTile(it, 30, false), LinearLayout.LayoutParams(d(58), d(58)).apply { topMargin = d(8) }) }
-            col.addView(keyChip("R1").apply { (layoutParams as? LinearLayout.LayoutParams)?.topMargin = d(8) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(8) })
+            col.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(d(6), 0, 0, d(10))
+                addView(keyChip("L1"))
+                addView(text(t("Bereich", "Area"), 12f, pal.onSurfaceVariant).apply { setPadding(d(8), 0, d(8), 0) })
+                addView(keyChip("R1"))
+            })
+            pages.forEach { col.addView(areaRow(it), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4) }) }
             body.addView(ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(col) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                LinearLayout.LayoutParams(d(if (wDp >= 760) 240 else 200), LinearLayout.LayoutParams.MATCH_PARENT))
         }
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (rail) {
@@ -1030,11 +1036,9 @@ class MainActivity : Activity() {
             area.addView(title)
         } else railTitle = null
         area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
+        if (rail) body.addView(area, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = d(16) })
+        else body.addView(area, LinearLayout.LayoutParams(minOf(maxW, resources.displayMetrics.widthPixels), LinearLayout.LayoutParams.MATCH_PARENT))
         if (!dual) { closeHelpScreen(); helpTitle = null; helpBody = null }
-        if (card) {
-            body.addView(helpPanel(false), LinearLayout.LayoutParams(d(260), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(56); marginStart = d(8); marginEnd = d(16) })
-        }
         if (!dual) {
             // no lower screen: the notes stay on their pages
             pageNotes.forEach { (id, l) -> l.forEach { contentOf(id).addView(text(it, 13f, pal.onSurfaceVariant).apply { setPadding(d(4), d(12), d(4), 0) }) } }
@@ -1047,12 +1051,29 @@ class MainActivity : Activity() {
     }
 
     private fun keyChip(s: String) = text(s, 12f, pal.onSurfaceVariant, bold = true).apply {
+        isSingleLine = true
         background = Look.shape(this@MainActivity, pixel, 0, d(6).toFloat(), d(1), pal.outline)
         setPadding(d(6), d(1), d(6), d(1))
     }
 
     /** The area tiles shown (left column or lower screen) – restyled on a page change, not rebuilt. */
-    private class AreaTile(val id: String, val box: View, val icon: IconView, val label: TextView?)
+    private class AreaTile(val id: String, val box: View, val icon: IconView, val label: TextView?, val list: Boolean = false)
+
+    /** One area as a list entry (one screen, like Cocoon): icon and name; a tap opens it. */
+    private fun areaRow(pg: Page): View {
+        val icon = IconView(this, pg.icon, 22)
+        val label = text(t(pg.de, pg.en), 15f, pal.onSurfaceVariant, bold = true).apply { setPadding(d(12), 0, 0, 0); maxLines = 2 }
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(d(14), d(11), d(12), d(11))
+            isFocusable = false
+            addView(icon)
+            addView(label)
+            setOnClickListener { showPage(pg.id) }
+        }
+        areaTiles += AreaTile(pg.id, row, icon, label, list = true)
+        return row
+    }
     private val areaTiles = mutableListOf<AreaTile>()
     private var railTitle: TextView? = null
 
@@ -1085,9 +1106,10 @@ class MainActivity : Activity() {
         val main = mainOf(page)
         areaTiles.forEach { tl ->
             val on = tl.id == main
-            tl.box.background = Look.shape(this, pixel, if (on) pal.primaryContainer else pal.surfaceHigh, d(16).toFloat(), if (on) d(3) else 0, pal.primary)
+            tl.box.background = if (tl.list) (if (on) Look.shape(this, pixel, pal.primaryContainer, d(14).toFloat()) else null)
+                else Look.shape(this, pixel, if (on) pal.primaryContainer else pal.surfaceHigh, d(16).toFloat(), if (on) d(3) else 0, pal.primary)
             tl.icon.setColor(if (on) pal.primary else pal.onSurfaceVariant)
-            tl.label?.setTextColor(if (on) pal.onSurface else pal.onSurfaceVariant)
+            tl.label?.setTextColor(if (on) (if (tl.list) pal.onPrimaryContainer else pal.onSurface) else pal.onSurfaceVariant)
         }
         val cur = pageById(page)
         railTitle?.text = (if (cur.parent != null) t(pageById(main).de, pageById(main).en) + "  ›  " else "") + t(cur.de, cur.en)
