@@ -398,10 +398,22 @@ object EmuConfig {
             "while IFS= read -r f; do printf '== %s\\t' \"\$f\"; grep -i -E '$pat' \"\$f\" | head -25 | cut -c1-220 | tr '\\n' '\\t'; done; done"
         val out = Root.execLong(cmd) ?: "-"
         diag = "$pkg · noch nicht unterstützt · ${chosen ?: "Ordner durchsucht"}\n" + out.replace('\t', '\n')
+        remember()
     }
 
     /** What the last import saw (for the feedback report). */
     @Volatile var diag = ""
+
+    /** The last takeovers and searches, for the feedback report (newest last). */
+    private val history = java.util.concurrent.ConcurrentLinkedDeque<String>()
+
+    private fun remember() {
+        if (diag.isEmpty()) return
+        history.addLast(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date()) + " " + diag.take(2500))
+        while (history.size > 14) history.pollFirst()
+    }
+
+    fun report(): String = history.joinToString("\n\n")
 
     fun import(ctx: Context, pkg: String): Int {
         diag = ""
@@ -412,6 +424,7 @@ object EmuConfig {
             "grep -i -E 'menu|slot|speed|state|device|\\[' ${q(file)} | head -40 | tr '\\n' '\\t'; printf ' ## '; ls -la ${q(file.substringBeforeLast('/'))} | tr '\\n' '\\t'") ?: "-")
             .replace('\t', '\n')
         else diag = "$pkg · $file · ${m?.size}\n" + diag.take(3000)
+        remember()
         m ?: return -1
         // nothing found: leave Hugminn's shortcuts as they are
         if (m.isEmpty()) return 0
