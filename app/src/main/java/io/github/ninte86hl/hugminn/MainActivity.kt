@@ -323,11 +323,6 @@ class MainActivity : Activity() {
         }
         val col = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         col.addView(text(label, 16f, pal.onSurface))
-        // ⓘ: there is an explanation – tap it (or Y on the selected row)
-        if (sub != null) col.addView(text("ⓘ", 17f, pal.primary, bold = true).apply {
-            setPadding(d(10), d(2), d(10), d(2))
-            setOnClickListener { showInfo(label, sub) }
-        })
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(col)
         val desc = sub?.let {
@@ -1001,7 +996,7 @@ class MainActivity : Activity() {
     }
 
     private fun hintBar(): View = text(
-        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w ⓘ Erklärung  ·  L1 R1 Bereich  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w ⓘ explanation  ·  L1 R1 area  ·  B quit") },
+        run { val w = if (Glyphs.nintendoLayout()) "Y" else "X"; t("▲▼ wählen  ·  ◀ ▶ / A ändern  ·  $w Erklärung  ·  L1 R1 Bereich  ·  B beenden", "▲▼ select  ·  ◀ ▶ / A change  ·  $w explanation  ·  L1 R1 area  ·  B quit") },
         12f, pal.onSurfaceVariant,
     ).apply { setPadding(d(20), d(4), d(20), d(8)); gravity = Gravity.CENTER_HORIZONTAL }
 
@@ -1042,6 +1037,7 @@ class MainActivity : Activity() {
         if (rail) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(d(12), d(8), d(10), d(8))
             }
             col.addView(keyChip("L1"), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(14); bottomMargin = d(4) })
@@ -1052,6 +1048,7 @@ class MainActivity : Activity() {
             railView = ScrollView(this).apply {
                 isFocusable = false
                 isVerticalScrollBarEnabled = false
+                isFillViewport = true // the column in the middle of the height
                 setBackgroundColor(pal.surface)
                 addView(col)
             }
