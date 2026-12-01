@@ -14,13 +14,16 @@ import android.view.KeyEvent
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN }
+    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP }
 
     private fun kindOf(pkg: String) = when {
         pkg.startsWith("com.retroarch") -> Kind.RETROARCH
         pkg.startsWith("org.azahar_emu") -> Kind.AZAHAR
         pkg.startsWith("me.magnum.melond") -> Kind.MELON
         pkg.startsWith("org.dolphinemu") -> Kind.DOLPHIN
+        pkg.startsWith("com.armsx") || pkg.startsWith("com.nanodata.armsx") -> Kind.ARMSX
+        pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Kind.STENZEK
+        pkg.startsWith("org.ppsspp") -> Kind.PPSSPP
         else -> null
     }
 
@@ -32,7 +35,9 @@ object EmuConfig {
         Kind.AZAHAR -> azKeys.keys
         Kind.MELON -> melonKeys.keys
         Kind.DOLPHIN -> dolKeys.keys
-        null -> null
+        Kind.ARMSX -> setOf(Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.FAST)
+        Kind.PPSSPP -> ppKeys.keys
+        Kind.STENZEK, null -> null
     }
 
     /** Where the emulator usually keeps its settings (Azahar: in the folder chosen there, found on reading). */
@@ -40,6 +45,8 @@ object EmuConfig {
         Kind.RETROARCH -> "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg"
         Kind.MELON -> "/data/data/$pkg/files/controller_config.json"
         Kind.DOLPHIN -> "/storage/emulated/0/Android/data/$pkg/files/Config/Hotkeys.ini"
+        Kind.ARMSX -> "/data/data/$pkg/shared_prefs/ARMSX2.xml"
+        Kind.STENZEK -> "/data/data/$pkg/shared_prefs/${pkg}_preferences.xml"
         else -> null
     }
 
@@ -111,6 +118,9 @@ object EmuConfig {
         Kind.AZAHAR -> (chosen ?: azaharConfig(pkg))?.let { readAzahar(it) }
         Kind.MELON -> chosen?.let { readMelon(it) }
         Kind.DOLPHIN -> chosen?.let { readDolphin(it) }
+        Kind.ARMSX -> chosen?.let { readArmsx(it) }
+        Kind.STENZEK -> chosen?.let { readStenzek(it) }
+        Kind.PPSSPP -> (chosen ?: ppssppControls(pkg))?.let { readPpsspp(it) }
         null -> null
     }
 
@@ -244,6 +254,113 @@ object EmuConfig {
         return m
     }
 
+    /** Turns an emulator's action name into one of Hugminn's (null = not one Hugminn shows). */
+    private fun actOfName(n0: String): Hotkeys.Act? {
+        val n = n0.lowercase().replace(" ", "").replace("_", "").replace("-", "")
+        return when {
+            "load" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.LOAD
+            "save" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.SAVE
+            ("next" in n || "increase" in n) && "slot" in n -> Hotkeys.Act.SLOT
+            ("prev" in n || "decrease" in n) && "slot" in n -> Hotkeys.Act.SLOT_PREV
+            "fastforward" in n || "turbo" in n -> Hotkeys.Act.FAST
+            "rewind" in n -> Hotkeys.Act.REWIND
+            "pausemenu" in n || n == "menu" || "openmenu" in n -> Hotkeys.Act.MENU
+            "pause" in n -> Hotkeys.Act.PAUSE
+            "reset" in n -> Hotkeys.Act.RESET
+            "poweroff" in n || "exit" in n || "quit" in n || "close" in n -> Hotkeys.Act.EXIT
+            "screenshot" in n -> null
+            else -> null
+        }
+    }
+
+    /** ARMSX1/2/3: shared preferences "pad.<action>.keycode" (+ ".mod", 0 = none). */
+    private fun readArmsx(file: String): Map<Hotkeys.Act, IntArray>? {
+        val l = lines(file, "name=.pad\\.[a-z0-9_]+\\.keycode") ?: return null
+        val v = HashMap<String, Int>()
+        l.forEach { line ->
+            val n = Regex("name=\"pad\\.([a-z0-9_]+\\.keycode(\\.mod)?)\"").find(line)?.groupValues?.get(1) ?: return@forEach
+            val num = Regex("value=\"(-?\\d+)\"").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: return@forEach
+            v[n] = num
+        }
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        v.keys.filter { it.endsWith(".keycode") }.forEach { k ->
+            val act = actOfName(k.removeSuffix(".keycode")) ?: return@forEach
+            val key = v[k]?.takeIf { it > 0 } ?: return@forEach
+            val mod = v["$k.mod"]?.takeIf { it > 0 && it != key }
+            m[act] = if (mod != null) intArrayOf(mod, key) else intArrayOf(key)
+        }
+        diag = "ARMSX: " + l.joinToString("\n")
+        return m
+    }
+
+    /**
+     * DuckStation / NetherSX2: shared preferences "Hotkeys/<Name>" as a set of binding strings; the
+     * Android key codes inside them ("…Button96…", several joined with & or +) are taken.
+     */
+    private fun readStenzek(file: String): Map<Hotkeys.Act, IntArray>? {
+        val out = Root.execLong("[ -r ${q(file)} ] && { grep -A6 'name=\"Hotkeys/' ${q(file)} | tr '\\n' '\\t'; echo @@OK@@; }") ?: return null
+        if (!out.contains("@@OK@@")) return null
+        val raw = out.substringBefore("@@OK@@")
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        Regex("name=\"Hotkeys/([^\"]+)\"(.*?)</set>").findAll(raw.replace('\t', ' ')).forEach { g ->
+            val act = actOfName(g.groupValues[1]) ?: return@forEach
+            val value = Regex("<string>([^<]*)</string>").find(g.groupValues[2])?.groupValues?.get(1) ?: return@forEach
+            val keys = Regex("Button(\\d+)").findAll(value).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it > 0 }.toList()
+            if (keys.isNotEmpty() && act !in m) m[act] = keys.toIntArray()
+        }
+        diag = "Hotkeys: " + raw.replace('\t', '\n').take(3000)
+        return m
+    }
+
+    /** PPSSPP: the memory stick folder from memstick_dir.txt, then PSP/SYSTEM/controls.ini there. */
+    private fun ppssppControls(pkg: String): String? {
+        val dir = Root.exec("cat /data/data/$pkg/files/memstick_dir.txt 2>/dev/null")?.trim()?.ifEmpty { null }
+            ?.let { GameTitle.pathOfIntent(it) } ?: "/storage/emulated/0"
+        return dir.trimEnd('/') + "/PSP/SYSTEM/controls.ini"
+    }
+
+    /** PPSSPP's names in controls.ini ([ControlMapping], "Save State = 10-103:10-109,1-131"). */
+    private val ppKeys = linkedMapOf(
+        Hotkeys.Act.PAUSE to listOf("Pause"),
+        Hotkeys.Act.EXIT to listOf("Exit App"),
+        Hotkeys.Act.SAVE to listOf("Save State"),
+        Hotkeys.Act.LOAD to listOf("Load State"),
+        Hotkeys.Act.SLOT to listOf("Next Slot"),
+        Hotkeys.Act.SLOT_PREV to listOf("Previous Slot"),
+        Hotkeys.Act.FAST to listOf("Fast-forward", "SpeedToggle"),
+        Hotkeys.Act.REWIND to listOf("Rewind"),
+        Hotkeys.Act.RESET to listOf("Reset"),
+    )
+
+    /** One PPSSPP mapping: the first alternative ("," separates), keys joined by ":" as "device-keycode". */
+    private fun ppCombo(v: String?): IntArray? {
+        val first = v?.split(',')?.firstOrNull()?.trim()?.ifEmpty { null } ?: return null
+        val keys = first.split(':').map { part ->
+            val code = part.substringAfter('-', "").toIntOrNull() ?: return null
+            if (code < 4000) code else {
+                // axes: 4000 + axis * 2 (+1 for the negative direction)
+                val a = (code - 4000) / 2; val neg = (code - 4000) % 2 == 1
+                when (a) {
+                    17, 23 -> KeyEvent.KEYCODE_BUTTON_L2; 18, 22 -> KeyEvent.KEYCODE_BUTTON_R2
+                    15 -> if (neg) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                    16 -> if (neg) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+                    else -> return null
+                }
+            }
+        }
+        return keys.toIntArray().takeIf { it.isNotEmpty() }
+    }
+
+    private fun readPpsspp(file: String): Map<Hotkeys.Act, IntArray>? {
+        val names = ppKeys.values.flatten().joinToString("|")
+        val l = lines(file, "^($names) *=") ?: return null
+        val v = keyValues(l)
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        ppKeys.forEach { (act, keys) -> keys.firstNotNullOfOrNull { ppCombo(v[it]) }?.let { m[act] = it } }
+        diag = "PPSSPP $file: " + l.joinToString("\n")
+        return m
+    }
+
     private fun readMelon(file: String): Map<Hotkeys.Act, IntArray>? {
         val out = Root.execLong("[ -r ${q(file)} ] && { tr -d '\\n' < ${q(file)}; echo @@OK@@; }") ?: return null
         if (!out.contains("@@OK@@")) return null
@@ -277,8 +394,8 @@ object EmuConfig {
         val chosen = prefs(ctx).getString("path_$pkg", null)
         val cmd = if (chosen != null) "grep -n -i -E '$pat' ${q(chosen)} | head -80 | cut -c1-220 | tr '\\n' '\\t'"
         else "for d in /data/data/$pkg /storage/emulated/0/Android/data/$pkg; do " +
-            "for f in \$(grep -rIl -i -E '$pat' \"\$d\" 2>/dev/null | grep -v -E '/(cache|code_cache|lib|app_webview|shader[s]?|texture[s]?)/' | head -12); do " +
-            "printf '== %s\\t' \"\$f\"; grep -i -E '$pat' \"\$f\" | head -25 | cut -c1-220 | tr '\\n' '\\t'; done; done"
+            "grep -rIl -i -E '$pat' \"\$d\" 2>/dev/null | grep -v -E '/(cache|code_cache|lib|app_webview|shader[s]?|texture[s]?|graphicPacks|boxart|logs?)/' | head -12 | " +
+            "while IFS= read -r f; do printf '== %s\\t' \"\$f\"; grep -i -E '$pat' \"\$f\" | head -25 | cut -c1-220 | tr '\\n' '\\t'; done; done"
         val out = Root.execLong(cmd) ?: "-"
         diag = "$pkg · noch nicht unterstützt · ${chosen ?: "Ordner durchsucht"}\n" + out.replace('\t', '\n')
     }
@@ -287,13 +404,14 @@ object EmuConfig {
     @Volatile var diag = ""
 
     fun import(ctx: Context, pkg: String): Int {
+        diag = ""
         val file = path(ctx, pkg)
         val m = read(ctx, pkg)
         // nothing found: keep a look at the file for the report (names, folder)
         if (m.isNullOrEmpty() && file != null) diag = "$pkg · $file · " + m?.size + "\n" + (Root.execLong(
             "grep -i -E 'menu|slot|speed|state|device|\\[' ${q(file)} | head -40 | tr '\\n' '\\t'; printf ' ## '; ls -la ${q(file.substringBeforeLast('/'))} | tr '\\n' '\\t'") ?: "-")
             .replace('\t', '\n')
-        else diag = "$pkg · $file · ${m?.size}"
+        else diag = "$pkg · $file · ${m?.size}\n" + diag.take(3000)
         m ?: return -1
         // nothing found: leave Hugminn's shortcuts as they are
         if (m.isEmpty()) return 0
