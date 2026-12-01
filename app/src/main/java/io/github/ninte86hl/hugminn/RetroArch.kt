@@ -165,7 +165,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     // asks for it) – otherwise it landed in the launcher behind it (Cocoon opened its menu on Start)
                     Root.execNow(press())
                     var still = true
-                    for (i in 0 until 6) { Thread.sleep(200); if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { still = false; break } }
+                    for (i in 0 until 12) { Thread.sleep(100); if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { still = false; break } }
                     if (still && svc.windowPkg == pkg) Root.execNow(press())
                     Thread.sleep(300) // the last events may still be on their way
                     injecting = false
@@ -179,7 +179,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 // saving can take a while (some cores far longer than others): up to 20 s; after 5 s without
                 // effect the hotkey once more (a press may have been swallowed)
                 while (android.os.SystemClock.uptimeMillis() - t1 < maxOf(waitMs, 20_000)) {
-                    Thread.sleep(500)
+                    Thread.sleep(150)
                     if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { gone = true; break }
                     if (!again && android.os.SystemClock.uptimeMillis() - t1 > 5_000 && !node.isNullOrBlank() && node.startsWith("/dev/input/") && svc.windowPkg == pkg) {
                         again = true
