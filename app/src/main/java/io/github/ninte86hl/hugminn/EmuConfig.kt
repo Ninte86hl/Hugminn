@@ -488,7 +488,9 @@ object EmuConfig {
         if (m.isNullOrEmpty() && file != null) diag = "$pkg · $file · " + m?.size + "\n" + (Root.execLong(
             "grep -i -E 'menu|slot|speed|state|device|\\[' ${q(file)} | head -40 | tr '\\n' '\\t'; printf ' ## '; ls -la ${q(file.substringBeforeLast('/'))} | tr '\\n' '\\t'") ?: "-")
             .replace('\t', '\n')
-        else diag = "$pkg · $file · ${m?.size}\n" + diag.take(3000)
+        else diag = "$pkg · $file · ${m?.size}\n" + (m?.entries?.joinToString(" · ") { (a, k) -> "$a=" + Hotkeys.text(k) } ?: "") + "\n" +
+            // the lines themselves, so Hugminn can write its own shortcuts in the same form later
+            (file?.let { Root.execLong("grep -i -E '^(hotkey|\\[)' ${q(it)} | head -40 | tr '\\n' '\\t'") }?.replace('\t', '\n') ?: "") + "\n" + diag.take(3000)
         remember()
         m ?: return -1
         // nothing found: leave Hugminn's shortcuts as they are
