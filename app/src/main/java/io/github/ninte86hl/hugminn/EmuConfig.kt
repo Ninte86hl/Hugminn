@@ -14,7 +14,7 @@ import android.view.KeyEvent
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP }
+    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP, M64 }
 
     private fun kindOf(pkg: String) = when {
         pkg.startsWith("com.retroarch") -> Kind.RETROARCH
@@ -24,6 +24,7 @@ object EmuConfig {
         pkg.startsWith("com.armsx") || pkg.startsWith("com.nanodata.armsx") -> Kind.ARMSX
         pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Kind.STENZEK
         pkg.startsWith("org.ppsspp") -> Kind.PPSSPP
+        pkg.startsWith("org.mupen64plusae") -> Kind.M64
         else -> null
     }
 
@@ -38,6 +39,7 @@ object EmuConfig {
         Kind.ARMSX -> setOf(Hotkeys.Act.MENU, Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.SLOT,
             Hotkeys.Act.FAST, Hotkeys.Act.SPEED_DOWN, Hotkeys.Act.RESET, Hotkeys.Act.FPS)
         Kind.PPSSPP -> ppKeys.keys
+        Kind.M64 -> m64Funcs.values.toSet()
         Kind.STENZEK, null -> null
     }
 
@@ -48,6 +50,7 @@ object EmuConfig {
         Kind.DOLPHIN -> "/storage/emulated/0/Android/data/$pkg/files/Config/Hotkeys.ini"
         Kind.ARMSX -> "/data/data/$pkg/shared_prefs/ARMSX2.xml"
         Kind.STENZEK -> "/data/data/$pkg/shared_prefs/${pkg}_preferences.xml"
+        Kind.M64 -> "/data/data/$pkg/files/Profiles/controller.cfg"
         else -> null
     }
 
@@ -122,6 +125,7 @@ object EmuConfig {
         Kind.ARMSX -> chosen?.let { readArmsx(it) }
         Kind.STENZEK -> chosen?.let { readStenzek(it) }
         Kind.PPSSPP -> (chosen ?: ppssppControls(pkg))?.let { readPpsspp(it) }
+        Kind.M64 -> chosen?.let { readM64(pkg, it) }
         null -> null
     }
 
@@ -364,6 +368,56 @@ object EmuConfig {
         val m = HashMap<Hotkeys.Act, IntArray>()
         ppKeys.forEach { (act, keys) -> keys.firstNotNullOfOrNull { ppCombo(v[it]) }?.let { m[act] = it } }
         diag = "PPSSPP $file: " + l.joinToString("\n")
+        return m
+    }
+
+    /**
+     * M64Plus AE: controller profiles ([Name] … map=command:input,…); one button per function. The
+     * functions follow the 20 N64 controls: 20 next slot, 21 save, 22 load, 23 reset, 24 stop, 25 pause,
+     * 26 fast forward, 28/29 speed up/down, 32 menu, 35 previous slot. Inputs: key codes, axes negative.
+     */
+    private val m64Funcs = mapOf(
+        20 to Hotkeys.Act.SLOT, 21 to Hotkeys.Act.SAVE, 22 to Hotkeys.Act.LOAD, 23 to Hotkeys.Act.RESET,
+        24 to Hotkeys.Act.EXIT, 25 to Hotkeys.Act.PAUSE, 26 to Hotkeys.Act.FAST, 28 to Hotkeys.Act.SPEED_UP,
+        29 to Hotkeys.Act.SPEED_DOWN, 32 to Hotkeys.Act.MENU, 35 to Hotkeys.Act.SLOT_PREV,
+    )
+
+    private fun m64Input(code: Int): Int? = if (code > 0) code else {
+        val axis = (-code - 1) / 2; val pos = (-code) % 2 == 1
+        when (axis) {
+            17, 23 -> KeyEvent.KEYCODE_BUTTON_L2; 18, 22 -> KeyEvent.KEYCODE_BUTTON_R2
+            15 -> if (pos) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            16 -> if (pos) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            else -> null
+        }
+    }
+
+    private fun readM64(pkg: String, file: String): Map<Hotkeys.Act, IntArray>? {
+        val out = Root.execLong("[ -r ${q(file)} ] && { tr '\\n' '\\t' < ${q(file)}; echo @@OK@@; }") ?: return null
+        if (!out.contains("@@OK@@")) return null
+        // the profile chosen for player 1
+        val chosen = Root.exec("grep -o 'name=\"controllerProfile1\">[^<]*' /data/data/$pkg/shared_prefs/${pkg}_preferences.xml")
+            ?.substringAfter('>', "")?.trim()?.ifEmpty { null }
+        val sections = LinkedHashMap<String, String>()
+        var cur = ""
+        out.substringBefore("@@OK@@").split('\t').forEach { line ->
+            val l = line.trim()
+            if (l.startsWith("[") && l.endsWith("]")) cur = l.substring(1, l.length - 1)
+            else if (l.startsWith("map=")) sections[cur] = l.removePrefix("map=")
+        }
+        fun funcs(map: String): Map<Hotkeys.Act, IntArray> {
+            val m = HashMap<Hotkeys.Act, IntArray>()
+            map.split(',').forEach { p ->
+                val cmd = p.substringBefore(':').trim().toIntOrNull() ?: return@forEach
+                val input = p.substringAfter(':', "").trim().toIntOrNull() ?: return@forEach
+                val act = m64Funcs[cmd] ?: return@forEach
+                m64Input(input)?.let { if (act !in m) m[act] = intArrayOf(it) }
+            }
+            return m
+        }
+        // the chosen profile; else (a built-in one) the profile with the most functions
+        val m = chosen?.let { sections[it] }?.let { funcs(it) } ?: sections.values.map { funcs(it) }.maxByOrNull { it.size } ?: emptyMap()
+        diag = "M64Plus AE: Profil=$chosen · ${sections.keys} · " + sections[chosen ?: ""].orEmpty().take(600)
         return m
     }
 
