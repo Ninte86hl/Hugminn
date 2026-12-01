@@ -443,30 +443,41 @@ class OwnSwitcher(private val svc: HugminnService) {
      * background Android pauses RetroArch and it reads no commands (and starting it again would reload).
      */
     private fun raQuit(a: RecentApp, fallback: Boolean = false) {
-        // RetroArch only reacts to its quit hotkey while it is in front: bring it there first (behind a
-        // launcher like Cocoon the keys went nowhere and nothing happened)
-        val front = svc.windowPkg == a.pkg && (a.pkg == fromPkg && !fromSwipe && !recentsUnder)
-        close(back = false)
-        if (front) PauseActivity.release(svc, "switcher", 0) else bring(a)
+        // the card goes at once (the game counts as closed from now on); the quitting itself happens in the
+        // background, under the switcher. RetroArch only takes its quit keys while it is in front: there it goes,
+        // and the switcher lets the keys through meanwhile (no focus).
+        val wasFront = svc.windowPkg == a.pkg && (a.pkg == fromPkg && !fromSwipe && !recentsUnder)
+        synchronized(this) { known.removeAll { it.pkg == a.pkg } }
+        if (a.pkg == fromPkg) fromPkg = null
+        apps = apps.filter { it.pkg != a.pkg || it.hist != null }
+        sel = sel.coerceAtMost((apps.size - 1).coerceAtLeast(0))
+        carousel?.set(apps, sel, animate = true)
+        applyHero(); renderBar()
+        if (isOpen) focusable(false)
+        PauseActivity.release(svc, "switcher", 0)
+        if (!wasFront) bring(a)
+        Notice.debug(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"))
         Thread {
-            svc.ui.post { Notice.show(svc, t("Spiel wird beendet …", "Closing the game …"), corner = true) }
-            Thread.sleep(if (front) 300 else 1_500)
+            Thread.sleep(if (wasFront) 300 else 1_200)
             RetroArch.quit(svc, a.pkg, display = svc.lastScreenOf[a.pkg] ?: android.view.Display.DEFAULT_DISPLAY) { ok ->
-                if (ok) {
-                    // the process is gone, its card in Android's recents too
+                if (isOpen) focusable(true)
+                if (ok || fallback) {
+                    // the process is gone (or has to go anyway): its card in Android's recents too
                     removeTask(a)
                     Snapshots.remove(svc, a.pkg)
-                    synchronized(this) { known.removeAll { it.pkg == a.pkg } }
-                    Notice.show(svc, t("Spiel beendet", "Game closed"), corner = true)
-                } else if (fallback) {
-                    // X: it has to go in any case – closed the hard way (without saving)
-                    removeTask(a)
-                    Snapshots.remove(svc, a.pkg)
-                    synchronized(this) { known.removeAll { it.pkg == a.pkg } }
-                    Notice.show(svc, t("Spiel beendet", "Game closed"), corner = true)
+                    Notice.debug(svc, if (ok) t("RetroArch sauber beendet", "RetroArch quit cleanly") else t("RetroArch hat nicht reagiert – geschlossen", "RetroArch did not respond – closed"))
                 } else Notice.show(svc, t("Spiel konnte nicht beendet werden", "Could not close the game"), corner = true)
             }
         }.start()
+    }
+
+    /** The switcher's window takes the focus (normal) or lets it to the app under it (while Hugminn quits it). */
+    private fun focusable(on: Boolean) {
+        val w = window ?: return
+        (w.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { wm.updateViewLayout(w, lp) }
+        }
     }
 
     private fun dropCard(a: RecentApp) {
