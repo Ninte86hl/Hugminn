@@ -33,7 +33,7 @@ object LaunchWatch {
         if (size < 0 || now < size) { size = now; return }          // first look, or a new log: from here on
         if (now == size) return
         // the new part: the start's lines, one per field, tab-separated in one line
-        val out = Root.execLong("tail -c +${size + 1} ${Root.quote(p)} | grep -E 'Launch: |Game: |Player: |Resolved file: ' | tr '\\n' '\\t'", 2_000) ?: return
+        val out = Root.execLong("tail -c +${size + 1} ${Root.quote(p)} | grep -E 'Launch: |Game: |Player: |Resolved file: |ROM URI: |Intent: |Intent extras: ' | tr '\\n' '\\t'", 2_000) ?: return
         val lines = out.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
         val launch = lines.lastOrNull { it.contains("Launch: ") }
         val resolved = lines.lastOrNull { it.contains("Resolved file: ") }
@@ -52,6 +52,15 @@ object LaunchWatch {
         val at = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse(stamp)?.time }.getOrNull() ?: System.currentTimeMillis()
         val started = Root.execLong("stat -c %Y /proc/\$(pidof -s ${Root.quote(pkg)}) 2>/dev/null", 3_000)?.trim()?.toLongOrNull()
         val alive = started != null && started * 1000 < at - 3_000
+        // into the switcher's history, with everything needed to start it again
+        val player = lines.lastOrNull { it.contains("Player: ") }
+        val core = player?.substringAfter("Player: ")?.substringBeforeLast(" (")?.substringAfterLast(" - ", "")?.trim()?.ifEmpty { null }
+        val intent = lines.lastOrNull { it.contains("Intent: ") && !it.contains("Intent extras") }?.substringAfter("Intent: ")
+        fun field(k: String) = intent?.let { Regex("$k=([^,]+)").find(it)?.groupValues?.get(1)?.trim() }
+        val comp = intent?.let { Regex("ComponentInfo\\{([^}]+)\\}").find(it)?.groupValues?.get(1) }
+        History.addGame(svc, History.Entry(pkg, rom, title, core, field("action"), field("data")?.takeIf { it != "null" }, comp,
+            lines.lastOrNull { it.contains("Intent extras: ") }?.substringAfter("Intent extras: ")?.trim(),
+            lines.lastOrNull { it.contains("ROM URI: ") }?.substringAfter("ROM URI: ")?.trim()))
         Glyphs.note("start erkannt: $title in $pkg${if (alive) " (lief schon)" else ""}")
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves

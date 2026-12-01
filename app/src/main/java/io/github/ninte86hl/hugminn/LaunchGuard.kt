@@ -188,6 +188,15 @@ object LaunchGuard {
     }
 
     /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
+    fun startRa(svc: HugminnService, pkg: String, core: String, rom: String): String = start(svc, pkg, core, rom)
+
+    /** From the switcher's history: another game for the emulator [pkg] that still has a game open – asked about. */
+    fun askSwitch(svc: HugminnService, pkg: String, e: History.Entry) {
+        if (view != null) return
+        val old = GameTitle.titles[pkg]
+        ask(svc, pkg, old, e.title ?: e.rom?.substringAfterLast('/')?.substringBeforeLast('.') ?: "?", GameTitle.romPaths[pkg], e.rom, e.core)
+    }
+
     private fun start(svc: HugminnService, pkg: String, core: String, rom: String): String {
         val cmd = Root.script("rastart", """
             P="${'$'}1"; C=${'$'}(ls /data/data/${'$'}P/cores/ 2>/dev/null | grep -i "^${'$'}2_libretro" | head -n1)

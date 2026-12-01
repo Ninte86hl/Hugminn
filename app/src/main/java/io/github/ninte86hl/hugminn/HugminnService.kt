@@ -355,7 +355,7 @@ class HugminnService : AccessibilityService() {
                 }
             }
             if (pkg != null && pkg != packageName && pkg !in notApps && !Apps.isHome(this, pkg) && !pkg.contains("inputmethod", true)) {
-                if (foregroundPkg != pkg && ::own.isInitialized) own.touch(pkg)
+                if (foregroundPkg != pkg && ::own.isInitialized) { own.touch(pkg); if (pkg != packageName && !Apps.isHome(this, pkg)) History.addApp(this, pkg) }
                 AppProfiles.onForeground(this, pkg)
                 foregroundPkg = pkg
                 homeInFront = false

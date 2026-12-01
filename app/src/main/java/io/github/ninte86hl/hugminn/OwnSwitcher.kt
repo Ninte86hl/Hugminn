@@ -35,7 +35,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** An app in Hugminn's own switcher: package and (if known) Android's task id. */
-data class RecentApp(val pkg: String, val taskId: Int)
+data class RecentApp(val pkg: String, val taskId: Int, val hist: History.Entry? = null)
 
 /**
  * Pictures of the apps as they looked when last seen, taken by Hugminn itself (Android does not hand
@@ -166,6 +166,20 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
     }
 
+    /**
+     * Console view: after the open apps the history (last 20 games and apps), each game its own card –
+     * also other games of an emulator that is open with another one.
+     */
+    private fun withHistory(list: List<RecentApp>): List<RecentApp> {
+        if (!svc.prefs.switcherConsole) return list
+        val running = list.map { it.pkg }.toSet()
+        val extra = History.all(svc).filter { e ->
+            if (e.isGame) !(e.pkg in running && GameTitle.romPaths[e.pkg] == e.rom)
+            else e.pkg !in running && runCatching { svc.packageManager.getApplicationInfo(e.pkg, 0) }.isSuccess
+        }.map { RecentApp(it.pkg, -1, it) }
+        return (list + extra).take(History.MAX)
+    }
+
     fun taskOf(pkg: String): Int = synchronized(this) { known.firstOrNull { it.pkg == pkg }?.taskId ?: -1 }
 
     /** Reads Android's task list (root) in the background. */
@@ -240,10 +254,10 @@ class OwnSwitcher(private val svc: HugminnService) {
         fromPkg?.let { touch(it) }
         val show = {
             if (isOpen) {
-                apps = synchronized(this) { known.toList() }.let { l ->
+                apps = withHistory(synchronized(this) { known.toList() }.let { l ->
                     val f = fromPkg
                     if (f != null && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
-                }
+                })
                 sel = 0
                 build()
                 // the report button on top of the switcher (added later, it would lie under it)
@@ -254,12 +268,12 @@ class OwnSwitcher(private val svc: HugminnService) {
                 refresh {
                     if (!isOpen) return@refresh
                     val cur = apps.getOrNull(sel)?.pkg
-                    apps = synchronized(this) { known.toList() }.let { l ->
+                    apps = withHistory(synchronized(this) { known.toList() }.let { l ->
                         // keep the app in front first even if Android lists it differently
                         val f = fromPkg
                         if (f != null && l.firstOrNull()?.pkg != f && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
-                    }
-                    sel = apps.indexOfFirst { it.pkg == cur }.takeIf { it >= 0 } ?: 0
+                    })
+                    sel = apps.indexOfFirst { it.pkg == cur && it.hist == null }.takeIf { it >= 0 } ?: 0
                     carousel?.set(apps, sel, animate = false)
                     applyHero()
                     renderBar()
@@ -366,6 +380,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     private fun openSelected() {
         val a = apps.getOrNull(sel) ?: return
+        a.hist?.let { startFromHistory(it); return }
         val same = !fromSwipe && !recentsUnder && a.pkg == fromPkg
         // back into a game: its companion screen comes back too (if ⌂ had let the launcher through)
         CocoonArt.undismiss(svc)
@@ -374,8 +389,38 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (!same) bring(a) else PauseActivity.release(svc, "switcher", 0)
     }
 
+    /** A card from the history: start the game (asked about if its emulator has another one open) or open the app. */
+    private fun startFromHistory(e: History.Entry) {
+        close(back = false)
+        if (!e.isGame) { svc.packageManager.getLaunchIntentForPackage(e.pkg)?.let { svc.startApp(it) }; return }
+        if (!History.canStart(e) || !Root.available()) { Notice.show(svc, t("Dieses Spiel bitte über den Launcher starten", "Please start this game from the launcher")); return }
+        thread {
+            val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
+            if (alive && RetroArch.isRa(e.pkg)) { svc.ui.post { LaunchGuard.askSwitch(svc, e.pkg, e) }; return@thread }
+            val r = History.start(svc, e)
+            Glyphs.note("verlauf: starte ${e.title} in ${e.pkg} → $r")
+            svc.ui.post {
+                if (r == "OK") {
+                    GameTitle.setKnown(e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
+                    if (alive) CocoonSync.switched(svc, e.pkg, e.rom)
+                    History.addGame(svc, e.copy(at = System.currentTimeMillis()))
+                    CocoonArt.launching(svc, e.pkg)
+                } else Notice.show(svc, t("Start hat nicht geklappt – bitte über den Launcher starten", "Could not start it – please use the launcher"))
+            }
+        }
+    }
+
     private fun closeSelected() {
         val a = apps.getOrNull(sel) ?: return
+        // a history card: out of the history
+        a.hist?.let { e ->
+            History.remove(svc, e)
+            apps = apps.filter { it !== a }
+            sel = sel.coerceAtMost((apps.size - 1).coerceAtLeast(0))
+            carousel?.set(apps, sel, animate = true)
+            applyHero(); renderBar()
+            return
+        }
         if (Hotkeys.isPinned(svc, a.pkg)) {
             Notice.show(svc, t("Angeheftet – lösen mit Y", "Pinned – unpin with Y"), corner = true)
             return
@@ -793,7 +838,14 @@ class OwnSwitcher(private val svc: HugminnService) {
             val kind = when (svc.prefs.switcherArt) { 1 -> "hero"; 2 -> "logo"; else -> "icon" }
             c.logoOnly = kind == "logo"
             c.lastShot = svc.prefs.switcherLastShot
-            c.coverOf = { pkg -> if (Apps.typeOf(pkg) == AppType.APP) null else CocoonArt.artFor(svc, pkg, kind) { carousel?.invalidate() } }
+            c.coverOf = { a ->
+                val rom = a.hist?.rom
+                when {
+                    rom != null -> CocoonArt.artForRom(svc, rom, kind) { carousel?.invalidate() }
+                    a.hist != null || Apps.typeOf(a.pkg) == AppType.APP -> null
+                    else -> CocoonArt.artFor(svc, a.pkg, kind) { carousel?.invalidate() }
+                }
+            }
             // no play time here: the switcher stays calm (the companion screen shows it)
             // one picture only (no artwork background as well): calmer, and lighter on the device
         }
@@ -997,7 +1049,7 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun mainButtons(b: LinearLayout, a: RecentApp, small: Boolean) {
         val acts = mutableListOf<Pair<Int?, Pair<String, () -> Unit>>>()
         acts += KeyEvent.KEYCODE_BUTTON_A to (resumeLabel(a) to resumeAct)
-        acts += KeyEvent.KEYCODE_BUTTON_X to (t("Beenden", "Quit") to { closeSelected() })
+        acts += KeyEvent.KEYCODE_BUTTON_X to ((if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) to { closeSelected() })
         acts += KeyEvent.KEYCODE_BUTTON_Y to (t("Optionen", "Options") to { openMenu() })
         acts += KeyEvent.KEYCODE_BUTTON_B to (tr("Zurück") to { close(back = true) })
         barActs = acts.map { it.second.second }
@@ -1008,7 +1060,8 @@ class OwnSwitcher(private val svc: HugminnService) {
     }
 
     /** "Resume game" for emulators, "Resume app" for everything else. */
-    private fun resumeLabel(a: RecentApp?) = if (a != null && Apps.typeOf(a.pkg) != AppType.APP) t("Spiel fortsetzen", "Resume game") else t("App fortsetzen", "Resume app")
+    private fun resumeLabel(a: RecentApp?) = if (a?.hist != null) (if (a.hist.isGame) t("Spiel starten", "Start game") else t("App öffnen", "Open app"))
+        else if (a != null && Apps.typeOf(a.pkg) != AppType.APP) t("Spiel fortsetzen", "Resume game") else t("App fortsetzen", "Resume app")
 
     /** The main hint (A: resume) as a capsule in the tile colour, so it stands out from the others. */
     private fun mainHint(label: String, small: Boolean = false, big: Boolean = false) = LinearLayout(svc).apply {
@@ -1068,9 +1121,11 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     private fun renderTitle() {
         val tv = titleView ?: return
-        val pkg = apps.getOrNull(sel)?.pkg
+        val sa = apps.getOrNull(sel)
+        val pkg = sa?.pkg
+        val h = sa?.hist
         val console = svc.prefs.switcherConsole
-        val game = pkg?.let { GameTitle.titles[it] }
+        val game = if (h != null) (if (h.isGame) h.title ?: h.rom?.substringAfterLast('/')?.substringBeforeLast('.') else null) else pkg?.let { GameTitle.titles[it] }
         // console style: apps show their own name as the title too
         val title = game ?: if (console && pkg != null) Apps.label(svc, pkg) else null
         tv.text = title ?: ""
@@ -1080,9 +1135,10 @@ class OwnSwitcher(private val svc: HugminnService) {
         val parts = mutableListOf<String>()
         if (game != null) {
             parts += Apps.label(svc, pkg)
-            GameTitle.romPaths[pkg]?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { parts += systemName(it) }
-            CocoonArt.factsFor(svc, pkg) { if (isOpen) renderTitle() }?.let { parts += it }
+            (h?.rom ?: GameTitle.romPaths[pkg])?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { parts += systemName(it) }
+            (if (h?.rom != null) CocoonArt.factsForRom(svc, h.rom) { if (isOpen) renderTitle() } else CocoonArt.factsFor(svc, pkg) { if (isOpen) renderTitle() })?.let { parts += it }
         } else parts += Apps.typeOf(pkg).label
+        if (h != null) parts += if (h.isGame) t("zuletzt gespielt", "recently played") else t("zuletzt benutzt", "recently used")
         if (Hotkeys.isPinned(svc, pkg)) parts += t("angeheftet", "pinned")
         st.text = parts.joinToString(" · ")
     }
@@ -1309,7 +1365,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Console style: the selected game as a big cover, the others only hinted (no pictures). */
         var console = false
-        var coverOf: (String) -> Bitmap? = { null }
+        var coverOf: (RecentApp) -> Bitmap? = { null }
         var infoOf: (String) -> String? = { null }
         /** The picture is a logo: fitted on the card instead of filling it. */
         var logoOnly = false
@@ -1336,7 +1392,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         /** How much wider than the square slot a card may grow: wide pictures (large image) up to 1.45×. */
         private fun wideOf(i: Int): Float {
             if (logoOnly || i !in apps.indices) return 1f
-            val b = coverOf(apps[i].pkg) ?: return 1f
+            val b = coverOf(apps[i]) ?: return 1f
             return (b.width / b.height.toFloat()).coerceIn(1f, 1.45f)
         }
 
@@ -1444,8 +1500,9 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (i == liftIndex && lift < 0f) box.offset(0f, lift)
                 if (box.right < 0 || box.left > width) continue
                 val pkg = apps[i].pkg
+                val hist = apps[i].hist
                 val near = abs(i - pos) < 0.5f
-                val cover = coverOf(pkg)
+                val cover = coverOf(apps[i])
                 // the card takes the cover's own shape (a portrait box stays whole), inside the square slot
                 val r0 = if (cover != null && !logoOnly) {
                     val a = (cover.width / cover.height.toFloat()).coerceIn(0.6f, 1.8f)
@@ -1509,7 +1566,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 c.restore()
                 if (!near) {
-                    val label = TextUtils.ellipsize(Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
+                    val label = TextUtils.ellipsize(hist?.title ?: Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
                     c.drawText(label, box.centerX(), box.bottom + labelPaint.textSize * 1.5f, labelPaint)
                     continue
                 }
@@ -1519,7 +1576,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     else c.drawRoundRect(RectF(r).apply { inset(-g / 2, -g / 2) }, rr + g / 2, rr + g / 2, edge)
                 }
                 // where you left off: the last picture small at the corner (optional)
-                if (lastShot) Snapshots.get(context, pkg)?.let { shot ->
+                if (lastShot && hist == null) Snapshots.get(context, pkg)?.let { shot ->
                     val tw = r.width() * 0.46f
                     val th = tw * 9f / 16f
                     val tr = RectF(r.right - tw * 0.8f, r.bottom - th * 0.7f, r.right - tw * 0.8f + tw, r.bottom - th * 0.7f + th)
@@ -1530,7 +1587,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.restore()
                     c.drawRoundRect(tr, context.dp(8).toFloat(), context.dp(8).toFloat(), thumbEdge)
                 }
-                screenOf[pkg]?.let { sc ->
+                if (hist == null) screenOf[pkg]?.let { sc ->
                     val label = if (sc == 2) t("▼ Unten", "▼ Bottom") else t("▲ Oben", "▲ Top")
                     val p = context.dp(6).toFloat()
                     val w = badgeText.measureText(label) + p * 2
