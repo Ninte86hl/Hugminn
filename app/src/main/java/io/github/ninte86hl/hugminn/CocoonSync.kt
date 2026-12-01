@@ -268,6 +268,9 @@ object CocoonArt {
     /** What is shown: screen + game file (null: nothing). */
     private var shownKey: String? = null
     private var dismissedKey: String? = null
+
+    /** The switcher resumed a game: the companion screen may show again. */
+    fun undismiss(svc: HugminnService) { if (dismissedKey != null) { dismissedKey = null; svc.ui.postDelayed({ runCatching { tick(svc) } }, 600) } }
     private val loading = HashSet<String>()
     private val waitingSince = HashMap<String, Long>()
 
@@ -308,7 +311,8 @@ object CocoonArt {
         }
         val key = "$target|${rom ?: pkg}|$mode"
         // the launcher let through (⌂): a small game bar on it instead
-        if (key == dismissedKey) return showPill(svc, target, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, pkg, rom)
+        // ⌂ let the launcher through: nothing more is shown there (back to the game: the switcher)
+        if (key == dismissedKey) { hidePill(); hideArt(); return }
         hidePill()
         dismissedKey = null
         if (key == shownKey) return

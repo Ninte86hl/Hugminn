@@ -362,6 +362,8 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun openSelected() {
         val a = apps.getOrNull(sel) ?: return
         val same = !fromSwipe && !recentsUnder && a.pkg == fromPkg
+        // back into a game: its companion screen comes back too (if ⌂ had let the launcher through)
+        CocoonArt.undismiss(svc)
         close(back = false)
         // the app is already underneath: just uncover it
         if (!same) bring(a) else PauseActivity.release(svc, "switcher", 0)
@@ -924,6 +926,22 @@ class OwnSwitcher(private val svc: HugminnService) {
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    /** "Resume game" for emulators, "Resume app" for everything else. */
+    private fun resumeLabel(a: RecentApp?) = if (a != null && Apps.typeOf(a.pkg) != AppType.APP) t("Spiel fortsetzen", "Resume game") else t("App fortsetzen", "Resume app")
+
+    /** The main hint (A: resume) as a capsule in the tile colour, so it stands out from the others. */
+    private fun mainHint(label: String, small: Boolean = false, big: Boolean = false) = LinearLayout(svc).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val wdp = svc.resources.displayMetrics.widthPixels / svc.resources.displayMetrics.density
+        val large = big && wdp >= 630
+        val fill = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
+        background = rounded(fill, 999f)
+        setPadding(svc.dp(4), svc.dp(3), svc.dp(if (large) 18 else 14), svc.dp(3))
+        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_A, if (small) 20 else if (large) 30 else 24))
+        addView(text(label, if (large) 16f else if (small) 12f else 14f, onColor(fill), bold = true).apply { maxLines = 1; setPadding(svc.dp(8), 0, 0, 0) })
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(if (large) 22 else 14) }
+    }
+
     private fun hint(key: Int, label: String, small: Boolean = false, big: Boolean = false) = LinearLayout(svc).apply {
         gravity = Gravity.CENTER_VERTICAL
         val wdp = svc.resources.displayMetrics.widthPixels / svc.resources.displayMetrics.density
@@ -1014,7 +1032,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (a == null) b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), small = true))
                 else {
                     if (apps.size > 1) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln"), small = true))
-                    b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Öffnen"), small = true))
+                    b.addView(mainHint(resumeLabel(a), small = true))
                     b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen"), small = true))
                     b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen"), small = true))
                     b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), small = true))
@@ -1064,7 +1082,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             // console style: the bar holds only the buttons, centred and a bit larger
             b.gravity = Gravity.CENTER
             if (apps.size > 1) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln"), big = true))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Öffnen"), big = true))
+            b.addView(mainHint(resumeLabel(a), big = true))
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen"), big = true))
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen"), big = true))
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück"), big = true))
@@ -1086,7 +1104,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             addView(text(t("${Apps.typeOf(a.pkg).label} · ${sel + 1} von ${apps.size}", "${Apps.typeOf(a.pkg).label} · ${sel + 1} of ${apps.size}"), 12f, pal.onSurfaceVariant))
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (apps.size > 1 && svc.resources.displayMetrics.let { it.widthPixels / it.density } >= 630) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln")))
-        b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, tr("Öffnen")))
+        b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, resumeLabel(a)))
         b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen")))
         b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen")))
         b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
