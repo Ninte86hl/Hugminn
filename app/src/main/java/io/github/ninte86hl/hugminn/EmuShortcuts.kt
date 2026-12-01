@@ -224,17 +224,32 @@ object EmuShortcuts {
             Hotkeys.Act.SAVE to "Save State", Hotkeys.Act.LOAD to "Load State",
             Hotkeys.Act.SLOT to "Next Slot", Hotkeys.Act.SLOT_PREV to "Previous Slot",
             Hotkeys.Act.FAST to "SpeedToggle", Hotkeys.Act.REWIND to "Rewind",
-            Hotkeys.Act.PAUSE to "Pause", Hotkeys.Act.RESET to "Reset",
+            // PPSSPP's "Pause" opens its menu
+            Hotkeys.Act.MENU to "Pause", Hotkeys.Act.RESET to "Reset",
         )
+        // written the way PPSSPP records a press itself: a trigger as its key and its axis together, the
+        // D-pad as the hat's axis (axis code 4000 + 2·axis, +1 for the negative side)
+        fun bind(code: Int): String = when (code) {
+            KeyEvent.KEYCODE_BUTTON_R2 -> "$dev-105:$dev-4044"
+            KeyEvent.KEYCODE_BUTTON_L2 -> "$dev-104:$dev-4046"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "$dev-4030"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "$dev-4031"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "$dev-4032"
+            KeyEvent.KEYCODE_DPAD_UP -> "$dev-4033"
+            else -> "$dev-$code"
+        }
         val s = standard()
         val lines = text.split('\n').toMutableList()
         // a file without the section (nothing mapped yet): it's added
         val sec = lines.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 }
             ?: run { lines += ""; lines += "[ControlMapping]"; lines.lastIndex }
         names.forEach { (act, n) ->
-            val line = "$n = $dev-$sel:$dev-${s.getValue(act)[1]}"
-            val at = lines.indexOfFirst { it.trim().startsWith("$n ") || it.trim().startsWith("$n=") }
-            if (at >= 0) lines[at] = line else lines.add(sec + 1, line)
+            val line = "$n = $dev-$sel:${bind(s.getValue(act)[1])}"
+            // one line per name (PPSSPP may have written one of its own beside Hugminn's)
+            fun isIt(l: String) = l.trim().startsWith("$n ") || l.trim().startsWith("$n=")
+            val at = lines.indexOfFirst { isIt(it) }
+            if (at >= 0) { lines[at] = line; var k = lines.size - 1; while (k > at) { if (isIt(lines[k])) lines.removeAt(k); k-- } }
+            else lines.add(sec + 1, line)
         }
         // Hugminn's fast forward switches (the held one would hang on R2 alone)
         lines.indexOfFirst { it.trim().startsWith("Fast-forward ") || it.trim().startsWith("Fast-forward=") }.takeIf { it >= 0 }?.let { lines[it] = "Fast-forward = " }
