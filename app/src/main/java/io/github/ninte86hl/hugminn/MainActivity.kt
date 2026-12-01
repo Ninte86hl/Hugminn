@@ -573,12 +573,6 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
-        row(hk, t("Übergang", "Transition"),
-            t("Beim Start aus Cocoon bleibt Cocoons letztes Bild (Logo und Cover auf Schwarz) stehen, bis das Spiel wirklich läuft – das Logo und die ersten Blitze des Emulators bleiben verdeckt. Beim Wechsel im Game Switcher: Bild und Name des neuen Spiels.",
-                "When starting from Cocoon, Cocoon's last picture (logo and cover on black) stays until the game really runs – the emulator's logo and first flashes stay hidden. When switching in the Game Switcher: the new game's picture and name."),
-
-
-            { prefs.transition.label }) { prefs.transition = Transition.values()[(prefs.transition.ordinal + 1) % Transition.values().size] }
         row(hk, t("FPS-Kürzel zeigt", "FPS shortcut shows"),
             t("Was das FPS-Kürzel im Spiel ein- und ausschaltet: nur die Bildrate als kleine Zahl oder die volle Leistungsanzeige mit allen gewählten Werten. Die Ecke ist die der Leistungsanzeige.",
                 "What the FPS shortcut switches in a game: just the frame rate as a small number, or the full performance overlay with all chosen values. The corner is the performance overlay's."),
