@@ -302,7 +302,7 @@ object CocoonArt {
         if (rom == null && !menu && mode == 1) {
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); tick(svc) } } }.start()
             val first = waitingSince.getOrPut(pkg) { System.currentTimeMillis() }
-            if (System.currentTimeMillis() - first < 3_000) return
+            if (System.currentTimeMillis() - first < 1_500) return
         } else waitingSince.remove(pkg)
         // an emulator that keeps its game open: look again now and then, so leaving the game for its menus shows
         if (rom != null && inMenu(svc, pkg) == null && GameTitle.holdsOpen(pkg) && System.currentTimeMillis() - (rechecked[pkg] ?: 0L) > 5_000 && loading.add(pkg)) {
@@ -662,8 +662,8 @@ object CocoonArt {
         }
         val kinds = listOf(t("Großes Bild", "Big picture"), t("Cover", "Cover"), t("Logo", "Logo"))
         val lvlNames = listOf(t("Hell", "Bright"), t("Mittel", "Medium"), t("Dunkel", "Dark"))
-        val afters = listOf(0, 30, 60, 300)
-        fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 30 -> "30 s"; 60 -> "1 min"; else -> "5 min" }
+        val afters = listOf(0, 5, 10, 30, 60, 300)
+        fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 60 -> "1 min"; 300 -> "5 min"; else -> "$s s" }
         panel.addView(option(t("Artwork", "Artwork"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 2)] }) {
             svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; svc.ui.post { shownKey = null; tick(svc) }
         })
