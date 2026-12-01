@@ -52,6 +52,9 @@ class PerfOverlay(private val svc: HugminnService) {
 
     val isShown get() = view != null
 
+    /** Shown by the FPS shortcut: just the number (unless the full overlay is on anyway). */
+    @Volatile var fpsOnly = false
+
     @Volatile private var busy = false
 
     private val tick = object : Runnable {
@@ -118,7 +121,7 @@ class PerfOverlay(private val svc: HugminnService) {
             })
         }
         val gp = p.gaugePalette
-        for (id in p.overlayItems) {
+        for (id in if (fpsOnly && !p.overlayOn) listOf(OverlayItem.FPS.id) else p.overlayItems) {
             when (OverlayItem.of(id)) {
                 OverlayItem.FPS -> label(accent).also { t -> addItem(t); updates += { s -> t.text = if (s.fps >= 0) "${s.fps} FPS" else "– FPS" } }
                 OverlayItem.FRAMETIME -> {
@@ -186,5 +189,5 @@ class PerfOverlay(private val svc: HugminnService) {
     }
 
     /** Applies changed settings. */
-    fun refresh() = if (svc.prefs.overlayOn) show() else hide()
+    fun refresh() = if (svc.prefs.overlayOn || fpsOnly) show() else hide()
 }

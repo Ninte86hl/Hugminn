@@ -165,6 +165,10 @@ class Prefs(private val ctx: Context) {
 
     /** Show the switcher frame also when Android's recents view is opened by gesture. */
     /** A small sign when an emulator shortcut is used (saved, slot, fast forward …). */
+    /** The FPS shortcut shows the full performance overlay instead of just the number. */
+    var fpsKeyFull: Boolean
+        get() = p.getBoolean("fpsKeyFull", false)
+        set(v) = p.edit().putBoolean("fpsKeyFull", v).apply()
     var shortcutFeedback: Boolean
         get() = p.getBoolean("shortcutFeedback", true)
         set(v) = p.edit().putBoolean("shortcutFeedback", v).apply()
