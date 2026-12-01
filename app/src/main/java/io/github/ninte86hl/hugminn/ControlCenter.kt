@@ -106,6 +106,12 @@ class ControlCenter(private val svc: HugminnService) {
         }
     }
 
+    /** From the settings: open straight into arranging the tiles. */
+    fun openForEditing() {
+        if (!isOpen) open()
+        svc.ui.postDelayed({ if (isOpen && !editing) startEdit() }, 250)
+    }
+
     fun open(display: Int = android.view.Display.DEFAULT_DISPLAY) {
         if (isOpen) return
         wm = Displays.wmFor(svc, display)
