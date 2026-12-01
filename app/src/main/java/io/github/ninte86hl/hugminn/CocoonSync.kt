@@ -506,7 +506,10 @@ object CocoonArt {
         fun bmp(kind: String) = if (art && base != null) File(dir, "${kind}_$base").takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() } else null
         val levels = floatArrayOf(1f, 0.7f, 0.45f)
         fun level() = levels[svc.prefs.cocoonArtLevel.coerceIn(0, 2)]
-        val root = FrameLayout(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
+        var keyHandler: ((android.view.KeyEvent) -> Boolean)? = null
+        val root = object : FrameLayout(svc) {
+            override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = keyHandler?.invoke(event) ?: super.dispatchKeyEvent(event)
+        }.apply { setBackgroundColor(0xFF000000.toInt()) }
         var pic: ImageView? = null
         // the picture: the big hero picture, or the cover centred
         val kind = svc.prefs.cocoonArtKind.coerceIn(0, 2)
@@ -632,9 +635,8 @@ object CocoonArt {
                 keys.addView(label(t("Tasten im Spiel", "In-game buttons"), 17f, pal.onSurface, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, svc.dp(10)) })
                 val grid = android.widget.GridLayout(svc).apply { columnCount = 2 }
                 var any = false
-                listOf(Hotkeys.Act.EXIT, Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.MENU).forEach { act ->
-                    val c = Hotkeys.comboOf(svc, pkg, act)
-                    if (c.isNotEmpty()) {
+                Hotkeys.list(svc, pkg).forEach { (act, c) ->
+                    run {
                         any = true
                         grid.addView(label(Hotkeys.text(c), 14f, pal.onSurface, true).apply { gravity = Gravity.END; setPadding(0, svc.dp(4), svc.dp(18), svc.dp(4)) })
                         grid.addView(label(act.label, 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, svc.dp(4)) })
@@ -670,7 +672,7 @@ object CocoonArt {
         })
         root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, svc.dp(64), m, m) })
         root.addView(android.widget.TextView(svc).apply {
-            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(pal.onSurface)
+            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(pal.onSurface); tag = "gear"
             background = tileBg(false, 999f)
             contentDescription = t("Einstellungen", "Settings")
             setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE; wake(svc) }
@@ -690,10 +692,55 @@ object CocoonArt {
         root.setOnClickListener(step)
         sh.setOnClickListener(step)
         sh.isClickable = false
+        // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back
+        // (B with nothing open hands the controller back to the game)
+        val gearView = root.findViewWithTag<View>("gear")
+        val targets = listOfNotNull(bar.getChildAt(0), bar.getChildAt(1), bar.getChildAt(2), gearView)
+        var sel = 1
+        var panelSel = 0
+        var focused = false
+        fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
+            if (!on) null else rounded(0, r, svc.dp(3), c)
+        fun mark() {
+            targets.forEachIndexed { i, v -> v.foreground = ring(focused && panel.visibility != View.VISIBLE && i == sel, if (v === gearView) 999f else tileR, if (i == 1) pal.onSurface else pal.primary) }
+            for (i in 0 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel, svc.dp(10).toFloat(), pal.primary)
+        }
+        root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
+        keyHandler = handler@{ ev ->
+            val code = ev.keyCode
+            val pad = android.view.KeyEvent.isGamepadButton(code) || code in intArrayOf(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BACK)
+            if (!pad) return@handler false
+            if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@handler true
+            if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
+            val inPanel = panel.visibility == View.VISIBLE
+            when (code) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = if (sel == 3) 2 else (sel - 1).coerceAtLeast(0)
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(2)
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
+                    inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
+                    info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
+                    gearView != null -> sel = 3
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                    inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 1)
+                    info.visibility == View.VISIBLE -> info.smoothScrollBy(0, svc.dp(90))
+                    sel == 3 -> sel = 1
+                }
+                android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
+                    if (inPanel) panel.getChildAt(panelSel)?.performClick() else { targets.getOrNull(sel)?.performClick(); panelSel = 0 }
+                android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK -> when {
+                    inPanel -> panel.visibility = View.GONE
+                    open.isNotEmpty() -> showSheet(open) {}
+                    else -> Thread { Displays.focusTo(gameDisplay) }.start()
+                }
+            }
+            mark(); wake(svc)
+            true
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         addWindow(svc, ctx, root, lp, key)
