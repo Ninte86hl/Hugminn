@@ -689,7 +689,7 @@ class MainActivity : Activity() {
                     }
                 } }
                 apply(false)
-            }.showIf { Root.available() && EmuOsd.supported(hotkeyEmu ?: cur) }
+            }.showIf { !prefs.shortcutFeedback && Root.available() && EmuOsd.supported(hotkeyEmu ?: cur) }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {
