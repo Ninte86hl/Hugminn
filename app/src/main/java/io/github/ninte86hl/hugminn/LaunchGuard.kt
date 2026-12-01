@@ -122,7 +122,8 @@ object LaunchGuard {
                             // the companion shows the new game at once; the old game's minutes go to Cocoon, the new one's count from now
                             GameTitle.setKnown(pkg, newRom, newGame)
                             svc.ui.post { CocoonSync.switched(svc, pkg, newRom) }
-                            svc.ui.post { CocoonArt.refresh(svc) }
+                            // the companion of the new game lies ready under the change screen (no Cocoon in between)
+                            svc.ui.post { CocoonArt.launching(svc, pkg) }
                         }
                         // away as soon as the new game is in front (at most 4 s)
                         if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (svc.topAppOn(display) == pkg) break }

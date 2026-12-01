@@ -17,12 +17,28 @@ object LaunchWatch {
         running = true
         Thread {
             while (running) {
-                try { Thread.sleep(400); step(svc) } catch (_: InterruptedException) { break } catch (e: Throwable) { Crash.note(svc, e); Thread.sleep(5_000) }
+                try { waitForWrite(svc); step(svc) } catch (_: InterruptedException) { break } catch (e: Throwable) { Crash.note(svc, e); Thread.sleep(5_000) }
             }
         }.apply { isDaemon = true; name = "hugminn-launchwatch" }.start()
     }
 
     fun stop() { running = false }
+
+    /** inotifyd not there (or not working): back to looking every 0.4 s. */
+    private var polling = false
+
+    /**
+     * Waits until Cocoon writes its log: the system tells at once (inotify, through the root helper; a
+     * worker of its own waits), so the start is known within a few milliseconds instead of up to 0.4 s.
+     */
+    private fun waitForWrite(svc: HugminnService) {
+        val p = path
+        if (polling || p == null || !RootHelper.ready()) { Thread.sleep(400); return }
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val out = Root.execLong("timeout 20 inotifyd - ${Root.quote(p)}:w 2>/dev/null | head -n 1", 25_000)
+        val took = android.os.SystemClock.uptimeMillis() - t0
+        if (out.isNullOrBlank() && took < 1_000) { polling = true; Glyphs.note("startlog: inotifyd fehlt – schaue alle 0,4 s") }
+    }
 
     private fun step(svc: HugminnService) {
         if (!RootHelper.ready() || !CocoonSync.installed(svc)) return
