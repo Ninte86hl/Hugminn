@@ -76,12 +76,13 @@ object LaunchGuard {
         // (RetroArch may come to the front only a moment after the question: look again for a while)
         if (RetroArch.isRa(pkg)) {
             val scr = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
-            fun tryPause(left: Int) {
+            // as long as the question is open: RetroArch may come to the front any time
+            fun tryPause() {
                 if (view == null || covering || paused) return
                 if (svc.topAppOn(scr) == pkg) { paused = true; PauseActivity.hold(svc, "launchguard") }
-                else if (left > 0) svc.ui.postDelayed({ tryPause(left - 1) }, 250)
+                else svc.ui.postDelayed({ tryPause() }, 200)
             }
-            svc.ui.post { tryPause(8) }
+            svc.ui.post { tryPause() }
         }
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
