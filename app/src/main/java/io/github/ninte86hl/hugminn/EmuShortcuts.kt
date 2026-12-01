@@ -156,8 +156,24 @@ object EmuShortcuts {
             val line = "<int name=\"$name\" value=\"$v\" />"
             t = if (re.containsMatchIn(t)) t.replace(re, line) else t.replace("</map>", "    $line\n</map>")
         }
-        armsxNames.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel) }
-        return t to armsxNames.keys
+        val done = HashSet<Hotkeys.Act>()
+        armsxNames.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act }
+        // its other shortcuts: the ones Hugminn knows set to its scheme, the rest freed where they'd clash
+        val taken = s.filterKeys { it in done || it == Hotkeys.Act.EXIT || it == Hotkeys.Act.FPS }.values.map { it.toList() }.toMutableList()
+        Regex("<int name=\"pad\\.([a-z0-9_]+)\\.keycode\" value=\"(-?\\d+)\" ?/>").findAll(text).forEach { m ->
+            val n = m.groupValues[1]
+            if (n in armsxNames.values) return@forEach
+            val act = EmuConfig.actOfName(n)
+            if (act != null && act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in done && act in s) {
+                setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act
+                taken += s.getValue(act).toList()
+            } else {
+                val key = m.groupValues[2].toIntOrNull() ?: 0
+                val mod = Regex("<int name=\"pad\\.${Regex.escape(n)}\\.keycode\\.mod\" value=\"(-?\\d+)\"").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                if (key > 0 && taken.any { it == listOf(mod, key) || it == listOf(key) }) { setInt("pad.$n.keycode", 0); setInt("pad.$n.keycode.mod", 0) }
+            }
+        }
+        return t to done
     }
 
     // ---- DuckStation / NetherSX2 (shared preferences: <set name="Hotkeys/Quick Save"><string>…/Button109 &amp; …/Button103</string></set>) ----
@@ -309,6 +325,32 @@ object EmuShortcuts {
      * Hugminn's shortcuts in ([on]) or the emulator's own back. null = done, "running", or what went
      * wrong. Blocking (root).
      */
+    /**
+     * PPSSPP only acts on a mapping of two keys when "Allow combo mappings" is on (ppsspp.ini, [Control]
+     * AllowMappingCombos): on with Hugminn's shortcuts, back to what it was without them.
+     */
+    private fun ppssppCombos(ctx: Context, controls: String, on: Boolean) {
+        val ini = controls.substringBeforeLast('/') + "/ppsspp.ini"
+        val text = readText(ini) ?: return
+        val lines = text.split('\n').toMutableList()
+        val at = lines.indexOfFirst { it.trim().startsWith("AllowMappingCombos") }
+        val key = "ppssppCombos_orig"
+        if (on) {
+            prefs(ctx).edit().putString(key, if (at >= 0) lines[at] else "").apply()
+            if (at >= 0) lines[at] = "AllowMappingCombos = True"
+            else {
+                val sec = lines.indexOfFirst { it.trim() == "[Control]" }
+                if (sec >= 0) lines.add(sec + 1, "AllowMappingCombos = True") else { lines += "[Control]"; lines += "AllowMappingCombos = True" }
+            }
+        } else {
+            val orig = prefs(ctx).getString(key, null) ?: return
+            if (at >= 0) { if (orig.isEmpty()) lines.removeAt(at) else lines[at] = orig }
+            prefs(ctx).edit().remove(key).apply()
+        }
+        writeText(ctx, ini, lines.joinToString("\n"))
+        Glyphs.note("kürzel: PPSSPP Kombi-Belegungen ${if (on) "an" else "zurück"} ($ini)")
+    }
+
     /** What "Hugminn on" would do in this emulator: the file, the actions it can set, or why not. Reads only. */
     class Plan(val file: String?, val acts: Set<Hotkeys.Act>, val problem: String?)
 
@@ -345,10 +387,15 @@ object EmuShortcuts {
                 ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt · $file · ${why.ifEmpty { text.take(300).replace('\n', ' ') }}") }
             copy.parentFile?.mkdirs(); copy.writeText(text)
             if (!writeText(ctx, file, r.first)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
+            // read back: is it really in there?
+            val back = readText(file)
+            Glyphs.note("kürzel: $pkg nachgelesen: " + if (back == r.first) "✓ wie geschrieben" else "✗ weicht ab (${back?.length} statt ${r.first.length} Zeichen)")
+            if (w == 5) runCatching { ppssppCombos(ctx, file, true) }
             prefs(ctx).edit().putString("keysOrig_$pkg", "{}").apply()
             Hotkeys.setAll(ctx, pkg, standard().filterKeys { it in r.second || it == Hotkeys.Act.FPS })
             Glyphs.note("kürzel: Hugminn → $pkg (${r.second.joinToString()})")
         } else {
+            if (w == 5) runCatching { ppssppCombos(ctx, file, false) }
             val orig = runCatching { copy.readText() }.getOrNull()
             if (orig != null && !writeText(ctx, file, orig)) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
             copy.delete()
