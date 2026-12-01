@@ -665,7 +665,7 @@ class MainActivity : Activity() {
                 { if (EmuOsd.shown(this, hotkeyEmu ?: cur) == false) tr("Aus") else tr("An") }) {
                 val e = hotkeyEmu ?: cur
                 val show = EmuOsd.shown(this, e) == false
-                fun apply(stop: Boolean) = thread {
+                fun apply(stop: Boolean): Unit { thread {
                     val err = runCatching { EmuOsd.set(this, e, show, stop) }.getOrElse { it.toString() }
                     runOnUiThread {
                         if (err == "running") {
@@ -678,7 +678,7 @@ class MainActivity : Activity() {
                         afterChange.forEach { it() }
                         Toast.makeText(this, err ?: (if (show) t("Meldungen des Emulators wieder an", "Emulator messages on again") else t("Meldungen des Emulators aus", "Emulator messages off")), Toast.LENGTH_LONG).show()
                     }
-                }
+                } }
                 apply(false)
             }.showIf { Root.available() && EmuOsd.supported(hotkeyEmu ?: cur) }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
