@@ -392,6 +392,8 @@ class MainActivity : Activity() {
         }
     }
 
+    private val testBuild by lazy { runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()?.contains("test") == true }
+
     /** Next value – or the previous one while ◀ is pressed. */
     private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur) + if (reverse) -1 else 1).mod(list.size)]
 
@@ -588,11 +590,19 @@ class MainActivity : Activity() {
                 val e = hotkeyEmu ?: cur
                 val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage"
                 browse(start) { f -> EmuConfig.setPath(this, e, f); afterChange.forEach { it() } }
-            }.showIf { EmuConfig.supported(hotkeyEmu ?: cur) && Root.available() }
+            }.showIf { Root.available() && (EmuConfig.supported(hotkeyEmu ?: cur) || testBuild) }
             row(hk, t("Aus Emulator übernehmen", "Take over from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und trägt sie hier ein.",
                 "Reads the shortcuts from the settings file and enters them here."),
                 { t("Übernehmen", "Take over") }) {
                 val e = hotkeyEmu ?: cur
+                // not read yet (test builds): collect what the emulator stores, for the report
+                if (!EmuConfig.supported(e)) {
+                    thread {
+                        runCatching { EmuConfig.scan(this, e) }
+                        runOnUiThread { Toast.makeText(this, t("Noch nicht unterstützt – Einstellungen für den Bericht gesammelt", "Not supported yet – settings collected for the report"), Toast.LENGTH_LONG).show() }
+                    }
+                    return@row
+                }
                 thread {
                     val n = runCatching { EmuConfig.import(this, e) }.getOrDefault(-1)
                     runOnUiThread {
@@ -601,7 +611,7 @@ class MainActivity : Activity() {
                             else t("$n Tastenkürzel übernommen", "$n shortcuts taken over"), Toast.LENGTH_LONG).show()
                     }
                 }
-            }.showIf { EmuConfig.supported(hotkeyEmu ?: cur) && Root.available() }
+            }.showIf { Root.available() && (EmuConfig.supported(hotkeyEmu ?: cur) || testBuild) }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {

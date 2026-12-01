@@ -268,6 +268,21 @@ object EmuConfig {
     }
 
     /** Takes the shortcuts over; the number found, or -1 when the file could not be read. */
+    /**
+     * An emulator Hugminn can't read yet: look through its folders (or the chosen file) for lines about
+     * shortcuts and keep them for the feedback report – so the next version can read them. Reads only.
+     */
+    fun scan(ctx: Context, pkg: String) {
+        val pat = "hotkey|shortcut|save.?state|load.?state|quick.?save|quick.?load|fast.?forward|turbo|rewind|speed|combo"
+        val chosen = prefs(ctx).getString("path_$pkg", null)
+        val cmd = if (chosen != null) "grep -n -i -E '$pat' ${q(chosen)} | head -80 | cut -c1-220 | tr '\\n' '\\t'"
+        else "for d in /data/data/$pkg /storage/emulated/0/Android/data/$pkg; do " +
+            "for f in \$(grep -rIl -i -E '$pat' \"\$d\" 2>/dev/null | grep -v -E '/(cache|code_cache|lib|app_webview|shader[s]?|texture[s]?)/' | head -12); do " +
+            "printf '== %s\\t' \"\$f\"; grep -i -E '$pat' \"\$f\" | head -25 | cut -c1-220 | tr '\\n' '\\t'; done; done"
+        val out = Root.execLong(cmd) ?: "-"
+        diag = "$pkg · noch nicht unterstützt · ${chosen ?: "Ordner durchsucht"}\n" + out.replace('\t', '\n')
+    }
+
     /** What the last import saw (for the feedback report). */
     @Volatile var diag = ""
 
