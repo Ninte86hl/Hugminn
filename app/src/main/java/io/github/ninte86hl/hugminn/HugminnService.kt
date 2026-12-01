@@ -366,7 +366,7 @@ class HugminnService : AccessibilityService() {
             }
         }
         // an emulator came to the front: maybe Cocoon just started another game in it while one was still open
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) event.packageName?.toString()?.let { p ->
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) (event.packageName?.toString() ?: topAppOn(android.view.Display.DEFAULT_DISPLAY))?.let { p ->
             if (p != packageName && Apps.typeOf(p) != AppType.APP && SystemClock.uptimeMillis() - guardAt > 2_000) { guardAt = SystemClock.uptimeMillis(); LaunchGuard.check(this, p) }
         }
         // Azahar redraws itself when its design changes: the screen below follows at once

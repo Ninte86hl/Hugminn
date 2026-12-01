@@ -27,6 +27,7 @@ object LaunchGuard {
         busy = true
         Thread {
             // Cocoon writes its log a moment around the start: look now and twice more shortly after
+            Glyphs.note("doppelstart: prüfe $pkg")
             try { for (wait in longArrayOf(250, 700, 1_500)) { Thread.sleep(wait); if (look(svc, pkg)) break } }
             catch (e: Throwable) { Crash.note(svc, e) } finally { busy = false }
         }.start()
@@ -35,18 +36,20 @@ object LaunchGuard {
     /** true: settled (asked, or clearly nothing to ask); false: look again a moment later. */
     private fun look(svc: HugminnService, pkg: String): Boolean {
         val cmd = Root.script("lastlaunch",
-            "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: ' \"\$f\" | tail -n 3; done; " +
+            "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: ' \"\$f\" | tail -n 3; done | tr '\\n' '\\t'; " +
                 "echo \"ST \$(stat -c %Y /proc/\$(pidof -s \$1) 2>/dev/null)\"\n") ?: return true
-        val out = Root.execLong("$cmd ${Root.quote(pkg)}", 3_000) ?: return true
-        val lines = out.lines()
-        val launch = lines.lastOrNull { it.contains("Launch: ") } ?: return true
+        val out = Root.execLong("$cmd ${Root.quote(pkg)}", 3_000)
+        if (out.isNullOrBlank()) { Glyphs.note("doppelstart: $pkg – Cocoon-Protokoll nicht lesbar"); return true }
+        // one line (the firmware's root service hands back only the first): the log lines tab-separated, then "ST <start>"
+        val lines = out.replace("ST ", "\tST ").split('\t', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val launch = lines.lastOrNull { it.contains("Launch: ") } ?: run { Glyphs.note("doppelstart: kein Start im Protokoll"); return true }
         val stamp = launch.substringAfter('[').substringBefore(']')
         val at = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse(stamp)?.time }.getOrNull() ?: return true
         val ago = System.currentTimeMillis() - at
         if (stamp == handled) return true
-        if (ago !in 0..10_000) return false
+        if (ago !in 0..10_000) { Glyphs.note("doppelstart: letzter Start vor ${ago / 1000} s ($stamp) – warte"); return false }
         val player = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("(", "")?.substringBefore('/') ?: return true
-        if (player != pkg) return false
+        if (player != pkg) { Glyphs.note("doppelstart: Start ist für $player, nicht $pkg"); return false }
         handled = stamp
         // the emulator ran already before this start: it only came back with its old game
         val started = lines.lastOrNull { it.startsWith("ST") }?.removePrefix("ST")?.trim()?.toLongOrNull()
