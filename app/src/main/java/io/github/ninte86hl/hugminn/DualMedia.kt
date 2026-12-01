@@ -207,6 +207,7 @@ class DualMedia(private val svc: HugminnService) {
             ).apply { fitInsetsTypes = 0; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
             dwm.addView(v, lp)
             view = v
+            FeedbackBubble.raise(svc)
             content = c
             shade = sh
             dark = false
