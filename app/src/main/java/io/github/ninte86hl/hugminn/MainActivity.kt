@@ -636,9 +636,9 @@ class MainActivity : Activity() {
         }
         // the Classic sets (with C and Z) only on the Pocket Classic
         val sets = RetroColors.values().filter { !it.classic || Device.noSticks }
-        row(gl, t("Retro-Farben", "Retro colours"), t("Die Tasten wie bei einer echten Konsole: SNES bunt, Game Boy lila-rot, GameCube grün/rot/weiß" +
+        row(gl, t("Retro-Farben", "Retro colours"), t("Die Tasten wie bei einer echten Konsole: SNES bunt, Game Boy lila-rot, GameCube grün/rot/grau" +
                 (if (Device.noSticks) ", Pocket Classic hell oder schwarz – mit C und Z" else "") + ".",
-            "The buttons like on a real console: SNES colourful, Game Boy purple-red, GameCube green/red/white" +
+            "The buttons like on a real console: SNES colourful, Game Boy purple-red, GameCube green/red/grey" +
                 (if (Device.noSticks) ", Pocket Classic light or black – with C and Z" else "") + "."),
             { prefs.retroColors.label }) {
             prefs.retroColors = cycle(sets, prefs.retroColors.takeIf { it in sets } ?: RetroColors.SNES)
