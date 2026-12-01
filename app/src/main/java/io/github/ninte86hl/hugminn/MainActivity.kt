@@ -591,6 +591,32 @@ class MainActivity : Activity() {
                 }
             }
         }
+        link(hk, t("Kürzel einrichten", "Set up shortcuts"),
+            t("Sucht auf internem Speicher und SD-Karte die Einstellungen aller installierten Emulatoren, liest ihre Kürzel und zeigt, was Hugminn wo eintragen kann und was es selbst übernimmt. Mit „Übernehmen“ setzt es dann überall Hugminns Kürzel (die alten merkt es sich).",
+                "Looks on internal storage and the SD card for the settings of every installed emulator, reads their shortcuts and shows what Hugminn can set where and what it does itself. With “Apply” it then sets Hugminn's shortcuts everywhere (keeping the old ones)."),
+            value = t("Prüfen", "Check")) {
+            Toast.makeText(this, t("Suche und prüfe … (einige Sekunden)", "Searching and checking … (a few seconds)"), Toast.LENGTH_SHORT).show()
+            thread {
+                val text = runCatching { EmuSetup.analyze(this) }.getOrElse { it.toString() }
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle(t("Kürzel-Übersicht", "Shortcut overview"))
+                        .setMessage(text)
+                        .setPositiveButton(t("Übernehmen", "Apply")) { _, _ ->
+                            thread {
+                                val skipped = runCatching { EmuSetup.apply(this) }.getOrDefault(emptyList())
+                                runOnUiThread {
+                                    afterChange.forEach { it() }
+                                    Toast.makeText(this, if (skipped.isEmpty()) t("Kürzel gesetzt", "Shortcuts set")
+                                        else t("Gesetzt – läuft gerade, kommt beim nächsten Mal: ", "Set – running now, follows next time: ") + skipped.joinToString { Apps.label(this, it) },
+                                        Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+                }
+            }
+        }
         link(hk, t("Kürzel testen", "Test shortcuts"),
             t("Hugminn drückt im laufenden Spiel jedes Kürzel selbst und schaut, was passiert: Spielstand geschrieben, Bild steht, schneller, Menü, Neustart, beendet. Danach steht das Ergebnis im Protokoll. Der Test speichert und lädt wirklich – am besten mit einem Spiel, bei dem nichts verloren gehen kann.",
                 "Hugminn presses every shortcut itself in the running game and looks what happens: save written, picture standing, faster, menu, reset, closed. The result goes into the report. The test really saves and loads – best with a game where nothing can be lost."),

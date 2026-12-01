@@ -114,6 +114,8 @@ object ShortcutFeedback {
 
     /** What Hugminn does itself for [a] (as its shortcut would), for the shortcut test. false = nothing of its own. */
     fun runOwn(svc: HugminnService, pkg: String, a: Hotkeys.Act): Boolean = when {
+        // M64Plus AE: its Select layer (keys pressed by the test don't pass Hugminn's key watch)
+        M64Layer.active(svc, pkg) && a != Hotkeys.Act.FPS && a != Hotkeys.Act.EXIT -> M64Layer.trigger(svc, a, EmuTest.pad(), 0x501)
         a == Hotkeys.Act.FPS -> { svc.ui.post { act(svc, pkg, a, force = true) }; true }
         a == Hotkeys.Act.EXIT -> { svc.ui.post { closed(svc); closeBehind(svc, pkg) }; true }
         DolphinMenu.isDolphin(pkg) && (a == Hotkeys.Act.PAUSE || a == Hotkeys.Act.RESET) -> {

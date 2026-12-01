@@ -260,7 +260,11 @@ object EmuShortcuts {
         val f = EmuConfig.q(file)
         val b64 = Root.execLong("[ -r $f ] && { base64 -w 0 $f; echo; echo @@OK@@; } | tr -d '\\n'") ?: return null
         if (!b64.contains("@@OK@@")) return null
-        return runCatching { String(android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT)) }.getOrNull()
+        val bytes = runCatching { android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+        // never write back a file that came only in part
+        val size = Root.exec("stat -c %s $f")?.trim()?.toLongOrNull()
+        if (size != null && size != bytes.size.toLong()) { Glyphs.note("kürzel: $file nur zum Teil gelesen (${bytes.size} von $size Byte) – nichts geändert"); return null }
+        return String(bytes)
     }
 
     private fun writeText(ctx: Context, file: String, text: String): Boolean {
@@ -305,6 +309,31 @@ object EmuShortcuts {
      * Hugminn's shortcuts in ([on]) or the emulator's own back. null = done, "running", or what went
      * wrong. Blocking (root).
      */
+    /** What "Hugminn on" would do in this emulator: the file, the actions it can set, or why not. Reads only. */
+    class Plan(val file: String?, val acts: Set<Hotkeys.Act>, val problem: String?)
+
+    fun plan(ctx: Context, pkg: String): Plan {
+        if (!supported(pkg)) return Plan(null, emptySet(), t("Kürzel-Datei noch unbekannt", "Shortcut file not known yet"))
+        val file = file(ctx, pkg) ?: return Plan(null, emptySet(), t("Einstellungsdatei nicht gefunden", "Settings file not found"))
+        // already written: what's in it now is Hugminn's
+        if (written(ctx, pkg)) return Plan(file, Hotkeys.list(ctx, pkg).map { it.first }.toSet() - Hotkeys.Act.FPS - Hotkeys.Act.EXIT, null)
+        val text = readText(file) ?: return Plan(file, emptySet(), t("Datei nicht (ganz) lesbar", "File not (fully) readable"))
+        why = ""
+        val acts: Set<Hotkeys.Act>? = when (whole(pkg)) {
+            3 -> armsx(text).second
+            4 -> stenzek(pkg, text)?.second
+            5 -> ppsspp(text)?.second
+            6 -> melon(text)?.second
+            else -> when {
+                pkg.startsWith("org.dolphinemu") -> dolNames.keys
+                pkg.startsWith("org.azahar_emu") -> azNames.keys
+                else -> raNames.keys
+            }
+        }
+        return if (acts == null) Plan(file, emptySet(), t("Form nicht erkannt", "Form not recognised") + (why.takeIf { it.isNotEmpty() }?.let { " – $it" } ?: ""))
+        else Plan(file, acts - Hotkeys.Act.FPS - Hotkeys.Act.EXIT, null)
+    }
+
     /** A file changed as a whole: its state before kept in Hugminn's own folder, put back when off. */
     @Volatile private var why = ""
 
