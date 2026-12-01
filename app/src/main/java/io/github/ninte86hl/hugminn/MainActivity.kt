@@ -603,7 +603,7 @@ class MainActivity : Activity() {
                     android.app.AlertDialog.Builder(this)
                         .setTitle(t("Kürzel-Übersicht", "Shortcut overview"))
                         .setMessage(text)
-                        .setPositiveButton(t("Übernehmen", "Apply")) { _, _ ->
+                        .setPositiveButton(t("Jetzt eintragen", "Set them now")) { _, _ ->
                             thread {
                                 val skipped = runCatching { EmuSetup.apply(this) }.getOrDefault(emptyList())
                                 runOnUiThread {
@@ -662,8 +662,8 @@ class MainActivity : Activity() {
                 }
             }
         }
-        note(hk, t("Hugminn zeigt diese Belegung im Spielwechsler (Y → Tastenkürzel). Am Emulator selbst ändert Hugminn nichts – stelle sie dort genauso ein oder passe sie hier an.",
-            "Hugminn shows these shortcuts in the game switcher (Y → Shortcuts). It doesn't change the emulator – set it up the same way there, or adjust it here."))
+        note(hk, t("Hugminn zeigt diese Belegung im Spielwechsler (Y → Tastenkürzel). In die Emulatoren eingetragen wird sie mit „Kürzel einrichten“ oben (bei „Hugminn im Spiel“ an).",
+            "Hugminn shows these shortcuts in the game switcher (Y → Shortcuts). They go into the emulators with “Set up shortcuts” above (with “Hugminn in games” on)."))
         if (emus.isEmpty()) hk.addView(text(t("Keine Emulatoren gefunden", "No emulators found"), 14f, pal.onSurfaceVariant))
         else {
             hotkeyEmus = emus
@@ -678,9 +678,9 @@ class MainActivity : Activity() {
                 val start = EmuConfig.path(this, e)?.substringBeforeLast('/') ?: "/storage"
                 browse(start) { f -> EmuConfig.setPath(this, e, f); afterChange.forEach { it() } }
             }.showIf { Root.available() }
-            row(hk, t("Aus Emulator übernehmen", "Take over from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und trägt sie hier ein.",
-                "Reads the shortcuts from the settings file and enters them here."),
-                { t("Übernehmen", "Take over") }) {
+            row(hk, t("Aus Emulator einlesen", "Read from the emulator"), t("Liest die Tastenkürzel aus der Einstellungsdatei und zeigt sie hier – ändert am Emulator nichts. Eintragen in die Emulatoren: „Kürzel einrichten“ oben.",
+                "Reads the shortcuts from the settings file and shows them here – changes nothing in the emulator. Setting them in the emulators: “Set up shortcuts” above."),
+                { t("Einlesen", "Read") }) {
                 val e = hotkeyEmu ?: cur
                 // not read yet: collect what the emulator stores – and offer to report it, so a later version can read it
                 if (!EmuConfig.supported(e)) {
