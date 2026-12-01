@@ -74,7 +74,7 @@ object DolphinMenu {
         var view: android.view.View? = null
         var started = false
         val go = { if (!started) { started = true; then() } }
-        val remove = { svc.ui.post { view?.let { v -> runCatching { svc.getSystemService(android.view.WindowManager::class.java).removeView(v) } }; view = null } }
+        val remove: () -> Unit = { svc.ui.post { view?.let { v -> runCatching { svc.getSystemService(android.view.WindowManager::class.java).removeView(v) } }; view = null }; Unit }
         runCatching {
             svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(shot: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
