@@ -99,6 +99,21 @@ object M64Layer {
     // ---- while M64Plus AE is in front ----
 
     @Volatile private var selDown = false
+    private val holding = HashMap<Int, Int>()
+
+    /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
+    private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
+        val apk = ctx.applicationInfo.sourceDir
+        injector.execute {
+            val t0 = android.os.SystemClock.uptimeMillis()
+            val r = runCatching {
+                Root.execNow("CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode 2>&1 | tail -n 1")
+            }.getOrElse { it.toString() }
+            Glyphs.note("m64: $what → ${KeyEvent.keyCodeToString(code)} $mode · gerät=$device · $r · ${android.os.SystemClock.uptimeMillis() - t0} ms")
+        }
+    }
     private val swallowed = HashSet<Int>()
 
     /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
@@ -112,7 +127,12 @@ object M64Layer {
         if (c == SEL) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) Glyphs.note("m64: Select gehalten")
             selDown = e.action == KeyEvent.ACTION_DOWN
-            if (!selDown) swallowed.clear()
+            if (!selDown) {
+                // Select let go first: a held fast forward ends too
+                holding.values.forEach { f -> inject(svc, f, e.deviceId, e.source, "up", "Select los") }
+                holding.clear()
+                swallowed.clear()
+            }
             return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && selDown) {
@@ -121,14 +141,17 @@ object M64Layer {
             if (act == null) { Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false }
             swallowed += c
             val f = fkeys.getValue(act)
-            Thread {
-                val t0 = android.os.SystemClock.uptimeMillis()
-                val r = runCatching { Root.execNow("input keyevent $f; echo rc=\$?") }.getOrNull()
-                Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} → $act → ${KeyEvent.keyCodeToString(f)} · $r · ${android.os.SystemClock.uptimeMillis() - t0} ms")
-            }.start()
+            // fast forward runs while the button is held; everything else is one press
+            val hold = act == Hotkeys.Act.FAST
+            if (hold) holding[c] = f
+            inject(svc, f, e.deviceId, e.source, if (hold) "down" else "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
             return true
         }
-        if (e.action == KeyEvent.ACTION_UP && c in swallowed) { swallowed -= c; return true }
+        if (e.action == KeyEvent.ACTION_UP && c in swallowed) {
+            swallowed -= c
+            holding.remove(c)?.let { f -> inject(svc, f, e.deviceId, e.source, "up", "${KeyEvent.keyCodeToString(c)} los") }
+            return true
+        }
         return false
     }
 }
