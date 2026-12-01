@@ -55,6 +55,16 @@ object Apps {
         "aenu.aps3e", "net.rpcsx", "com.nanodata.armsx", "com.virtualapplications.play", "org.citron",
         "io.github.gopher64", "io.wip.pico8", "com.izzy2lost.x1box", "emu.x360mobile", "xendroid",
         "io.navivani.swiff", "gamehub.lite", "org.force9.starboard", "com.droiddeck",
+        // further emulators named in Cocoon's emulator catalogue
+        "aenu.ax360e", "be.codedreams.pixl8", "com.PceEmu", "com.amigan.droidarcadia", "com.androidemu.", "com.cmodded.winlator",
+        "com.emulator.fpse", "com.epsxe.ePSXe", "com.fastemulator.", "com.github.eka2l1", "com.hydra.noods", "com.joeyos.dolphinemu",
+        "com.khumam.gbaduo", "com.micewine.emu", "com.nireves333.melonmix", "com.pixelrespawn.linkboy", "com.pizzaemulators.pbds",
+        "com.reicast.emulator", "com.seedlessds.app", "com.seleuco.mame4d", "com.simongellis.vvb", "com.sky.SkyEmu", "com.zsnes.superzsnes",
+        "come.nanodata.armsx2", "dev.igawa6.edenduo", "dev.lemon.lemon_emulator", "dev.suyu.suyu_emu", "emu.x360.mobile", "emuready.gamehub.lite",
+        "io.github.kyannon.gbads", "io.github.pruefsumme.widemelon", "io.github.ptyfyre.mandarine", "me.magnum.melonds", "org.benjisc.android",
+        "org.devmiyax.yabasanshioro2", "org.dolphin.ishiirukadark", "org.gamerytb.lemonade", "org.kenjinx.android", "org.mm.j",
+        "org.ruffle.android", "rs.ruffle", "org.shiiion.primehack", "org.stratoemu.strato", "org.uoyabause.android", "org.vita3kplus.emulator",
+        "paulscode.android.mupen64plusae", "ru.playsoftware.j2meloader", "ru.woesss.j2meloader", "ru.vastness.altmer.iratajaguar",
     )
 
     /** Game frontends (Cocoon, ES-DE, Daijishō …): like a home screen, never an app to switch to. */
@@ -69,6 +79,8 @@ object Apps {
     fun typeOf(pkg: String?): AppType = when {
         pkg == null -> AppType.APP
         pkg.startsWith("com.retroarch") -> AppType.RETROARCH
+        // (not Android's own display-cutout overlays, whose names say "emulation")
+        pkg.startsWith("com.android.") -> AppType.APP
         emulatorPackages.any { pkg.startsWith(it) } || Regex("emu(lator)?\\b|\\.emu").containsMatchIn(pkg) -> AppType.EMULATOR
         else -> AppType.APP
     }
