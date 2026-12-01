@@ -39,6 +39,8 @@ object M64Layer {
      */
     fun install(ctx: Context, pkg: String): String? {
         if (!Root.available()) return t("Dafür braucht Hugminn Root.", "Hugminn needs root for this.")
+        // Android keeps a closed app's process: end it, so M64Plus AE doesn't write its old profile back
+        if (!Root.exec("pidof $pkg").isNullOrBlank()) Root.exec("am force-stop $pkg; sleep 0.5")
         if (!Root.exec("pidof $pkg").isNullOrBlank()) return t("Bitte M64Plus AE erst ganz schließen.", "Please close M64Plus AE completely first.")
         val file = "/data/data/$pkg/files/Profiles/controller.cfg"
         val raw = Root.execLong("[ -r '$file' ] && { tr '\\n' '\\t' < '$file'; echo @@OK@@; }")
@@ -90,6 +92,7 @@ object M64Layer {
             Hotkeys.Act.EXIT to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_START),
         ))
         prefs(ctx).edit().putBoolean("m64layer_$pkg", true).apply()
+        Glyphs.note("m64: eingerichtet · Profil=$chosen · ${lines[target].take(300)}")
         return null
     }
 
@@ -101,9 +104,13 @@ object M64Layer {
     /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
     fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
         val pkg = svc.foregroundPkg
-        if (!active(svc, pkg)) { selDown = false; return false }
+        if (!active(svc, pkg)) {
+            if (isM64(pkg) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
+            selDown = false; return false
+        }
         val c = e.keyCode
         if (c == SEL) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) Glyphs.note("m64: Select gehalten")
             selDown = e.action == KeyEvent.ACTION_DOWN
             if (!selDown) swallowed.clear()
             return true
@@ -111,10 +118,14 @@ object M64Layer {
         if (e.action == KeyEvent.ACTION_DOWN && selDown) {
             if (e.repeatCount > 0) return c in swallowed
             val act = fkeys.keys.firstOrNull { a -> Hotkeys.comboOf(svc, pkg!!, a).let { it.size == 2 && it[0] == SEL && it[1] == c } }
-                ?: return false
+            if (act == null) { Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false }
             swallowed += c
             val f = fkeys.getValue(act)
-            Thread { runCatching { Root.execNow("input keyevent $f") } }.start()
+            Thread {
+                val t0 = android.os.SystemClock.uptimeMillis()
+                val r = runCatching { Root.execNow("input keyevent $f; echo rc=\$?") }.getOrNull()
+                Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} → $act → ${KeyEvent.keyCodeToString(f)} · $r · ${android.os.SystemClock.uptimeMillis() - t0} ms")
+            }.start()
             return true
         }
         if (e.action == KeyEvent.ACTION_UP && c in swallowed) { swallowed -= c; return true }
