@@ -798,7 +798,7 @@ class HugminnService : AccessibilityService() {
         if (e.action == KeyEvent.ACTION_DOWN) {
             val toCc = if (ccLow) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
             val toSw = if (ccLow) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
-            if (!comboCc && e.keyCode == toCc) { Glyphs.note("combo → cc"); comboFocus(true); return true }
+            if (!comboCc && e.keyCode == toCc && !own.wantsVertical(e.keyCode)) { Glyphs.note("combo → cc"); comboFocus(true); return true }
             if (comboCc && e.keyCode == toSw && controlCenter.atEdge(if (ccLow) -1 else 1)) { Glyphs.note("combo → switcher"); comboFocus(false); return true }
         }
         // in the switcher, L1/R1 turn the Control Center's pages on the other screen
