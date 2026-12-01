@@ -147,6 +147,8 @@ Order: framework + shared services, then the new features (Cocoon, artwork, focu
 3. Front ends: buttons in the companion's game view (two screens), a "RetroArch" page in the Control Center (one screen). Both only call the actions module.
    On two screens the user chooses where they appear: in the companion, as a Control Center page, or both (setting; default: companion). One screen: always the Control Center page.
 4. Game view (done in test.370, touch): three buttons in the chosen style like the 3DS's Select · Home · Start (Game info · Home · Buttons), ⚙ in the style, small logo, cover on its own colour. Still to do: on ONE screen, with the game paused (switcher/CC page), the same three buttons by controller (D-pad picks, A confirms, B back). On two screens they stay touch only (the controller belongs to the game).
+6. External monitor: game on the TV, the handheld's own screen becomes the companion (artwork, game info, buttons, later the RetroArch actions as a touch remote). Also for single-screen handhelds (Pocket 6) with a monitor attached. Test when an external monitor is at hand.
+7. The launcher pill is gone (test.376): back to a game only through the switcher ("A Resume game / Resume app"); resuming brings the companion back.
 5. Emulator in its own menus (done test.363–369): free screen black with the app's icon and name; Azahar takes its own design (light/dark/black) from its settings at once. Other emulators: later, one by one.
 
 ## Game switcher in 3DS home-menu style – next after test.347
