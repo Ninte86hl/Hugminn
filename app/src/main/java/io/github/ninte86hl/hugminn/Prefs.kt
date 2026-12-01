@@ -86,6 +86,14 @@ enum class TileShape(private val labelDe: String) {
     val label get() = tr(labelDe)
 }
 
+/** Fixed colour sets for the retro glyphs; the Classic ones also have C and Z (six-button Pocket Classic). */
+enum class RetroColors(private val labelDe: String, val classic: Boolean = false) {
+    PLAIN("Schlicht"), SNES("SNES"), GAMEBOY("Game Boy"), GAMECUBE("GameCube"),
+    CLASSIC_LIGHT("Classic hell", true), CLASSIC_DARK("Classic schwarz", true);
+
+    val label get() = tr(labelDe)
+}
+
 enum class GlyphStyle(private val labelDe: String) {
     AUTO("Automatisch"),
     XBOX("Modern"),
@@ -590,10 +598,16 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("glyphColored", true)
         set(v) = p.edit().putBoolean("glyphColored", v).apply()
 
-    /** Retro glyphs in Game Boy colours: purple-red caps with light letters (only coloured, retro style). */
+    /** Retro glyphs in Game Boy colours (old setting, now one of [retroColors]). */
     var glyphGameBoy: Boolean
         get() = p.getBoolean("glyphGameBoy", false)
         set(v) = p.edit().putBoolean("glyphGameBoy", v).apply()
+
+    /** Colours of the retro glyphs: a fixed set like a real console (plain, SNES, Game Boy, GameCube, Classic …). */
+    var retroColors: RetroColors
+        get() = enumOr(p.getString("retroColors", null),
+            if (glyphGameBoy) RetroColors.GAMEBOY else if (glyphColored) RetroColors.SNES else RetroColors.PLAIN)
+        set(v) = p.edit().putString("retroColors", v.name).apply()
 
 
     /** Max gap between two presses for a double press, in ms. */
