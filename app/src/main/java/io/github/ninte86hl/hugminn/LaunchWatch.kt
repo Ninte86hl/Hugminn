@@ -1,0 +1,63 @@
+package io.github.ninte86hl.hugminn
+
+/**
+ * Watches Cocoon's start log (Cocoon/launch_debug.log): a tap on a game there is known at once – with game,
+ * file and emulator – while Cocoon's start animation still runs. The companion on the free screen comes up
+ * right then, and a start in an emulator that still has another game open is asked about straight away.
+ * Through the root helper only (a quick size check every 0.4 s; the log itself is read only when it grew).
+ */
+object LaunchWatch {
+    private var path: String? = null
+    private var size = -1L
+    private var running = false
+    private var lastStamp: String? = null
+
+    fun start(svc: HugminnService) {
+        if (running) return
+        running = true
+        Thread {
+            while (running) {
+                try { Thread.sleep(400); step(svc) } catch (_: InterruptedException) { break } catch (e: Throwable) { Crash.note(svc, e); Thread.sleep(5_000) }
+            }
+        }.apply { isDaemon = true; name = "hugminn-launchwatch" }.start()
+    }
+
+    fun stop() { running = false }
+
+    private fun step(svc: HugminnService) {
+        if (!RootHelper.ready() || !CocoonSync.installed(svc)) return
+        if (svc.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+        val p = path ?: Root.exec("ls /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log 2>/dev/null | head -n1", 2_000)
+            ?.trim()?.takeIf { it.startsWith("/") }?.also { path = it } ?: return
+        val now = Root.exec("stat -c %s ${Root.quote(p)}", 1_500)?.trim()?.toLongOrNull() ?: return
+        if (size < 0 || now < size) { size = now; return }          // first look, or a new log: from here on
+        if (now == size) return
+        // the new part: the start's lines, one per field, tab-separated in one line
+        val out = Root.execLong("tail -c +${size + 1} ${Root.quote(p)} | grep -E 'Launch: |Game: |Player: |Resolved file: ' | tr '\\n' '\\t'", 2_000) ?: return
+        val lines = out.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
+        val launch = lines.lastOrNull { it.contains("Launch: ") }
+        val resolved = lines.lastOrNull { it.contains("Resolved file: ") }
+        // the start written only halfway: read the same part again in a moment
+        if (launch != null && (resolved == null || lines.indexOf(resolved) < lines.indexOf(launch))) return
+        size = now
+        launch ?: return
+        val stamp = launch.substringAfter('[').substringBefore(']')
+        if (stamp == lastStamp) return
+        lastStamp = stamp
+        val pkg = lines.lastOrNull { it.contains("Player: ") }?.let { GameTitle.playerOf(it) } ?: return
+        val rom = resolved!!.substringAfter("Resolved file: ").substringBefore(" (exists")
+        val title = lines.lastOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
+            ?: launch.substringAfter("Launch: ").trim('═', ' ')
+        val alive = !Root.exec("pidof ${Root.quote(pkg)}", 1_000).isNullOrBlank()
+        Glyphs.note("start erkannt: $title in $pkg${if (alive) " (lief schon)" else ""}")
+        svc.ui.post {
+            // RetroArch keeps its open game (asked about); the others load the new one themselves
+            if (alive && RetroArch.isRa(pkg)) LaunchGuard.check(svc, pkg, now = true)
+            else {
+                GameTitle.setKnown(pkg, rom, title)
+                if (alive) CocoonSync.switched(svc, pkg, rom)
+                CocoonArt.launching(svc, pkg)
+            }
+        }
+    }
+}

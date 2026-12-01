@@ -21,14 +21,14 @@ object LaunchGuard {
     @Volatile private var busy = false
 
     /** The emulator [pkg] came to the front: was it just started by Cocoon while it still had a game open? */
-    fun check(svc: HugminnService, pkg: String) {
+    fun check(svc: HugminnService, pkg: String, now: Boolean = false) {
         // WatermelonDS, Azahar … load the new game themselves; RetroArch only brings the open one back
         if (!RetroArch.isRa(pkg) || busy || view != null || !CocoonSync.installed(svc) || !Root.available()) return
         busy = true
         Thread {
             // Cocoon writes its log a moment around the start: look now and twice more shortly after
             Glyphs.note("doppelstart: prüfe $pkg")
-            try { for (wait in longArrayOf(250, 700, 1_500)) { Thread.sleep(wait); if (look(svc, pkg)) break } }
+            try { for (wait in if (now) longArrayOf(0, 400, 1_000) else longArrayOf(250, 700, 1_500)) { Thread.sleep(wait); if (look(svc, pkg)) break } }
             catch (e: Throwable) { Crash.note(svc, e) } finally { busy = false }
         }.start()
     }
@@ -119,8 +119,9 @@ object LaunchGuard {
                         val r = start(svc, pkg, core, newRom)
                         Glyphs.note("doppelstart: starte $newGame mit $core → $r")
                         if (r == "OK") {
-                            // the companion shows the new game at once
+                            // the companion shows the new game at once; the old game's minutes go to Cocoon, the new one's count from now
                             GameTitle.setKnown(pkg, newRom, newGame)
+                            svc.ui.post { CocoonSync.switched(svc, pkg, newRom) }
                             svc.ui.post { CocoonArt.refresh(svc) }
                         }
                         // away as soon as the new game is in front (at most 4 s)
