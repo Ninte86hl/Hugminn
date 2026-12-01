@@ -454,6 +454,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         carousel?.set(apps, sel, animate = true)
         applyHero(); renderBar()
         if (isOpen) focusable(false)
+        // silent while it saves and closes (it plays on for a moment once the pause screen is gone)
+        Thread { Root.execNow("appops set ${Root.quote(a.pkg)} PLAY_AUDIO ignore") }.start()
         PauseActivity.release(svc, "switcher", 0)
         if (!wasFront) bring(a)
         Notice.debug(svc, t("RetroArch wird beendet …", "Quitting RetroArch …"))
@@ -461,6 +463,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             Thread.sleep(if (wasFront) 300 else 1_200)
             RetroArch.quit(svc, a.pkg, display = svc.lastScreenOf[a.pkg] ?: android.view.Display.DEFAULT_DISPLAY) { ok ->
                 if (isOpen) focusable(true)
+                // sound back on for its next start
+                Thread { Root.exec("appops set ${Root.quote(a.pkg)} PLAY_AUDIO allow", 3_000) }.start()
                 if (ok || fallback) {
                     // the process is gone (or has to go anyway): its card in Android's recents too
                     removeTask(a)
@@ -584,9 +588,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             Hotkeys.setPinned(svc, a.pkg, !pinned)
             Notice.show(svc, if (!pinned) t("Angeheftet – X schließt die App nicht mehr", "Pinned – X no longer closes the app") else t("Gelöst", "Unpinned"), corner = true)
             renderBar()
-        }
-        if (RetroArch.isRa(a.pkg) && Root.available()) {
-            items += t("Spiel sauber beenden", "Quit game cleanly") to { raQuit(a) }
         }
         items += tr("App-Info") to {
             close(back = false)
