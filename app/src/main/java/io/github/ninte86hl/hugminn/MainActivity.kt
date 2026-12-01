@@ -623,19 +623,27 @@ class MainActivity : Activity() {
             prefs.focusStyle = cycle(FocusStyle.values().toList(), prefs.focusStyle)
         }
         val gl = section(tr("Tastensymbole"), "lookMore")
-        // per style: plain, coloured – and for retro (also automatic) the Game Boy colours
-        data class GOpt(val st: GlyphStyle, val col: Boolean, val gb: Boolean)
-        val combos = GlyphStyle.values().flatMap { st ->
-            listOf(GOpt(st, false, false), GOpt(st, true, false)) + if (st == GlyphStyle.NINTENDO || st == GlyphStyle.AUTO) listOf(GOpt(st, true, true)) else emptyList()
-        }
-        row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten, „Game Boy“ (Retro) in Lila-Rot wie beim Game Boy.",
+        // per style: plain or coloured; retro (also automatic on a retro device) has its own colour sets below
+        val combos = GlyphStyle.values().flatMap { st -> listOf(st to false, st to true) }
+        row(gl, tr("Tastensymbole"), t("Wie Hugminn die Tasten zeigt. Automatisch folgt dem Layout des Geräts; „farbig“ in den Farben der Tasten.",
             "How Hugminn shows the buttons. Automatic follows the device's layout; “coloured” in the buttons' colours."),
-            { prefs.glyphStyle.label + if (prefs.glyphColored && prefs.glyphGameBoy && Glyphs.retroShown(prefs)) " · Game Boy" else if (prefs.glyphColored) t(" · farbig", " · coloured") else "" }) {
-            val cur = GOpt(prefs.glyphStyle, prefs.glyphColored, prefs.glyphColored && prefs.glyphGameBoy && (prefs.glyphStyle == GlyphStyle.NINTENDO || prefs.glyphStyle == GlyphStyle.AUTO))
-            val n = cycle(combos, cur)
-            prefs.glyphStyle = n.st; prefs.glyphColored = n.col; prefs.glyphGameBoy = n.gb
+            { prefs.glyphStyle.label + if (!Glyphs.retroShown(prefs) && prefs.glyphColored) t(" · farbig", " · coloured") else "" }) {
+            // retro: the colour comes from the colour set, so the style alone is enough
+            var n = cycle(combos, prefs.glyphStyle to prefs.glyphColored)
+            if (n.first == prefs.glyphStyle && Glyphs.retroShown(prefs)) n = cycle(combos, n)
+            prefs.glyphStyle = n.first; prefs.glyphColored = n.second
             content.post { build() } // every button hint shows the new glyphs
         }
+        // the Classic sets (with C and Z) only on the Pocket Classic
+        val sets = RetroColors.values().filter { !it.classic || Device.noSticks }
+        row(gl, t("Retro-Farben", "Retro colours"), t("Die Tasten wie bei einer echten Konsole: SNES bunt, Game Boy lila-rot, GameCube grün/rot/weiß" +
+                (if (Device.noSticks) ", Pocket Classic hell oder schwarz – mit C und Z" else "") + ".",
+            "The buttons like on a real console: SNES colourful, Game Boy purple-red, GameCube green/red/white" +
+                (if (Device.noSticks) ", Pocket Classic light or black – with C and Z" else "") + "."),
+            { prefs.retroColors.label }) {
+            prefs.retroColors = cycle(sets, prefs.retroColors.takeIf { it in sets } ?: RetroColors.SNES)
+            content.post { build() }
+        }.showIf { Glyphs.retroShown(prefs) }
         val preview = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, d(6), 0, d(8))
@@ -643,15 +651,16 @@ class MainActivity : Activity() {
         val fillPreview = {
             preview.removeAllViews()
             preview.addView(text(tr("Vorschau:  "), 13f, pal.onSurfaceVariant))
-            listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y).forEach { k ->
+            (if (Device.noSticks && Glyphs.retroShown(prefs)) listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_C, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_Z)
+                else listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)).forEach { k ->
                 preview.addView(Glyphs.chip(this, prefs, pal, k), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = d(8) })
             }
             preview.addView(text(if (Glyphs.nintendoLayout()) tr("  (Gerät im Retro-Layout)") else tr("  (Gerät im Modern-Layout)"), 12f, pal.onSurfaceVariant))
         }
         fillPreview()
-        var glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy)
+        var glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.retroColors)
         // only when the glyphs really changed
-        afterChange += { if (glyphKey != Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy)) { glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.glyphGameBoy); fillPreview() } }
+        afterChange += { if (glyphKey != Triple(prefs.glyphStyle, prefs.glyphColored, prefs.retroColors)) { glyphKey = Triple(prefs.glyphStyle, prefs.glyphColored, prefs.retroColors); fillPreview() } }
         gl.addView(preview)
 
         // ===== Switcher & Control Center =====

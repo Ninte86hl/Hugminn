@@ -184,26 +184,48 @@ object Glyphs {
         else -> prefs.glyphStyle
     }
 
+    /** One retro button in the chosen colour set: letter, letter colour, cap colour. */
+    private fun retro(prefs: Prefs, letter: String): Glyph {
+        val (ink, cap) = when (prefs.retroColors) {
+            RetroColors.PLAIN -> 0 to 0
+            RetroColors.SNES -> when (letter) {
+                "A" -> 0xFFF0625C.toInt(); "B" -> 0xFFF2CF4A.toInt(); "X" -> 0xFF5B9BF2.toInt(); "Y" -> 0xFF5CCB68.toInt()
+                else -> 0xFFB8B8C0.toInt()
+            } to 0
+            RetroColors.GAMEBOY -> GB_INK to GB_CAP
+            RetroColors.GAMECUBE -> when (letter) {
+                "A" -> 0xFFFFFFFF.toInt() to 0xFF1FBF8F.toInt()
+                "B" -> 0xFFFFFFFF.toInt() to 0xFFE0262B.toInt()
+                else -> 0xFF9A9A9E.toInt() to 0xFFF0F0F0.toInt()
+            }
+            RetroColors.CLASSIC_LIGHT -> when (letter) {
+                "A" -> 0xFFF4F4F4.toInt() to 0xFF2DB35A.toInt()
+                "B" -> 0xFF6B5A10.toInt() to 0xFFF2D23C.toInt()
+                "C" -> 0xFFF4F4F4.toInt() to 0xFF4A5FE0.toInt()
+                else -> 0xFF55575B.toInt() to 0xFFA3A5A8.toInt()
+            }
+            RetroColors.CLASSIC_DARK -> when (letter) {
+                "A", "B", "C" -> 0xFF9A9AA0.toInt() to 0xFF2B2B2F.toInt()
+                else -> 0xFF6E6F73.toInt() to 0xFFC9CACC.toInt()
+            }
+        }
+        return Glyph(letter, null, ink, cap)
+    }
+
     fun glyph(prefs: Prefs, keyCode: Int): Glyph {
         val nintendo = nintendoLayout()
-        val pos = posOf(keyCode, nintendo) ?: return Glyph(keyLabel(keyCode, styleFor(prefs, nintendo)), null, 0)
+        val st = styleFor(prefs, nintendo)
+        // C and Z: the six-button Pocket Classic
+        if (st == GlyphStyle.NINTENDO && (keyCode == KeyEvent.KEYCODE_BUTTON_C || keyCode == KeyEvent.KEYCODE_BUTTON_Z))
+            return retro(prefs, if (keyCode == KeyEvent.KEYCODE_BUTTON_C) "C" else "Z")
+        val pos = posOf(keyCode, nintendo) ?: return Glyph(keyLabel(keyCode, st), null, 0)
+        if (st == GlyphStyle.NINTENDO) return retro(prefs, when (pos) { Pos.BOTTOM -> "B"; Pos.RIGHT -> "A"; Pos.LEFT -> "Y"; Pos.TOP -> "X" })
         val g = when (styleFor(prefs, nintendo)) {
             GlyphStyle.PLAYSTATION -> when (pos) {
                 Pos.BOTTOM -> Glyph(null, Shape.CROSS, 0xFF8FB4F0.toInt())
                 Pos.RIGHT -> Glyph(null, Shape.CIRCLE, 0xFFF07A7A.toInt())
                 Pos.LEFT -> Glyph(null, Shape.SQUARE, 0xFFE59AD9.toInt())
                 Pos.TOP -> Glyph(null, Shape.TRIANGLE, 0xFF4CD1B0.toInt())
-            }
-            GlyphStyle.NINTENDO -> if (prefs.glyphColored && prefs.glyphGameBoy) when (pos) {
-                Pos.BOTTOM -> Glyph("B", null, GB_INK, GB_CAP)
-                Pos.RIGHT -> Glyph("A", null, GB_INK, GB_CAP)
-                Pos.LEFT -> Glyph("Y", null, GB_INK, GB_CAP)
-                Pos.TOP -> Glyph("X", null, GB_INK, GB_CAP)
-            } else when (pos) {
-                Pos.BOTTOM -> Glyph("B", null, 0xFFF2CF4A.toInt())
-                Pos.RIGHT -> Glyph("A", null, 0xFFF0625C.toInt())
-                Pos.LEFT -> Glyph("Y", null, 0xFF5CCB68.toInt())
-                Pos.TOP -> Glyph("X", null, 0xFF5B9BF2.toInt())
             }
             else -> when (pos) {
                 Pos.BOTTOM -> Glyph("A", null, 0xFF5CCB68.toInt())
@@ -234,6 +256,8 @@ object Glyphs {
         KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
         KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
         KeyEvent.KEYCODE_BUTTON_MODE -> "⌂"
+        KeyEvent.KEYCODE_BUTTON_C -> "C"
+        KeyEvent.KEYCODE_BUTTON_Z -> "Z"
         else -> "?"
     }
 
@@ -258,6 +282,14 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
         color = ink
         typeface = Look.font(ctx, Prefs(ctx).uiStyle == UiStyle.PIXEL, true)
         textAlign = android.graphics.Paint.Align.CENTER
+    }
+
+    /** Dot matrix: the cap's colour as dots – a very dark cap (Classic black) takes its letter colour instead. */
+    private fun dotColour(g: Glyphs.Glyph, fallback: Int): Int {
+        if (g.cap == 0) return if (g.color != 0) g.color else fallback
+        val c = g.cap
+        val lum = (0.299 * android.graphics.Color.red(c) + 0.587 * android.graphics.Color.green(c) + 0.114 * android.graphics.Color.blue(c)) / 255
+        return if (lum < 0.25) g.color else c
     }
 
     override fun onMeasure(w: Int, h: Int) {
@@ -289,7 +321,7 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
                     style = android.graphics.Paint.Style.STROKE
                     strokeWidth = h * 0.09f
                     strokeCap = android.graphics.Paint.Cap.ROUND
-                    color = if (g.cap != 0) g.cap else if (g.color != 0) g.color else cap.color
+                    color = dotColour(g, cap.color)
                     pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.1f, h * 0.17f), 0f)
                 }
                 c.drawRoundRect(h * 0.06f, h * 0.06f, w - h * 0.06f, h - h * 0.06f, r, r, ring)
@@ -303,7 +335,7 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
             stroke.strokeJoin = android.graphics.Paint.Join.MITER
         }
         if (dots) {
-            stroke.color = if (g.cap != 0) g.cap else if (g.color != 0) g.color else cap.color
+            stroke.color = dotColour(g, cap.color)
             textPaint.color = stroke.color
             stroke.strokeWidth = h * 0.1f
             stroke.strokeCap = android.graphics.Paint.Cap.ROUND
