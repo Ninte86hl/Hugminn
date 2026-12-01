@@ -33,8 +33,20 @@ object ShortcutFeedback {
      * With Hugminn on: what Hugminn does itself – the FPS (its own display) everywhere, and closing the
      * emulator where the emulator has no shortcut for it (Dolphin …). Takes those keys (true).
      */
+    /** Keys still held when a game was closed: their rest (repeats, letting go) never reaches the launcher. */
+    private val afterExit = HashSet<Int>()
+    @Volatile private var afterExitUntil = 0L
+
+    private fun closed() {
+        afterExit.clear(); afterExit.addAll(held); afterExit.addAll(ownDown)
+        afterExitUntil = android.os.SystemClock.uptimeMillis() + 500
+    }
+
     fun take(svc: HugminnService, e: KeyEvent): Boolean {
         val c = e.keyCode
+        // just closed: the held keys until let go, everything else for a moment
+        if (c in afterExit) { if (e.action == KeyEvent.ACTION_UP) afterExit -= c; held -= c; ownDown -= c; return true }
+        if (android.os.SystemClock.uptimeMillis() < afterExitUntil) return true
         if (e.action == KeyEvent.ACTION_UP) { ownDown -= c; return ownSwallowed.remove(c) }
         if (e.action != KeyEvent.ACTION_DOWN) return false
         if (e.repeatCount > 0) return c in ownSwallowed
@@ -51,6 +63,7 @@ object ShortcutFeedback {
         }
         val a = own.firstOrNull { val k = std.getValue(it); k.size == 2 && k[1] == c && k[0] in ownDown } ?: return false
         ownSwallowed += c
+        if (a == Hotkeys.Act.EXIT) closed()
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) {
             // closing: the picture for it at once (no still needed then); the others' sign once done
@@ -83,7 +96,12 @@ object ShortcutFeedback {
         }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return
         held += e.keyCode
-        if (!enabled(svc) || Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return
+        if (Apps.typeOf(pkg) == AppType.APP || M64Layer.active(svc, pkg)) return
+        // the emulator's own close shortcut (also with Hugminn off): the rest of the keys stays away from the launcher
+        if (!enabled(svc)) {
+            if (Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).let { k -> k.isNotEmpty() && e.keyCode in k && k.all { it in held } }) closed()
+            return
+        }
         val a = Hotkeys.list(svc, pkg).firstOrNull { (_, keys) -> e.keyCode in keys && keys.all { it in held } }?.first ?: return
         act(svc, pkg, a, if (a == Hotkeys.Act.FAST) (if (pkg.startsWith("org.ppsspp")) true else !isFast(pkg)) else null)
     }
@@ -95,6 +113,7 @@ object ShortcutFeedback {
             fast[pkg] = on ?: !isFast(pkg)
             showBadge(svc, pkg)
         }
+        if (a == Hotkeys.Act.EXIT) closed()
         if (a == Hotkeys.Act.EXIT && !enabled(svc)) StartTiming.closing(svc, pkg)
         if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
