@@ -12,9 +12,9 @@ object DolphinMenu {
     fun isDolphin(pkg: String) = pkg.startsWith("org.dolphinemu")
 
     private val ids = mapOf(
-        Hotkeys.Act.PAUSE to listOf("menu_pause_emulation", "menu_unpause_emulation"),
-        Hotkeys.Act.RESET to listOf("menu_reset_emulation"),
-        Hotkeys.Act.EXIT to listOf("menu_exit"),
+        Hotkeys.Act.PAUSE to listOf("menu_pause", "menu_unpause", "menu_pause_emulation", "menu_unpause_emulation", "menu_emulation_pause", "menu_emulation_unpause"),
+        Hotkeys.Act.RESET to listOf("menu_reset", "menu_reset_emulation"),
+        Hotkeys.Act.EXIT to listOf("menu_exit", "menu_quit", "menu_stop", "menu_exit_emulation", "menu_emulation_exit"),
     )
     private val texts = mapOf(
         Hotkeys.Act.PAUSE to listOf("Pause Emulation", "Unpause Emulation", "Emulation pausieren", "Emulation fortsetzen"),
@@ -28,9 +28,25 @@ object DolphinMenu {
             for (id in ids.getValue(a)) runCatching { r.findAccessibilityNodeInfosByViewId("$pkg:id/$id") }.getOrNull()
                 ?.firstOrNull()?.let { return it }
             for (t in texts.getValue(a)) runCatching { r.findAccessibilityNodeInfosByText(t) }.getOrNull()
-                ?.firstOrNull { it.text?.toString().equals(t, true) }?.let { return it }
+                ?.firstOrNull { it.text?.toString()?.trim().equals(t, true) }?.let { return it }
         }
         return null
+    }
+
+    /** Any entry of the menu visible: it's open. */
+    private fun open(svc: HugminnService, pkg: String) = ids.keys.any { find(svc, pkg, it) != null }
+
+    /** For the report: the menu's entries (id · text) as Dolphin shows them. */
+    private fun dump(svc: HugminnService, pkg: String): String {
+        val out = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30 || out.size > 60) return
+            val id = n.viewIdResourceName?.substringAfter(":id/")
+            if (id != null || !n.text.isNullOrBlank()) out += "${id ?: "-"}·${n.text ?: ""}${if (n.isClickable) "·k" else ""}"
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        svc.roots().filter { it.packageName == pkg }.forEach { walk(it, 0) }
+        return out.joinToString(" | ")
     }
 
     private fun click(n: AccessibilityNodeInfo): Boolean {
@@ -50,14 +66,14 @@ object DolphinMenu {
 
     /** Pause, reset or exit through the menu. [failed] runs (on the main thread) when the entry wasn't found. */
     fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, failed: () -> Unit) {
-        toggleMenu(svc, e)
         Thread {
+            // open it, unless it's open already (a toggle would close it)
+            if (!open(svc, pkg)) toggleMenu(svc, e)
             var n: AccessibilityNodeInfo? = null
             val until = System.currentTimeMillis() + 2500
             while (n == null && System.currentTimeMillis() < until) { Thread.sleep(120); n = find(svc, pkg, a) }
             if (n == null) {
-                Glyphs.note("dolphin: Menüeintrag für $a nicht gefunden · " + svc.roots().filter { it.packageName == pkg }
-                    .joinToString { r -> ids.values.flatten().joinToString("/") { id -> id + "=" + (runCatching { r.findAccessibilityNodeInfosByViewId("$pkg:id/$id").size }.getOrNull() ?: -1) } })
+                Glyphs.note("dolphin: Menüeintrag für $a nicht gefunden · " + dump(svc, pkg).take(1500))
                 svc.ui.post(failed)
                 return@Thread
             }
