@@ -68,6 +68,7 @@ object EmuConfig {
         Hotkeys.Act.SLOT_PREV to listOf("input_state_slot_decrease_btn"),
         Hotkeys.Act.FAST to listOf("input_toggle_fast_forward_btn", "input_hold_fast_forward_btn"),
         Hotkeys.Act.REWIND to listOf("input_rewind_btn"),
+        Hotkeys.Act.SPEED_DOWN to listOf("input_slowmotion_btn"),
         Hotkeys.Act.PAUSE to listOf("input_pause_toggle_btn"),
         Hotkeys.Act.RESET to listOf("input_reset_btn"),
         Hotkeys.Act.FPS to listOf("input_fps_toggle_btn"),
@@ -187,6 +188,8 @@ object EmuConfig {
         Hotkeys.Act.SLOT to listOf("Other State Hotkeys/Increase Selected State Slot"),
         Hotkeys.Act.SLOT_PREV to listOf("Other State Hotkeys/Decrease Selected State Slot"),
         Hotkeys.Act.FAST to listOf("Emulation Speed/Disable Emulation Speed Limit"),
+        Hotkeys.Act.SPEED_UP to listOf("Emulation Speed/Increase Emulation Speed"),
+        Hotkeys.Act.SPEED_DOWN to listOf("Emulation Speed/Decrease Emulation Speed"),
     )
 
     /** Dolphin's names for the Android buttons. */
