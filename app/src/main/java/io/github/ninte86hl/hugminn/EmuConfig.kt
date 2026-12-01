@@ -477,6 +477,8 @@ object EmuConfig {
 
     fun import(ctx: Context, pkg: String): Int {
         diag = ""
+        // M64Plus AE with Hugminn's layer: its profile holds hidden keys now – the shortcuts are Hugminn's own
+        if (M64Layer.active(ctx, pkg)) return Hotkeys.list(ctx, pkg).size
         val file = path(ctx, pkg)
         val m = read(ctx, pkg)
         // nothing found: keep a look at the file for the report (names, folder)

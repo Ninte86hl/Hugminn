@@ -639,6 +639,20 @@ class MainActivity : Activity() {
                     }
                 }
             }.showIf { Root.available() }
+            // M64Plus AE: one button per function only – Hugminn's Select layer makes it like the others
+            row(hk, t("Select-Kürzel einrichten", "Set up Select shortcuts"),
+                t("M64Plus AE kennt nur einzelne Tasten. Hugminn legt die Funktionen im Controller-Profil auf unsichtbare Tasten (vorher Sicherung) und übersetzt Select + Taste dorthin – wie bei den anderen Emulatoren. Menü: Select + Nord. M64Plus AE vorher schließen.",
+                    "M64Plus AE only knows single buttons. Hugminn puts its functions on invisible keys in the controller profile (backup first) and turns Select + button into them – like the other emulators. Menu: Select + north. Close M64Plus AE first."),
+                { if (M64Layer.active(this, hotkeyEmu ?: cur)) t("Eingerichtet", "Set up") else t("Einrichten", "Set up") }) {
+                val e = hotkeyEmu ?: cur
+                thread {
+                    val err = runCatching { M64Layer.install(this, e) }.getOrElse { it.toString() }
+                    runOnUiThread {
+                        afterChange.forEach { it() }
+                        Toast.makeText(this, err ?: t("Eingerichtet – Menü mit Select + Nord", "Set up – menu with Select + north"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.showIf { M64Layer.isM64(hotkeyEmu ?: cur) && Root.available() }
             row(hk, t("Belegung", "Layout"), t("Gängig: Select als Hotkey, wie bei EmuDeck, ROCKNIX oder Batocera", "Common: Select as hotkey, as on EmuDeck, ROCKNIX or Batocera"),
                 { Hotkeys.mode(this, hotkeyEmu ?: cur).label }) { val e = hotkeyEmu ?: cur; Hotkeys.setMode(this, e, cycle(Hotkeys.Mode.values().toList(), Hotkeys.mode(this, e))) }
             for (act in Hotkeys.Act.values()) row(hk, act.label, t("Antippen und die Tasten drücken", "Tap, then press the buttons"), { Hotkeys.text(Hotkeys.comboOf(this, hotkeyEmu ?: cur, act)) }) {

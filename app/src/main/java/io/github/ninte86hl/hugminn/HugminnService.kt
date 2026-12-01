@@ -466,7 +466,8 @@ class HugminnService : AccessibilityService() {
                 controlCenter.isOpen -> controlCenter.onKey(ev)
                 own.isOpen -> own.onKey(ev)
                 switcher.isOpen -> switcher.onKey(ev)
-                else -> false
+                // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored)
+                else -> M64Layer.onKey(this, event)
             }
         } catch (t: Throwable) {
             Crash.note(this, t)
