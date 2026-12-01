@@ -74,14 +74,22 @@ object LaunchCover {
      */
     private var preRoot: FrameLayout? = null
 
-    /** Cocoon just wrote its start log: black over everything at once (show() fills in the picture). */
-    fun pre(svc: HugminnService) {
-        if (!on(svc) || view != null) return
+    @Volatile private var preAt = 0L
+
+    /**
+     * A start is under way (Cocoon wrote its start log, or an emulator came up right after the launcher):
+     * black over everything at once, without fading in – show() fills in the game's picture.
+     */
+    fun pre(svc: HugminnService, pkg: String?) {
+        if (!on(svc)) return
+        if (view != null) { if (pkg != null && preRoot != null && preAt == 0L) preAt = android.os.SystemClock.uptimeMillis(); return }
         val root = keyCatcher(svc).apply { setBackgroundColor(0xFF000000.toInt()) }
-        if (!add(svc, root, takeKeys = true)) return
+        if (!add(svc, root, takeKeys = true, fadeIn = false)) return
         preRoot = root
-        // no start after all (Cocoon wrote something else): away again
-        svc.ui.postDelayed({ if (view === root && preRoot === root) { preRoot = null; hide() } }, 1_500)
+        preAt = if (pkg != null) android.os.SystemClock.uptimeMillis() else 0L
+        Glyphs.note("startbild: schwarz sofort (${pkg ?: "Startlog"})")
+        // no start after all: away again
+        svc.ui.postDelayed({ if (view === root && preRoot === root) { preRoot = null; hide() } }, 3_000)
     }
 
     fun show(svc: HugminnService, pkg: String, rom: String, @Suppress("UNUSED_PARAMETER") title: String) {
@@ -120,11 +128,15 @@ object LaunchCover {
         } else if (!add(svc, root, takeKeys = true)) return
         CocoonMute.on(svc, "launch")
         // the emulator's own logo still runs a moment after it's in front (RetroArch about 0.7 s)
-        val hold = when {
+        val full = when {
             RetroArch.isRa(pkg) -> 1_800L
             DolphinMenu.isDolphin(pkg) -> 1_300L
             else -> 900L
         }
+        // counted from when the emulator came up (if seen), not from when the start log was read
+        val since = if (early != null && preAt > 0) android.os.SystemClock.uptimeMillis() - preAt else 0L
+        val hold = (full - since).coerceAtLeast(200L)
+        Glyphs.note("startbild: Bild für $pkg, noch ${hold} ms (Emulator seit ${since} ms vorne)")
         watch(svc, root, 6_000, hold) { inFront(svc, pkg) }
     }
 
