@@ -192,6 +192,7 @@ class ControlCenter(private val svc: HugminnService) {
         }
         wm.addView(w, lp)
         window = w
+        FeedbackBubble.raise(svc)
         // a game under the Control Center pauses (covered like by Android's own overview) and goes on afterwards
         if (svc.prefs.pauseInCc && !svc.homeInFront && svc.foregroundPkg != null && !Media.playsIn(svc, svc.foregroundPkg)) PauseActivity.hold(svc, "cc")
         r.animate().alpha(1f).setDuration(120).start()
