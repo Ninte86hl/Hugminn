@@ -453,21 +453,6 @@ class MainActivity : Activity() {
         if (Device.noSticks) row(ga, t("Doppelklick testen", "Test the double click"),
             t("Zeigt, was die Taste beim Doppelklick wirklich sendet, und schickt es als Bericht", "Shows what the button really sends on a double click, and sends it as a report"),
             { t("Starten", "Start") }) { startActivity(Intent(this, DeviceTestActivity::class.java).putExtra("double", true)) }
-        // RetroArch: Home quits the game cleanly, so the launcher starts the next one without waiting
-        val ra = RetroArch.installed(this)
-        if (ra != null && Root.available()) row(ga, t("RetroArch: Home beendet das Spiel", "RetroArch: Home quits the game"),
-            t("Sauber, mit Speichern – das nächste Spiel aus dem Launcher startet dann ohne Wartezeit. Fortsetzen über RetroArchs „Auto Save/Load State“",
-                "Cleanly, with saving – the next game from the launcher then starts without waiting. Resume through RetroArch's “Auto Save/Load State”"),
-            { if (prefs.raQuitOnHome) tr("An") else tr("Aus") }) {
-            prefs.raQuitOnHome = !prefs.raQuitOnHome
-            if (prefs.raQuitOnHome) Thread {
-                val st = RetroArch.status(ra)
-                val msg = if (st.netCmd) null else RetroArch.enableNetCmd(ra)
-                val warn = if (!st.autoSave || !st.autoLoad) t(" Tipp: In RetroArch „Auto Save State“ und „Auto Load State“ einschalten, dann geht es beim nächsten Start dort weiter.",
-                    " Tip: switch on “Auto Save State” and “Auto Load State” in RetroArch to continue where you left off.") else ""
-                if (msg != null || warn.isNotEmpty()) runOnUiThread { android.widget.Toast.makeText(this, (msg ?: t("Bereit.", "Ready.")) + warn, android.widget.Toast.LENGTH_LONG).show() }
-            }.start()
-        }
 
         // extra buttons: back paddles (Odin 2, Pocket 6) or M1/M2 (Nova) – both arrive as C and Z
         val nova = android.os.Build.MODEL.contains("Nova", true)
