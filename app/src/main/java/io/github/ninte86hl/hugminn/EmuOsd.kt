@@ -57,6 +57,23 @@ object EmuOsd {
     /** What Hugminn last set: true = the emulator shows its messages, false = off, null = never changed. */
     fun shown(ctx: Context, pkg: String): Boolean? = prefs(ctx).let { if (it.contains("osd_$pkg")) it.getBoolean("osd_$pkg", true) else null }
 
+    /**
+     * The choice "signs in games": Hugminn's (the same in every emulator – the emulators' own messages off)
+     * or each emulator's own (Hugminn's sign off, the messages Hugminn turned off on again). Running
+     * emulators are left alone (they'd lose their game); their names come back. Blocking (root).
+     */
+    fun applyPolicy(ctx: Context): List<String> {
+        if (!Root.available()) return emptyList()
+        val hugminn = Prefs(ctx).shortcutFeedback
+        val skipped = ArrayList<String>()
+        ctx.packageManager.getInstalledPackages(0).map { it.packageName }.filter { supported(it) }.forEach { pkg ->
+            val want = !hugminn
+            if (shown(ctx, pkg) == want || (want && shown(ctx, pkg) == null)) return@forEach
+            if (runCatching { set(ctx, pkg, want, stop = false) }.getOrNull() == "running") skipped += pkg
+        }
+        return skipped
+    }
+
     /** Is the emulator running (its settings can't be changed then)? Blocking (root). */
     fun running(pkg: String) = !Root.exec("pidof $pkg").isNullOrBlank()
 

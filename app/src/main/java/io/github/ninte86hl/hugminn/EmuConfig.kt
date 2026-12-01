@@ -549,6 +549,8 @@ object EmuConfig {
             if (n > 0) read += e else if (n < 0) notFound += e
         }
         prefs(ctx).edit().putBoolean("autoDone2", true).apply()
+        // the chosen kind of signs in games (Hugminn's or the emulators' own)
+        runCatching { EmuOsd.applyPolicy(ctx) }
         return Found(emus, fronts, read, notFound, emus.filter { !supported(it) })
     }
 
