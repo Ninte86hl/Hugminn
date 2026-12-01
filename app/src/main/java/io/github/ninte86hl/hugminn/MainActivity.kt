@@ -668,8 +668,7 @@ class MainActivity : Activity() {
         val kinds = listOf(0, 1, 2) // console, cards, Android's overview
         fun kind() = if (!prefs.ownSwitcher) 2 else if (prefs.switcherConsole) 0 else 1
         row(sw, t("Switcher-Art", "Switcher type"),
-            t("Konsole: das gewählte Spiel groß mit Cover und Artwork, die anderen angedeutet. Karten: alle Apps als Karten mit Vorschaubild. Android: Hugminns Rahmen über Androids eigener Übersicht.",
-                "Console: the selected game big with cover and artwork, the others hinted. Cards: all apps as cards with a preview. Android: Hugminn's frame over Android's own overview."),
+            t("Konsole: das Spiel groß mit Cover. Karten: alle Apps mit Vorschaubild. Android: Androids eigene Übersicht mit Hugminn-Rahmen.", "Console: the game big with its cover. Cards: all apps with a preview. Android: Android's own overview with Hugminn's frame."),
             { when (kind()) { 0 -> t("Konsole", "Console"); 1 -> t("Karten", "Cards"); else -> "Android" } }) {
             when (cycle(kinds, kind())) {
                 0 -> { prefs.ownSwitcher = true; prefs.switcherConsole = true }
@@ -699,8 +698,7 @@ class MainActivity : Activity() {
             prefs.pauseInCc = on; prefs.pauseInSwitcher = on
         }
         if (two) row(ccs, t("Spielwechsler + Control Center", "Switcher + Control Center"),
-            t("Öffnen beide zusammen (Aktion für die Home-Taste): wo das Control Center hinkommt – der Spielwechsler nimmt den anderen Bildschirm. Steuerkreuz über den Rand wechselt zwischen beiden",
-                "Open together (an action for the Home button): where the Control Center goes – the switcher takes the other screen. The D-pad past the edge moves between them"),
+            t("Öffnen beide zusammen: wo das Control Center hinkommt. Der Switcher nimmt den anderen Bildschirm.", "When both open together: where the Control Center goes. The switcher takes the other screen."),
             { if (prefs.ccLower) t("Control Center unten", "Control Center below") else t("Control Center oben", "Control Center on top") }) { prefs.ccLower = !prefs.ccLower }
         val swa = sw
         row(swa, t("Letzten Stand zeigen", "Show the last picture"), t("Das Bildschirmfoto vom letzten Stand klein in der Ecke des gewählten Spiels (Konsolen-Ansicht).", "The screenshot of where you left off, small in the corner of the selected game (console view)."),
@@ -728,26 +726,19 @@ class MainActivity : Activity() {
             prefs.cocoonDim = cycle(listOf(0, 1, 2), prefs.cocoonDim)
         }
         row(cp, t("Medien-Ordner", "Media folder"),
-            t("Einmal den Ordner wählen, in dem „downloaded_media“ und „gamelists“ liegen: „Cocoon“, „ES-DE“ oder ein eigener mit gleichem Aufbau " +
-                "(downloaded_media/<System>/covers, fanart, marquees … und gamelists/<System>/gamelist.xml). Hugminn liest daraus nur Bilder und Spielinfos, ohne Root.",
-                "Pick the folder that holds “downloaded_media” and “gamelists” once: “Cocoon”, “ES-DE” or your own with the same layout " +
-                    "(downloaded_media/<system>/covers, fanart, marquees … and gamelists/<system>/gamelist.xml). Hugminn only reads pictures and game info from it, without root."),
+            t("Der Ordner von Cocoon oder ES-DE (mit „downloaded_media“ und „gamelists“). Hugminn holt daraus Bilder und Spielinfos.", "Cocoon's or ES-DE's folder (with “downloaded_media” and “gamelists”). Hugminn takes pictures and game info from it."),
             { if (CocoonArt.hasTree(this)) (android.net.Uri.parse(prefs.cocoonTree).lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifEmpty { null } ?: t("Erteilt", "Granted")) else t("Wählen", "Choose") }) {
             runCatching {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_COCOON)
             }
         }
         if (two && Prefs.dualReady(this)) row(cp, t("Player auf dem zweiten Bildschirm", "Player on the second screen"),
-            t("Läuft oben Musik oder ein Video (Spotify, YouTube …), zeigt der untere Bildschirm Cover, Titel und Tasten – bei Videos nur den Titel. Den Balken antippen oder ziehen springt",
-                "While music or a video plays up top (Spotify, YouTube …), the lower screen shows cover, title and buttons – for videos only the title. Tap or drag the bar to jump"),
+            t("Läuft oben Musik oder ein Video, zeigt der untere Bildschirm Cover, Titel und Tasten.", "While music or a video plays up top, the lower screen shows cover, title and buttons."),
             { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
         if (CocoonSync.installed(this)) {
             val co = section("Cocoon")
             if (Root.available()) row(co, t("Spielzeit an Cocoon geben", "Hand play time to Cocoon"),
-                t("Hugminn zeichnet auf, wie lange du spielst – auch zwei Spiele gleichzeitig auf beiden Bildschirmen – und trägt die Sitzungen in Cocoons Log-Pod ein, sobald ein Spiel beendet ist. " +
-                    "Schalte dafür in Cocoon die eigene Game Session aus, sonst zählt es doppelt. Vorher sichert Hugminn Cocoons Datenbank einmal am Tag auf die SD-Karte (Cocoon/hugminn-backup).",
-                    "Hugminn records how long you play – also two games at once on both screens – and adds the sessions to Cocoon's Log pod once a game is closed. " +
-                        "Turn Cocoon's own Game Session off for this, or it counts twice. Hugminn backs up Cocoon's database to the SD card once a day first (Cocoon/hugminn-backup)."),
+                t("Trägt deine Spielzeit in Cocoons Log-Pod ein, auch bei zwei Spielen gleichzeitig. Cocoons eigene Game Session dafür ausschalten, sonst zählt es doppelt.", "Adds your play time to Cocoon's Log pod, also for two games at once. Turn Cocoon's own Game Session off for this, or it counts twice."),
                 { if (prefs.cocoonSessions) tr("An") else tr("Aus") }) { prefs.cocoonSessions = !prefs.cocoonSessions }
             if (two) row(co, t("Fokus folgt dem Spiel", "Focus follows the game"),
                 t("Startet Cocoon ein Spiel auf dem anderen Bildschirm, bekommt es sofort den Controller – sonst landen die Tasten im Launcher.",
@@ -760,10 +751,7 @@ class MainActivity : Activity() {
             val profiles = AppProfiles.all(svc)
             val ls = section(t("Im Launcher", "In the launcher"))
             val ap = section(t("Profile pro App", "Profiles per app"))
-            note(ap, t("Im Control Center bei Leistung oder Lüfter „Für … merken“ wählen, während das Spiel läuft – für den ganzen Emulator oder nur dieses Spiel: " +
-                "es startet dann immer mit diesem Profil, danach kommt die vorige Einstellung zurück. Ein Spielprofil geht vor dem des Emulators.",
-                "In the Control Center, choose “Remember for …” under performance or fan while the game runs – for the whole emulator or just this game: " +
-                    "it then always starts with that profile, afterwards the previous setting comes back. A game's profile beats the emulator's."))
+            note(ap, t("Im Control Center bei Leistung oder Lüfter „Für … merken“ wählen, während das Spiel läuft. Es startet dann immer mit diesem Profil.", "In the Control Center, choose “Remember for …” under performance or fan while the game runs. It then always starts with that profile."))
             row(ls, t("Profil im Launcher", "Profile in the launcher"),
                 t("Im Launcher laufen immer die Leistung und der Lüfter unten – spart Akku zwischen den Spielen. Beim Start einer App ohne Profil kommt die vorige Einstellung zurück.",
                     "In the launcher the performance and fan below always apply – saves battery between games. An app without a profile gets the previous setting back."),
@@ -1079,7 +1067,8 @@ class MainActivity : Activity() {
         val dm = resources.displayMetrics
         railWide = rail && dm.widthPixels.toFloat() / dm.heightPixels >= 1.6f
         tabHolder = null
-        if (!rail) {
+        // two screens: the areas are tiles below, up here only the area's name in the middle
+        if (!rail && !dual) {
             val tabs = android.widget.FrameLayout(this)
             tabs.addView(tabBar())
             tabHolder = tabs
@@ -1115,7 +1104,7 @@ class MainActivity : Activity() {
         } else railView = null
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // the area's name: in the middle of the screen, whether the column is open or not
-        if (rail && !railWide) {
+        if ((rail && !railWide) || dual) {
             val title = text("", 20f, pal.onSurface, bold = true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(d(20), d(10), d(20), d(2)) }
             railTitle = title
             root.addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
