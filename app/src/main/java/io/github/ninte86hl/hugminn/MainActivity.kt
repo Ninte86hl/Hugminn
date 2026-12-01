@@ -575,6 +575,26 @@ class MainActivity : Activity() {
             .map { it.activityInfo.packageName }.distinct().filter { Apps.typeOf(it) != AppType.APP }
             .sortedBy { Apps.label(this, it).lowercase() }
         val hk = section(t("Tastenkürzel", "Emulator shortcuts"))
+        link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
+            t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
+                "Looks for installed emulators and game launchers and takes the shortcuts over from every emulator Hugminn can read."),
+            value = t("Suchen", "Search")) {
+            thread {
+                val f = runCatching { EmuConfig.detect(this) }.getOrNull()
+                runOnUiThread {
+                    if (f == null) return@runOnUiThread
+                    afterChange.forEach { it() }
+                    fun names(l: List<String>) = l.joinToString(", ") { Apps.label(this, it) }.ifEmpty { "–" }
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle(t("Gefunden", "Found"))
+                        .setMessage(t("Emulatoren (${f.emulators.size}): ", "Emulators (${f.emulators.size}): ") + names(f.emulators) +
+                            "\n\n" + t("Launcher: ", "Launchers: ") + names(f.frontends) +
+                            "\n\n" + t("Tastenkürzel übernommen aus: ", "Shortcuts taken over from: ") + names(f.read) +
+                            (if (hotkeyEmus.toSet() != f.emulators.toSet()) "\n\n" + t("Die Liste wird beim nächsten Öffnen der Einstellungen aktualisiert.", "The list updates the next time the settings open.") else ""))
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+        }
         note(hk, t("Hugminn zeigt diese Belegung im Spielwechsler (Y → Tastenkürzel). Am Emulator selbst ändert Hugminn nichts – stelle sie dort genauso ein oder passe sie hier an.",
             "Hugminn shows these shortcuts in the game switcher (Y → Shortcuts). It doesn't change the emulator – set it up the same way there, or adjust it here."))
         if (emus.isEmpty()) hk.addView(text(t("Keine Emulatoren gefunden", "No emulators found"), 14f, pal.onSurfaceVariant))
