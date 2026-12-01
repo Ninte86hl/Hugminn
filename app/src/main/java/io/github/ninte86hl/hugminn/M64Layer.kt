@@ -1,0 +1,121 @@
+package io.github.ninte86hl.hugminn
+
+import android.content.Context
+import android.view.KeyEvent
+
+/**
+ * M64Plus AE only knows one button per function. To use the same shortcuts as in the other emulators
+ * (Select + button), Hugminn gives its functions keys the handheld doesn't have (F1–F11) in the chosen
+ * controller profile – once, on request, with a backup – and while M64Plus AE is in front it turns
+ * Select + button into that key. Select itself never reaches the game (the N64 has none).
+ */
+object M64Layer {
+    private const val SEL = KeyEvent.KEYCODE_BUTTON_SELECT
+
+    /** Hugminn's action → the hidden key M64Plus AE gets for it. */
+    private val fkeys = linkedMapOf(
+        Hotkeys.Act.MENU to KeyEvent.KEYCODE_F1, Hotkeys.Act.SAVE to KeyEvent.KEYCODE_F2, Hotkeys.Act.LOAD to KeyEvent.KEYCODE_F3,
+        Hotkeys.Act.SLOT to KeyEvent.KEYCODE_F4, Hotkeys.Act.SLOT_PREV to KeyEvent.KEYCODE_F5, Hotkeys.Act.FAST to KeyEvent.KEYCODE_F6,
+        Hotkeys.Act.RESET to KeyEvent.KEYCODE_F7, Hotkeys.Act.PAUSE to KeyEvent.KEYCODE_F8, Hotkeys.Act.SPEED_UP to KeyEvent.KEYCODE_F9,
+        Hotkeys.Act.SPEED_DOWN to KeyEvent.KEYCODE_F10, Hotkeys.Act.EXIT to KeyEvent.KEYCODE_F11,
+    )
+
+    /** The same actions as M64Plus AE's function numbers in a profile's map. */
+    private val cmds = mapOf(
+        Hotkeys.Act.SLOT to 20, Hotkeys.Act.SAVE to 21, Hotkeys.Act.LOAD to 22, Hotkeys.Act.RESET to 23, Hotkeys.Act.EXIT to 24,
+        Hotkeys.Act.PAUSE to 25, Hotkeys.Act.FAST to 26, Hotkeys.Act.SPEED_UP to 28, Hotkeys.Act.SPEED_DOWN to 29,
+        Hotkeys.Act.MENU to 32, Hotkeys.Act.SLOT_PREV to 35,
+    )
+
+    fun isM64(pkg: String?) = pkg?.startsWith("org.mupen64plusae") == true
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
+
+    fun active(ctx: Context, pkg: String?) = pkg != null && isM64(pkg) && prefs(ctx).getBoolean("m64layer_$pkg", false)
+
+    /**
+     * Sets the layer up: the hidden keys into the player-1 profile (backup first, M64Plus AE must be
+     * closed) and Hugminn's usual shortcuts for it. null = done, otherwise what went wrong. Blocking (root).
+     */
+    fun install(ctx: Context, pkg: String): String? {
+        if (!Root.available()) return t("Dafür braucht Hugminn Root.", "Hugminn needs root for this.")
+        if (!Root.exec("pidof $pkg").isNullOrBlank()) return t("Bitte M64Plus AE erst ganz schließen.", "Please close M64Plus AE completely first.")
+        val file = "/data/data/$pkg/files/Profiles/controller.cfg"
+        val raw = Root.execLong("[ -r '$file' ] && { tr '\\n' '\\t' < '$file'; echo @@OK@@; }")
+        if (raw == null || !raw.contains("@@OK@@")) return t("Kein eigenes Controller-Profil gefunden – bitte in M64Plus AE eines anlegen.", "No own controller profile found – please create one in M64Plus AE.")
+        val chosen = Root.exec("grep -o 'name=\"controllerProfile1\">[^<]*' /data/data/$pkg/shared_prefs/${pkg}_preferences.xml")
+            ?.substringAfter('>', "")?.trim()?.ifEmpty { null }
+        val lines = raw.substringBefore("@@OK@@").split('\t').toMutableList()
+        // the chosen profile's map line (or the first own profile's)
+        var section = ""
+        var target = -1
+        var firstMap = -1
+        lines.forEachIndexed { i, l0 ->
+            val l = l0.trim()
+            if (l.startsWith("[") && l.endsWith("]")) section = l.substring(1, l.length - 1)
+            else if (l.startsWith("map=")) {
+                if (firstMap < 0) firstMap = i
+                if (section == chosen) target = i
+            }
+        }
+        if (target < 0) target = firstMap
+        if (target < 0) return t("Im Controller-Profil fehlt die Tastenbelegung.", "The controller profile has no button map.")
+        val ours = cmds.values.toSet()
+        val hidden = fkeys.values.toSet()
+        val kept = lines[target].trim().removePrefix("map=").split(',').filter { p ->
+            val cmd = p.substringBefore(':').trim().toIntOrNull() ?: return@filter false
+            val input = p.substringAfter(':', "").trim().toIntOrNull() ?: return@filter false
+            // functions now come from the hidden keys; Select belongs to Hugminn
+            cmd !in ours && input !in hidden && input != SEL
+        }
+        val added = cmds.map { (act, cmd) -> "$cmd:${fkeys.getValue(act)}" }
+        lines[target] = "map=" + (kept + added).joinToString(",") + ","
+        val tmp = java.io.File(ctx.cacheDir, "m64-controller.cfg")
+        runCatching { tmp.writeText(lines.joinToString("\n").trimEnd() + "\n"); tmp.setReadable(true, false) }.onFailure { return it.toString() }
+        val ok = Root.execLong("[ -e '$file.hugminn-backup' ] || cp -p '$file' '$file.hugminn-backup'; cat '${tmp.absolutePath}' > '$file' && echo OK")
+        if (ok?.contains("OK") != true) return t("Profil konnte nicht geschrieben werden.", "Couldn't write the profile.")
+        // Hugminn's usual shortcuts, the menu on Select + north
+        val north = if (Glyphs.nintendoLayout()) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
+        Hotkeys.setAll(ctx, pkg, mapOf(
+            Hotkeys.Act.MENU to intArrayOf(SEL, north),
+            Hotkeys.Act.SAVE to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_R1),
+            Hotkeys.Act.LOAD to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_L1),
+            Hotkeys.Act.SLOT to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_RIGHT),
+            Hotkeys.Act.SLOT_PREV to intArrayOf(SEL, KeyEvent.KEYCODE_DPAD_LEFT),
+            Hotkeys.Act.FAST to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_R2),
+            Hotkeys.Act.PAUSE to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_A),
+            Hotkeys.Act.RESET to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_B),
+            Hotkeys.Act.EXIT to intArrayOf(SEL, KeyEvent.KEYCODE_BUTTON_START),
+        ))
+        prefs(ctx).edit().putBoolean("m64layer_$pkg", true).apply()
+        return null
+    }
+
+    // ---- while M64Plus AE is in front ----
+
+    @Volatile private var selDown = false
+    private val swallowed = HashSet<Int>()
+
+    /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
+    fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
+        val pkg = svc.foregroundPkg
+        if (!active(svc, pkg)) { selDown = false; return false }
+        val c = e.keyCode
+        if (c == SEL) {
+            selDown = e.action == KeyEvent.ACTION_DOWN
+            if (!selDown) swallowed.clear()
+            return true
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && selDown) {
+            if (e.repeatCount > 0) return c in swallowed
+            val act = fkeys.keys.firstOrNull { a -> Hotkeys.comboOf(svc, pkg!!, a).let { it.size == 2 && it[0] == SEL && it[1] == c } }
+                ?: return false
+            swallowed += c
+            val f = fkeys.getValue(act)
+            Thread { runCatching { Root.execNow("input keyevent $f") } }.start()
+            return true
+        }
+        if (e.action == KeyEvent.ACTION_UP && c in swallowed) { swallowed -= c; return true }
+        return false
+    }
+}
