@@ -396,7 +396,7 @@ object EmuConfig {
      * shortcuts and keep them for the feedback report – so the next version can read them. Reads only.
      */
     fun scan(ctx: Context, pkg: String) {
-        val pat = "hotkey|shortcut|save.?state|load.?state|quick.?save|quick.?load|fast.?forward|turbo|rewind|speed|combo"
+        val pat = "hotkey|shortcut|save.?state|load.?state|quick.?save|quick.?load|fast.?forward|turbo|rewind|speed|combo|^map=|^\\[|bind"
         val chosen = prefs(ctx).getString("path_$pkg", null)
         val cmd = if (chosen != null) "grep -n -i -E '$pat' ${q(chosen)} | head -80 | cut -c1-220 | tr '\\n' '\\t'"
         else "for d in /data/data/$pkg /storage/emulated/0/Android/data/$pkg; do " +
