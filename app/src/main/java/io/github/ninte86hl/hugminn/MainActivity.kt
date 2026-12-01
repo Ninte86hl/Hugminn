@@ -591,6 +591,13 @@ class MainActivity : Activity() {
                 }
             }
         }
+        link(hk, t("Kürzel testen", "Test shortcuts"),
+            t("Hugminn drückt im laufenden Spiel jedes Kürzel selbst und schaut, was passiert: Spielstand geschrieben, Bild steht, schneller, Menü, Neustart, beendet. Danach steht das Ergebnis im Protokoll. Der Test speichert und lädt wirklich – am besten mit einem Spiel, bei dem nichts verloren gehen kann.",
+                "Hugminn presses every shortcut itself in the running game and looks what happens: save written, picture standing, faster, menu, reset, closed. The result goes into the report. The test really saves and loads – best with a game where nothing can be lost."),
+            value = t("Starten", "Start")) {
+            EmuTest.arm()
+            Toast.makeText(this, t("Starte jetzt ein Spiel – der Test beginnt nach 5 Sekunden darin. Bitte währenddessen nichts drücken.", "Now start a game – the test begins 5 s into it. Please press nothing meanwhile."), Toast.LENGTH_LONG).show()
+        }
         link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
             t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
                 "Looks for installed emulators and game launchers and takes the shortcuts over from every emulator Hugminn can read."),
