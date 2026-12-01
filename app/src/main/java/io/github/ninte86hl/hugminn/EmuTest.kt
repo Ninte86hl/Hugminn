@@ -85,7 +85,8 @@ object EmuTest {
                 Glyphs.note("test: starte $name mit ${e.title} → $r")
                 // the game in front (not the emulator's own list)
                 var waited = 0
-                while (waited < 25_000 && !(svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg) && CocoonArt.inMenu(svc, pkg) != true)) { Thread.sleep(250); waited += 250 }
+                // (ARMSX runs its games in a screen called "Main…": after 8 s in front that counts too)
+                while (waited < 25_000 && !(svc.foregroundPkg == pkg && ShortcutFeedback.inGame(svc, pkg) && (CocoonArt.inMenu(svc, pkg) != true || waited > 8_000))) { Thread.sleep(250); waited += 250 }
                 if (waited >= 25_000) { note("$name: ✗ Spiel kam nicht nach vorne – übersprungen"); Root.exec("am force-stop $pkg"); return@forEachIndexed }
                 // a moment for the game to load
                 Thread.sleep(if (DolphinMenu.isDolphin(pkg) || pkg.contains("eden") || pkg.contains("cemu")) 12_000 else 7_000)
