@@ -169,6 +169,10 @@ class Prefs(private val ctx: Context) {
     var fpsKeyFull: Boolean
         get() = p.getBoolean("fpsKeyFull", false)
         set(v) = p.edit().putBoolean("fpsKeyFull", v).apply()
+    /** The user has seen and chosen "Hugminn in games" (only then are emulator files changed). */
+    var hugminnChosen: Boolean
+        get() = p.getBoolean("hugminnChosen", false)
+        set(v) = p.edit().putBoolean("hugminnChosen", v).apply()
     var shortcutFeedback: Boolean
         get() = p.getBoolean("shortcutFeedback", true)
         set(v) = p.edit().putBoolean("shortcutFeedback", v).apply()
