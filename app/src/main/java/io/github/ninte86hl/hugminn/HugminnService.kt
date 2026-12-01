@@ -180,7 +180,7 @@ class HugminnService : AccessibilityService() {
         ui.postDelayed(dualSnaps, 20_000)
         ui.postDelayed(cocoonTick, 6_000)
         // Hugminn's own root helper (parallel, full answers); then the controller for RetroArch's quit
-        Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp() } }.start()
+        Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp(); runCatching { EmuConfig.autoImport(this) } } }.start()
         // Cocoon's start log: the companion and the game-change question as soon as a game is tapped
         LaunchWatch.start(this)
         CocoonMute.reset(this)
