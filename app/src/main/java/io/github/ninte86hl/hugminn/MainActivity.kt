@@ -1019,6 +1019,9 @@ class MainActivity : Activity() {
         val wDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         // one screen (Pocket 6, Nova, Classic …): the areas as a list on the left, like Cocoon's settings
         val rail = !dual && wDp >= 560
+        // 16:9 and wider: names beside the icons, no title above; 4:3 and squarer: icons only, the name as a title
+        val dm = resources.displayMetrics
+        railWide = rail && dm.widthPixels.toFloat() / dm.heightPixels >= 1.6f
         tabHolder = null
         if (!rail) {
             val tabs = android.widget.FrameLayout(this)
@@ -1049,13 +1052,12 @@ class MainActivity : Activity() {
                 isFocusable = false
                 isVerticalScrollBarEnabled = false
                 setBackgroundColor(pal.surface)
-                elevation = d(6).toFloat()
                 addView(col)
             }
         } else railView = null
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // the area's name: in the middle of the screen, whether the column is open or not
-        if (rail) {
+        if (rail && !railWide) {
             val title = text("", 20f, pal.onSurface, bold = true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(d(20), d(10), d(20), d(2)) }
             railTitle = title
             root.addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -1063,8 +1065,8 @@ class MainActivity : Activity() {
         area.addView(settings, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (rail) {
             val stack = android.widget.FrameLayout(this)
-            stack.addView(area, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = d(RAIL_NARROW); rightMargin = d(16) })
-            stack.addView(railView, android.widget.FrameLayout.LayoutParams(d(RAIL_NARROW), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            stack.addView(area, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = d(if (railWide) RAIL_WIDE else RAIL_NARROW); rightMargin = d(16) })
+            stack.addView(railView, android.widget.FrameLayout.LayoutParams(d(if (railWide) RAIL_WIDE else RAIL_NARROW), android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
             body.addView(stack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
             railOpen(false)
         } else body.addView(area, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT).apply { marginStart = d(4); marginEnd = d(4) })
@@ -1088,17 +1090,12 @@ class MainActivity : Activity() {
 
     /** The area tiles shown (left column or lower screen) – restyled on a page change, not rebuilt. */
     private var railView: ScrollView? = null
-    private val railClose = Runnable { railOpen(false) }
+    private var railWide = false
 
-    /** Names of the areas in the left column on or off (only the column changes). */
-    private fun railOpen(on: Boolean) {
-        val r = railView ?: return
-        areaTiles.filter { it.list }.forEach { it.label?.visibility = if (on) View.VISIBLE else View.GONE }
-        // fixed widths: the column never depends on how its rows measure themselves
-        val w = d(if (on) RAIL_WIDE else RAIL_NARROW)
-        r.layoutParams?.let { if (it.width != w) { it.width = w; r.layoutParams = it } }
-        r.removeCallbacks(railClose)
-        if (on) r.postDelayed(railClose, 1600)
+    /** Names in the left column: always on a wide screen, never on a 4:3 one (the title names the area there). */
+    private fun railOpen(@Suppress("UNUSED_PARAMETER") on: Boolean) {
+        if (railView == null) return
+        areaTiles.filter { it.list }.forEach { it.label?.visibility = if (railWide) View.VISIBLE else View.GONE }
     }
 
     private class AreaTile(val id: String, val box: View, val icon: IconView, val label: TextView?, val list: Boolean = false)
