@@ -23,6 +23,38 @@ object EmuSetup {
         else -> a.name
     }
 
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
+
+    /** The save state folder found for this emulator (remembered), or null. */
+    fun statesDir(ctx: Context, pkg: String): String? = prefs(ctx).getString("states_$pkg", null)
+
+    /**
+     * Where the emulator keeps its save states: the usual folder (next to its settings, in its own
+     * folders), else a folder named like "states" in its folders or on the cards, the one with the most
+     * recent files. Remembered for the test. Blocking (root).
+     */
+    fun findStates(ctx: Context, pkg: String): String? {
+        val cfg = EmuConfig.fileOf(ctx, pkg)
+        val own = listOf("/storage/emulated/0/Android/data/$pkg/files", "/data/data/$pkg/files", "/data/data/$pkg")
+        val cand = ArrayList<String>()
+        if (RetroArch.isRa(pkg) && cfg != null)
+            Root.exec("grep -E '^savestate_directory' ${EmuConfig.q(cfg)}")?.substringAfter('"')?.substringBefore('"')?.takeIf { it.startsWith("/") }?.let { cand += it }
+        cfg?.let { val up = it.substringBeforeLast('/').substringBeforeLast('/'); cand += listOf("$up/states", "$up/StateSaves", "$up/PPSSPP_STATE", "$up/savestates", "$up/sstates") }
+        own.forEach { o -> cand += listOf("$o/states", "$o/savestates", "$o/sstates", "$o/StateSaves", "$o/state") }
+        val known = cand.distinct().joinToString(" ") { EmuConfig.q(it) }
+        Root.execLong("for d in $known; do [ -d \"\$d\" ] && ls -A \"\$d\" | grep -q . && { echo \"\$d\"; break; }; done")?.trim()?.lines()?.firstOrNull { it.startsWith("/") }
+            ?.let { prefs(ctx).edit().putString("states_$pkg", it).apply(); return it }
+        // searched for: folders named like save states in its own folders and on the cards
+        val label = Apps.label(ctx, pkg).substringBefore(' ').lowercase()
+        val out = Root.execLong("find ${own.joinToString(" ") { EmuConfig.q(it) }} /storage/emulated/0 /storage/*-* -maxdepth 6 -type d " +
+            "\\( -iname '*state*' -o -iname 'sstates' \\) 2>/dev/null | grep -v -i cache | head -n 40 | tr '\\n' '\\t'", 40_000)
+        val dirs = out?.split('\t')?.map { it.trim() }?.filter { it.startsWith("/") }.orEmpty()
+            .filter { it.contains(pkg) || it.lowercase().contains(label) || !it.contains("/Android/data/") }
+        val best = dirs.firstOrNull { it.contains(pkg) } ?: dirs.firstOrNull { it.lowercase().contains(label) }
+        best?.let { prefs(ctx).edit().putString("states_$pkg", it).apply() }
+        return best
+    }
+
     /** The overview, one block per emulator. */
     fun analyze(ctx: Context): String {
         val pkgs = ctx.packageManager.getInstalledPackages(0).map { it.packageName }
@@ -46,6 +78,8 @@ object EmuSetup {
             val missing = order.filter { it !in sets && it !in byHugminn }
             sb.append("■ ").append(Apps.label(ctx, pkg)).append('\n')
             plan.file?.let { sb.append("   ").append(t("Datei: ", "File: ")).append(it).append('\n') }
+            val states = runCatching { findStates(ctx, pkg) }.getOrNull()
+            sb.append("   ").append(t("Spielstände: ", "Save states: ")).append(states ?: t("nicht gefunden", "not found")).append('\n')
             if (!own.isNullOrEmpty()) sb.append("   ").append(t("Eigene Kürzel: ", "Own shortcuts: "))
                 .append(own.entries.sortedBy { order.indexOf(it.key) }.joinToString { actName(it.key) + " " + Hotkeys.text(it.value) }).append('\n')
             when {

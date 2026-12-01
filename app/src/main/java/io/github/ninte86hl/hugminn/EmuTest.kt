@@ -181,6 +181,7 @@ object EmuTest {
         Root.exec("ls -d /storage/*/Android/data/$pkg 2>/dev/null | head -n 3")?.lines()?.filter { it.startsWith("/") }?.let { dirs += it }
         // next to its settings file (Azahar's or PPSSPP's own folder, RetroArch's), and RetroArch's state folder
         EmuConfig.fileOf(svc, pkg)?.let { f -> dirs += f.substringBeforeLast('/').substringBeforeLast('/') }
+        EmuSetup.statesDir(svc, pkg)?.let { dirs += it }
         if (RetroArch.isRa(pkg)) EmuConfig.fileOf(svc, pkg)?.let { f ->
             Root.exec("grep -E '^savestate_directory' ${EmuConfig.q(f)}")?.substringAfter('"')?.substringBefore('"')?.takeIf { it.startsWith("/") }?.let { dirs += it }
         }
