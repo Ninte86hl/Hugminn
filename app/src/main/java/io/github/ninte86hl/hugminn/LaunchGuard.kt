@@ -114,14 +114,18 @@ object LaunchGuard {
                 Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg})")
                 RetroArch.quit(svc, pkg, display = display) { ok ->
                     if (ok && newRom != null && core != null) Thread {
-                        val r = start(pkg, core, newRom)
+                        // RetroArch is gone: until the new game is up the cover takes the keys (Cocoon behind it gets none)
+                        svc.ui.post { keysToCover(true) }
+                        val r = start(svc, pkg, core, newRom)
                         Glyphs.note("doppelstart: starte $newGame mit $core → $r")
                         if (r == "OK") {
                             // the companion shows the new game at once
                             GameTitle.setKnown(pkg, newRom, newGame)
                             svc.ui.post { CocoonArt.refresh(svc) }
                         }
-                        svc.ui.postDelayed({ hideChange(); hide() }, if (r == "OK") 1_500 else 0)
+                        // away as soon as the new game is in front (at most 4 s)
+                        if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (svc.topAppOn(display) == pkg) break }
+                        svc.ui.post { hideChange(); hide() }
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("„$newGame“ jetzt noch einmal starten", "Now start “$newGame” once more")) }
                     }.start()
                     else {
@@ -161,7 +165,7 @@ object LaunchGuard {
         }
         val root = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-                if (e.action != KeyEvent.ACTION_DOWN) return true
+                if (covering || e.action != KeyEvent.ACTION_DOWN) return true
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { sel = 1; mark() }
@@ -183,21 +187,26 @@ object LaunchGuard {
     }
 
     /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
-    private fun start(pkg: String, core: String, rom: String): String {
+    private fun start(svc: HugminnService, pkg: String, core: String, rom: String): String {
         val cmd = Root.script("rastart", """
             P="${'$'}1"; C=${'$'}(ls /data/data/${'$'}P/cores/ 2>/dev/null | grep -i "^${'$'}2_libretro" | head -n1)
             [ -z "${'$'}C" ] && { echo NOCORE; exit 0; }
             EXT=/storage/emulated/0/Android/data/${'$'}P/files
             CFG=${'$'}EXT/retroarch.cfg; [ -f "${'$'}CFG" ] || CFG=/data/data/${'$'}P/retroarch.cfg
-            APK=${'$'}(pm path ${'$'}P | head -n1 | cut -d: -f2)
+            APK="${'$'}4"
             am start -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
         """.trimIndent() + "\n") ?: return "NOROOT"
-        return Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
+        // the APK path from Android directly (pm path in the shell costs a second)
+        val apk = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).sourceDir }.getOrNull() ?: ""
+        return Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)} ${Root.quote(apk)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
     }
 
     /** The question's window turns into a plain cover with [text]: no buttons, no keys (they go on to RetroArch). */
+    @Volatile private var covering = false
+
     private fun cover(svc: HugminnService, text: String, pal: Palette) {
         val v = view as? FrameLayout ?: return
+        covering = true
         v.removeAllViews()
         v.addView(TextView(svc).apply {
             this.text = text; textSize = 20f; setTextColor(pal.onSurface); gravity = Gravity.CENTER
@@ -205,6 +214,15 @@ object LaunchGuard {
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { wm?.updateViewLayout(v, lp) }
+        }
+    }
+
+    /** The cover takes the keys ([on]) or lets them through to the app in front. */
+    private fun keysToCover(on: Boolean) {
+        val v = view ?: return
+        (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             runCatching { wm?.updateViewLayout(v, lp) }
         }
     }
@@ -270,6 +288,7 @@ object LaunchGuard {
     }
 
     fun hide() {
+        covering = false
         val v = view ?: return
         view = null
         runCatching { wm?.removeViewImmediate(v) }
