@@ -444,7 +444,9 @@ object CocoonArt {
             for (e in folders.flatMap { f -> listOf("png", "jpg", "jpeg", "webp").map { f to it } }) {
                 val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/${e.first}/$base.${e.second}")
                 val ok = runCatching {
-                    svc.contentResolver.openInputStream(doc)?.use { inp -> File(dir, "${kind}_$base").outputStream().use { inp.copyTo(it) } } != null
+                    // into a temporary file first: a picture read while it is still being copied came out half (black)
+                    val tmp = File(dir, ".tmp_${kind}_$base")
+                    (svc.contentResolver.openInputStream(doc)?.use { inp -> tmp.outputStream().use { inp.copyTo(it) } } != null) && tmp.renameTo(File(dir, "${kind}_$base"))
                 }.getOrDefault(false)
                 if (ok) { any = true; break }
             }
@@ -1058,7 +1060,7 @@ for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /stor
     case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; *) alts="icon covers 3dboxes";; esac
     for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e"; break 2; }; done; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
-    [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
+    [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" && mv -f "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
   done
   break
 done

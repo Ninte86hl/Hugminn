@@ -174,7 +174,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (!svc.prefs.switcherConsole) return list
         val running = list.map { it.pkg }.toSet()
         val extra = History.all(svc).filter { e ->
-            if (e.isGame) !(e.pkg in running && GameTitle.romPaths[e.pkg] == e.rom)
+            // the same game as the one running (paths differ: /storage/… vs. /mnt/…): by its file name
+            if (e.isGame) !(e.pkg in running && GameTitle.romPaths[e.pkg]?.substringAfterLast('/') == e.rom?.substringAfterLast('/'))
             else e.pkg !in running && runCatching { svc.packageManager.getApplicationInfo(e.pkg, 0) }.isSuccess
         }.map { RecentApp(it.pkg, -1, it) }
         return (list + extra).take(History.MAX)
