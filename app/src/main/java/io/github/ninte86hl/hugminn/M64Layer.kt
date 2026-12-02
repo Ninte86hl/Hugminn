@@ -144,6 +144,31 @@ object M64Layer {
     }
     private val swallowed = HashSet<Int>()
 
+    /** A line for the injector (started if needed, see [inject]). */
+    private fun hat(ctx: Context, line: String) {
+        val fifo = KeyInject.fifo(ctx)
+        val apk = ctx.applicationInfo.sourceDir
+        injector.execute {
+            runCatching {
+                Root.execNow("[ -p $fifo ] || mkfifo -m 600 $fifo; " +
+                    "if ! { [ -f $fifo.pid ] && kill -0 \$(cat $fifo.pid) 2>/dev/null; }; then (CLASSPATH='$apk' setsid app_process /system/bin ${KeyInject::class.java.name} serve $fifo >/dev/null 2>&1 &); sleep 1.2; fi; " +
+                    "echo '$line' > $fifo")
+            }
+            if (line == "hat off") Root.execNow("tail -n 3 /data/local/tmp/hugminn_hat.log 2>/dev/null")?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { Glyphs.note("m64: Steuerkreuz-Leser: " + it.replace('\n', ' | ')) }
+        }
+    }
+
+    /** The injector read a D-pad direction while Select was held (0 → 1 ← 2 ↑ 3 ↓): Hugminn's notice for it. */
+    fun hatPressed(svc: HugminnService, dir: Int) {
+        val pkg = svc.foregroundPkg ?: return
+        if (!active(svc, pkg)) return
+        val act = when (dir) { 0 -> Hotkeys.Act.SLOT; 1 -> Hotkeys.Act.SLOT_PREV; 2 -> Hotkeys.Act.SPEED_UP; else -> Hotkeys.Act.SPEED_DOWN }
+        if (act !in keysOf(pkg)) return
+        Glyphs.note("m64: Select + Steuerkreuz → $act")
+        ShortcutFeedback.act(svc, pkg, act)
+    }
+
     /** One of Hugminn's actions straight to its hidden key (for the shortcut test). false = none for it. */
     fun trigger(svc: HugminnService, act: Hotkeys.Act, device: Int, source: Int): Boolean {
         val pkg0 = svc.foregroundPkg
@@ -172,7 +197,14 @@ object M64Layer {
         val c = e.keyCode
         if (c == SEL) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) Glyphs.note("m64: Select gehalten")
+            val was = selDown
             selDown = e.action == KeyEvent.ACTION_DOWN
+            // the D-pad is a hat Hugminn doesn't see here: the injector reads it while Select is held
+            if (selDown && !was) {
+                val k = keysOf(pkg)
+                fun of(a: Hotkeys.Act) = k[a] ?: 0
+                hat(svc, "hat on ${e.deviceId} ${e.source} ${of(Hotkeys.Act.SLOT)} ${of(Hotkeys.Act.SLOT_PREV)} ${of(Hotkeys.Act.SPEED_UP)} ${of(Hotkeys.Act.SPEED_DOWN)} ${svc.packageName}")
+            } else if (!selDown && was) hat(svc, "hat off")
             if (!selDown) {
                 // Select let go first: a held fast forward ends too
                 holding.values.forEach { f -> inject(svc, f, e.deviceId, e.source, "up", "Select los") }

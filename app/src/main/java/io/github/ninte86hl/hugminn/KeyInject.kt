@@ -47,6 +47,59 @@ object KeyInject {
         if (mode == "tap" || mode == "up") key(KeyEvent.ACTION_UP, 0)
     }
 
+    // ---- the D-pad while Select is held (it's a hat: no keys Hugminn could see) ----
+
+    /** "hat on <device> <source> <right> <left> <up> <down> <app>" (keys 0 = none) / "hat off". */
+    @Volatile private var hatKeys: IntArray? = null
+    @Volatile private var hatDev = 0
+    @Volatile private var hatSrc = 0
+    @Volatile private var hatApp = ""
+    private var hatStarted = false
+    private const val LOG = "/data/local/tmp/hugminn_hat.log"
+
+    private fun log(s: String) = runCatching { java.io.File(LOG).appendText("${System.currentTimeMillis()} $s\n") }
+
+    private fun hat(p: List<String>) {
+        if (p.getOrNull(1) != "on") { hatKeys = null; return }
+        hatDev = p[2].toInt(); hatSrc = p[3].toInt()
+        hatKeys = intArrayOf(p[4].toInt(), p[5].toInt(), p[6].toInt(), p[7].toInt())
+        hatApp = p.getOrElse(8) { "" }
+        if (hatStarted) return
+        hatStarted = true
+        runCatching { java.io.File(LOG).writeText("") }
+        // every input device that has a hat: read its raw events (struct input_event, 24 bytes on 64 bit)
+        val devs = runCatching { java.io.File("/proc/bus/input/devices").readText() }.getOrDefault("")
+        val handlers = devs.split("\n\n").filter { b -> b.lines().any { it.startsWith("B: ABS=") } }
+            .mapNotNull { b -> Regex("event(\\d+)").find(b.lines().firstOrNull { it.startsWith("H: Handlers=") } ?: "")?.value }
+        log("hat: Geräte $handlers")
+        handlers.forEach { ev -> Thread { readHat("/dev/input/$ev") }.apply { isDaemon = true }.start() }
+    }
+
+    private fun readHat(path: String) {
+        runCatching {
+            java.io.FileInputStream(path).use { inp ->
+                val b = ByteArray(24)
+                val bb = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                var x = 0; var y = 0
+                while (true) {
+                    var n = 0
+                    while (n < 24) { val r = inp.read(b, n, 24 - n); if (r < 0) return; n += r }
+                    val type = bb.getShort(16).toInt(); val code = bb.getShort(18).toInt(); val value = bb.getInt(20)
+                    if (type != 3 || (code != 16 && code != 17)) continue
+                    val keys = hatKeys
+                    // 16 = HAT0X, 17 = HAT0Y; only a new press counts
+                    val dir = if (code == 16) { val old = x; x = value; if (value == 0 || value == old) -1 else if (value > 0) 0 else 1 }
+                        else { val old = y; y = value; if (value == 0 || value == old) -1 else if (value < 0) 2 else 3 }
+                    if (dir < 0 || keys == null) continue
+                    val k = keys[dir]
+                    if (k > 0) send(k, hatDev, hatSrc, "tap0")
+                    log("hat: $path Richtung $dir → Taste $k")
+                    if (hatApp.isNotEmpty()) Runtime.getRuntime().exec(arrayOf("am", "broadcast", "-a", "$hatApp.HAT", "-p", hatApp, "--ei", "d", "$dir"))
+                }
+            }
+        }.onFailure { log("hat: $path ✗ $it") }
+    }
+
     private fun serve(fifo: String) {
         java.io.File("$fifo.pid").writeText(android.os.Process.myPid().toString())
         var last = SystemClock.uptimeMillis()
@@ -57,6 +110,7 @@ object KeyInject {
                     while (true) {
                         val l = r.readLine() ?: break
                         val p = l.trim().split(' ')
+                        if (p.firstOrNull() == "hat") { runCatching { hat(p) }; last = SystemClock.uptimeMillis(); continue }
                         val code = p.getOrNull(0)?.toIntOrNull() ?: continue
                         runCatching { send(code, p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0x501, p.getOrNull(3) ?: "tap") }
                         last = SystemClock.uptimeMillis()
