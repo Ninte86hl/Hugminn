@@ -74,8 +74,10 @@ object EmuSetup {
             val byHugminn = buildList {
                 add(Hotkeys.Act.EXIT); add(Hotkeys.Act.FPS)
                 if (dolphin) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
+                if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
             }
-            val missing = order.filter { it !in sets && it !in byHugminn }
+            // only the eight for now (slots, speed, rewind come with the Control Center's slot window)
+            val missing = order.filter { it in EmuShortcuts.core && it !in sets && it !in byHugminn }
             sb.append("■ ").append(Apps.label(ctx, pkg)).append('\n')
             plan.file?.let { sb.append("   ").append(t("Datei: ", "File: ")).append(it).append('\n') }
             val states = runCatching { findStates(ctx, pkg) }.getOrNull()
