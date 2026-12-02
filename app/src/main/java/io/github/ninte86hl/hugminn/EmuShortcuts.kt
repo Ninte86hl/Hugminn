@@ -453,11 +453,13 @@ object EmuShortcuts {
             val back = readText(file)
             Glyphs.note("kürzel: $pkg nachgelesen: " + if (back == r.first) "✓ wie geschrieben" else "✗ weicht ab (${back?.length} statt ${r.first.length} Zeichen)")
             if (w == 5) runCatching { ppssppCombos(ctx, file, true) }
+            if (w == 7) runCatching { flyVirtual(ctx, file, r.first, true) }.onFailure { Glyphs.note("kürzel: Flycast virtuell ✗ $it") }
             prefs(ctx).edit().putString("keysOrig_$pkg", "{}").apply()
             Hotkeys.setAll(ctx, pkg, standard().filterKeys { it in r.second || it == Hotkeys.Act.FPS })
             Glyphs.note("kürzel: Hugminn → $pkg (${r.second.joinToString()})")
         } else {
             if (w == 5) runCatching { ppssppCombos(ctx, file, false) }
+            if (w == 7) runCatching { flyVirtual(ctx, file, text, false) }
             // only the shortcuts go back – everything else in the file stays as it is now (the emulator's own
             // set-up, settings changed meanwhile)
             val orig = runCatching { copy.readText() }.getOrNull()
@@ -469,6 +471,27 @@ object EmuShortcuts {
             Glyphs.note("kürzel: Emulator → $pkg")
         }
         return null
+    }
+
+    /**
+     * Keys Hugminn injects reach Flycast from Android's "Virtual" device, which has its own mapping file
+     * next to the controller's: the hidden keys go in there too (an existing one kept aside, back when off).
+     */
+    private fun flyVirtual(ctx: Context, file: String, ctrl: String, on: Boolean) {
+        val v = EmuConfig.q(file.substringBeforeLast('/') + "/Android_Virtual.cfg")
+        if (!on) {
+            Root.execLong("if [ -e $v.hugminn-backup ]; then cat $v.hugminn-backup > $v && rm $v.hugminn-backup; else rm -f $v; fi")
+            Glyphs.note("kürzel: Flycast virtuell zurück"); return
+        }
+        val ver = Regex("(?m)^\\s*version\\s*=\\s*(\\d+)").find(ctrl)?.groupValues?.get(1) ?: "3"
+        val names = EmuConfig.flyNames
+        val binds = M64Layer.flyKeys.entries.mapIndexedNotNull { i, (act, key) -> names[act]?.let { "bind$i = $key:$it" } }
+        val text = (listOf("[combo]", "", "[digital]") + binds + listOf("", "[emulator]", "dead_zone = 10", "mapping_name = Virtual",
+            "rumble_power = 100", "saturation = 100", "version = $ver", "")).joinToString("\n")
+        val tmp = java.io.File(ctx.cacheDir, "fly-virtual.tmp")
+        tmp.writeText(text); tmp.setReadable(true, false)
+        val ok = Root.execLong("[ -e $v.hugminn-backup ] || { [ -e $v ] && cp -p $v $v.hugminn-backup; }; cat '${tmp.absolutePath}' > $v && echo OK")
+        Glyphs.note("kürzel: Flycast virtuell ${if (ok?.contains("OK") == true) "✓" else "✗"} · ${binds.joinToString(", ")}")
     }
 
     /** Hugminn's shortcuts written anew in the file as it is now (newest form), without putting anything back. */
