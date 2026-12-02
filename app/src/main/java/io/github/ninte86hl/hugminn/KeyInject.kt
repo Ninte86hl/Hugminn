@@ -54,6 +54,7 @@ object KeyInject {
     @Volatile private var hatDev = 0
     @Volatile private var hatSrc = 0
     @Volatile private var hatApp = ""
+    @Volatile private var hatMode = "tap0"
     private var hatStarted = false
     private const val LOG = "/data/local/tmp/hugminn_hat.log"
 
@@ -64,6 +65,7 @@ object KeyInject {
         hatDev = p[2].toInt(); hatSrc = p[3].toInt()
         hatKeys = intArrayOf(p[4].toInt(), p[5].toInt(), p[6].toInt(), p[7].toInt())
         hatApp = p.getOrElse(8) { "" }
+        hatMode = p.getOrElse(9) { "tap0" }
         if (hatStarted) return
         hatStarted = true
         runCatching { java.io.File(LOG).writeText("") }
@@ -92,7 +94,7 @@ object KeyInject {
                         else { val old = y; y = value; if (value == 0 || value == old) -1 else if (value < 0) 2 else 3 }
                     if (dir < 0 || keys == null) continue
                     val k = keys[dir]
-                    if (k > 0) send(k, hatDev, hatSrc, "tap0")
+                    if (k > 0) send(k, hatDev, hatSrc, hatMode)
                     log("hat: $path Richtung $dir → Taste $k")
                     if (hatApp.isNotEmpty()) Runtime.getRuntime().exec(arrayOf("am", "broadcast", "-a", "$hatApp.HAT", "-p", hatApp, "--ei", "d", "$dir"))
                 }
