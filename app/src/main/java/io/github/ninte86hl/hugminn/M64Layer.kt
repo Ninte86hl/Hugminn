@@ -182,9 +182,12 @@ object M64Layer {
     /** The injector read a D-pad direction while Select was held (0 → 1 ← 2 ↑ 3 ↓): Hugminn's notice for it. */
     fun hatPressed(svc: HugminnService, dir: Int) {
         val pkg = svc.foregroundPkg ?: return
-        if (!active(svc, pkg) && !(hatHelp(pkg) != null && EmuShortcuts.written(svc, pkg))) return
+        if (!active(svc, pkg) && !EmuShortcuts.written(svc, pkg)) return
         val act = when (dir) { 0 -> Hotkeys.Act.SLOT; 1 -> Hotkeys.Act.SLOT_PREV; 2 -> Hotkeys.Act.SPEED_UP; else -> Hotkeys.Act.SPEED_DOWN }
-        if (act !in keysOf(pkg)) return
+        // Hugminn presses a key for it, or the emulator has it on Select + D-pad itself
+        val own = (active(svc, pkg) || hatHelp(pkg) != null) && act in keysOf(pkg)
+        val emu = Hotkeys.comboOf(svc, pkg, act).any { it in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT }
+        if (!own && !emu) return
         Glyphs.note("m64: Select + Steuerkreuz → $act")
         ShortcutFeedback.act(svc, pkg, act)
     }
@@ -211,7 +214,8 @@ object M64Layer {
         if (pkg != lastPkg) { lastPkg = pkg; fastOn = false }
         // PPSSPP keeps its own Select combinations; only the D-pad (a hat it can't combine with Select here)
         // goes through the injector, as a key of the virtual keyboard that PPSSPP has besides
-        val help = hatHelp(pkg)
+        // the others (their own Select + D-pad works): the D-pad is still read, only for Hugminn's notice
+        val help = hatHelp(pkg) ?: if (pkg != null && !active(svc, pkg) && e.keyCode == SEL && EmuShortcuts.written(svc, pkg)) emptyMap() else null
         if (help != null && e.keyCode == SEL && pkg != null && EmuShortcuts.written(svc, pkg) && ShortcutFeedback.inGame(svc, pkg)) {
             fun of(a: Hotkeys.Act) = help[a] ?: 0
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
