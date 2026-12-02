@@ -688,7 +688,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             KeyEvent.KEYCODE_BUTTON_L1 -> category(-1)
             KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
             KeyEvent.KEYCODE_BUTTON_SELECT -> nextView()
-            KeyEvent.KEYCODE_BUTTON_START -> FeedbackBubble.trigger()
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> openSelected()
             KeyEvent.KEYCODE_BUTTON_X -> closeSelected()
             KeyEvent.KEYCODE_BUTTON_Y -> openMenu()
@@ -823,8 +822,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 // left behind by a close that went wrong: remove it instead of swallowing keys
                 if (!isOpen || root !== this) { runCatching { wm.removeViewImmediate(window ?: this) }; return false }
-                // test builds: Start sends a report (the report button may lie under the Control Center); Select changes the view
-                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START) return if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) FeedbackBubble.trigger() else false
                 if (svc.comboMode) { svc.comboKey(Glyphs.logical(event)); return true }
                 if (event.action == KeyEvent.ACTION_DOWN) runCatching { key(Glyphs.logical(event.keyCode)) }.onFailure { Crash.note(svc, it) }
                 return true
@@ -1874,7 +1871,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     val p = context.dp(6).toFloat()
                     val w = badgeText.measureText(label) + p * 2
                     val h = badgeText.textSize + p * 1.4f
-                    val br = RectF(r.left + p * 1.5f, r.top + p * 1.5f, r.left + p * 1.5f + w, r.top + p * 1.5f + h)
+                    // top right: the play mark has the top left
+                    val br = RectF(r.right - p * 1.5f - w, r.top + p * 1.5f, r.right - p * 1.5f, r.top + p * 1.5f + h)
                     c.drawRoundRect(br, h / 2, h / 2, badgeFill)
                     c.drawText(label, br.left + p, br.bottom - p * 0.9f, badgeText)
                 }
