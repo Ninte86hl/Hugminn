@@ -257,7 +257,8 @@ object EmuShortcuts {
             // slots also on a keyboard key (device 1), which Hugminn presses for Select + D-pad (M64Layer)
             val line = "$n = $dev-$sel:${bind(s.getValue(act)[1])}" + (M64Layer.ppKeys[act]?.let { ",1-$it" } ?: "")
             // one line per name (PPSSPP may have written one of its own beside Hugminn's)
-            fun isIt(l: String) = l.trim().startsWith("$n ") || l.trim().startsWith("$n=")
+            // exactly this name ("Pause" is not "Pause (no menu)")
+            fun isIt(l: String) = l.contains('=') && l.substringBefore('=').trim() == n
             val at = lines.indexOfFirst { isIt(it) }
             if (at >= 0) { lines[at] = line; var k = lines.size - 1; while (k > at) { if (isIt(lines[k])) lines.removeAt(k); k-- } }
             else lines.add(sec + 1, line)
