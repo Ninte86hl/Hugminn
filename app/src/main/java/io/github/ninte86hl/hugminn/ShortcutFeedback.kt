@@ -94,6 +94,13 @@ object ShortcutFeedback {
         val pkg = svc.foregroundPkg ?: return false
         if (!enabled(svc) || !inGame(svc, pkg) || M64Layer.active(svc, pkg)) return false
         val std = EmuShortcuts.standard()
+        // ARMSX: its menu only opens with the shortcut – the same shortcut closes it again (like Back)
+        if (M64Layer.isArmsx(pkg) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true && armsxMenuOpen(svc, pkg)) {
+            ownSwallowed += c
+            Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → Menü zu (Hugminn) in $pkg")
+            svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            return true
+        }
         val acts = EmuConfig.acts(pkg)
         val own = buildList {
             add(Hotkeys.Act.FPS)
@@ -110,6 +117,14 @@ object ShortcutFeedback {
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         else act(svc, pkg, a, force = true)
         return true
+    }
+
+    /** ARMSX's in-game menu on screen (its "Resume" entry, or the "Hide menu" button). */
+    private fun armsxMenuOpen(svc: HugminnService, pkg: String): Boolean = svc.roots().filter { it.packageName == pkg }.any { r ->
+        listOf("Resume", "Hide menu").any { t ->
+            runCatching { r.findAccessibilityNodeInfosByText(t) }.getOrNull()
+                ?.any { it.text?.toString()?.trim() == t || it.contentDescription?.toString()?.trim() == t } == true
+        }
     }
 
     /** What Hugminn does itself for [a] (as its shortcut would), for the shortcut test. false = nothing of its own. */
