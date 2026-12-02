@@ -126,6 +126,8 @@ object ShortcutFeedback {
             // Eden: everything through its menus (it has no shortcuts of its own)
             // (its turbo switch in the quick settings made it crash when switched from outside: no fast forward)
             if (DolphinMenu.isEden(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.MENU) }
+            // Azahar: no menu shortcut of its own – its side menu opens and closes with Back
+            if (pkg.startsWith("org.azahar_emu")) add(Hotkeys.Act.MENU)
             // no pause of their own: through their menu, hidden under a still picture
             if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
         }
@@ -137,7 +139,7 @@ object ShortcutFeedback {
         else if (a == Hotkeys.Act.PAUSE && MenuPause.isFor(pkg)) MenuPause.toggle(svc, pkg)
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         // Eden's side menu opens and closes with Back
-        else if (DolphinMenu.isEden(pkg) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        else if ((DolphinMenu.isEden(pkg) || pkg.startsWith("org.azahar_emu")) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         // the notice at once (the menu work behind the picture takes a moment)
         else if (DolphinMenu.isEden(pkg) && a != Hotkeys.Act.FPS) { act(svc, pkg, a); DolphinMenu.run(svc, pkg, a, e, still = true, done = {}) {} }
         else act(svc, pkg, a, force = true)
