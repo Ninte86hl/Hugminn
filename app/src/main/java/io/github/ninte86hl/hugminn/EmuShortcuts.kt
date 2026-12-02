@@ -188,8 +188,8 @@ object EmuShortcuts {
         // Hugminn's actions is set too (menu, reset, rewind, speed, slots – whatever this version names them)
         val sure = mapOf(
             Hotkeys.Act.SAVE to "Quick Save", Hotkeys.Act.LOAD to "Quick Load",
-            Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward", Hotkeys.Act.PAUSE to "TogglePause",
-        )
+            Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward",
+        ) + (if (nether) mapOf(Hotkeys.Act.PAUSE to "TogglePause") else emptyMap()) // DuckStation on Android has no pause of its own (its menu pauses)
         val names = LinkedHashMap<String, Hotkeys.Act>()
         Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).forEach { m ->
             val n = m.groupValues[1]
@@ -197,7 +197,11 @@ object EmuShortcuts {
             // closing and the FPS stay Hugminn's own
             if (act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in names.values) names[n] = act
         }
+        Glyphs.note("kürzel: $pkg – eigene Hotkeys in der Datei: " + Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).joinToString(", ") { it.groupValues[1] })
         sure.forEach { (act, n) -> if (act !in names.values) names[n] = act }
+        // DuckStation's slot choice (named so in its menu: Select Next / Previous Save Slot), if not in the file yet
+        if (!nether) mapOf(Hotkeys.Act.SLOT to "SelectNextSaveStateSlot", Hotkeys.Act.SLOT_PREV to "SelectPreviousSaveStateSlot")
+            .forEach { (act, n) -> if (act !in names.values) names[n] = act }
         // the D-pad as its axes, the way the file writes it
         fun bind(code: Int) = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> "-Axis16"; KeyEvent.KEYCODE_DPAD_DOWN -> "+Axis16"
