@@ -454,7 +454,7 @@ object EmuShortcuts {
         if (!supported(pkg)) return Plan(null, emptySet(), t("Kürzel-Datei noch unbekannt", "Shortcut file not known yet"))
         val file = file(ctx, pkg) ?: return Plan(null, emptySet(), t("Einstellungsdatei nicht gefunden", "Settings file not found"))
         // already written: what's in it now is Hugminn's
-        if (written(ctx, pkg)) return Plan(file, Hotkeys.list(ctx, pkg).map { it.first }.toSet() - Hotkeys.Act.FPS - Hotkeys.Act.EXIT, null)
+        // (also when already written: what this version would write now, not what an earlier one did)
         val text = readText(file) ?: return Plan(file, emptySet(), t("Datei nicht (ganz) lesbar", "File not (fully) readable"))
         why = ""
         val acts: Set<Hotkeys.Act>? = when (whole(pkg)) {
@@ -470,7 +470,7 @@ object EmuShortcuts {
             }
         }
         return if (acts == null) Plan(file, emptySet(), t("Form nicht erkannt", "Form not recognised") + (why.takeIf { it.isNotEmpty() }?.let { " – $it" } ?: ""))
-        else Plan(file, acts - Hotkeys.Act.FPS - Hotkeys.Act.EXIT, null)
+        else Plan(file, acts.filter { it in core }.toSet() - Hotkeys.Act.FPS - Hotkeys.Act.EXIT, null)
     }
 
     /** A file changed as a whole: its state before kept in Hugminn's own folder, put back when off. */
