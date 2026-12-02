@@ -70,7 +70,7 @@ object DolphinMenu {
      * A still of the game laid over the screen while Hugminn works in the menu, so the menu isn't seen.
      * [then] runs once it's up (or after a short wait if no still could be taken). Returns the remover.
      */
-    private fun cover(svc: HugminnService, then: () -> Unit): () -> Unit {
+    fun cover(svc: HugminnService, then: () -> Unit): () -> Unit {
         var view: android.view.View? = null
         var started = false
         val go = { if (!started) { started = true; then() } }
