@@ -61,7 +61,13 @@ object EmuOsd {
         // Dolphin keeps it in Dolphin.ini [Interface] (the file may not exist yet: it's made)
         pkg.startsWith("org.dolphinemu") -> EmuConfig.path(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/Dolphin.ini", ini("Interface", "OnScreenDisplayMessages", "False", "True")) }
         pkg.startsWith("org.ppsspp") -> EmuConfig.controlsPath(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/ppsspp.ini", ini("General", "NotificationPos", "-1", "4")) }
-        pkg.startsWith("com.github.stenzek.duckstation") && EmuConfig.duckIni(pkg) != null -> Target(EmuConfig.duckIni(pkg)!!, ini("Display", "ShowOSDMessages", "false", "true"))
+        pkg.startsWith("com.github.stenzek.duckstation") && EmuConfig.duckIni(pkg) != null -> Target(EmuConfig.duckIni(pkg)!!) { text, show ->
+            // messages, and its own status values (FPS, speed, …) and indicators – Hugminn shows its own
+            listOf("ShowOSDMessages", "ShowFPS", "ShowSpeed", "ShowResolution", "ShowCPU", "ShowGPU", "ShowGPUStatistics",
+                "ShowFrameTimes", "ShowStatusIndicators").fold(text) { t, k ->
+                ini("Display", k, "false", if (k == "ShowOSDMessages" || k == "ShowStatusIndicators") "true" else "false")(t, show)
+            }
+        }
         pkg.startsWith("com.github.stenzek.duckstation") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("Display/ShowOSDMessages"))
         pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("EmuCore/GS/OsdShowMessages"))
         // ARMSX2 (PCSX2): its indicators (fast forward, pause …) and messages
