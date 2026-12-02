@@ -50,10 +50,11 @@ object M64Layer {
     val armsxKeys = mapOf(Hotkeys.Act.SLOT to KeyEvent.KEYCODE_F4, Hotkeys.Act.SPEED_DOWN to KeyEvent.KEYCODE_F10)
 
     /** Emulators that keep their own Select combinations, with only the D-pad ones through the injector. */
-    fun hatHelp(pkg: String?): Map<Hotkeys.Act, Int>? = if (isPpsspp(pkg)) ppKeys else if (isArmsx(pkg)) armsxKeys else null
+    // slots and speed wait for the Control Center's slot window (EmuShortcuts.core): no D-pad help for now
+    fun hatHelp(pkg: String?): Map<Hotkeys.Act, Int>? = null
 
     /** The hidden keys of this emulator. */
-    fun keysOf(pkg: String?): Map<Hotkeys.Act, Int> = if (isFly(pkg)) flyKeys else hatHelp(pkg) ?: fkeys
+    fun keysOf(pkg: String?): Map<Hotkeys.Act, Int> = (if (isFly(pkg)) flyKeys else hatHelp(pkg) ?: fkeys).filterKeys { it in EmuShortcuts.core }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
@@ -215,7 +216,7 @@ object M64Layer {
         // PPSSPP keeps its own Select combinations; only the D-pad (a hat it can't combine with Select here)
         // goes through the injector, as a key of the virtual keyboard that PPSSPP has besides
         // the others (their own Select + D-pad works): the D-pad is still read, only for Hugminn's notice
-        val help = hatHelp(pkg) ?: if (pkg != null && !active(svc, pkg) && e.keyCode == SEL && EmuShortcuts.written(svc, pkg)) emptyMap() else null
+        val help = hatHelp(pkg)
         if (help != null && e.keyCode == SEL && pkg != null && EmuShortcuts.written(svc, pkg) && ShortcutFeedback.inGame(svc, pkg)) {
             fun of(a: Hotkeys.Act) = help[a] ?: 0
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
