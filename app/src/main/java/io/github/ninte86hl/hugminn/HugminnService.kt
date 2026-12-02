@@ -371,11 +371,8 @@ class HugminnService : AccessibilityService() {
                 AppProfiles.onForeground(this, pkg)
                 foregroundPkg = pkg
                 ShortcutFeedback.foreground(this, pkg)
-                HomeReturn.forget()
                 homeInFront = false
             } else if (pkg != null && Apps.isHome(this, pkg)) {
-                // Home (by mistake?): a second Home goes back to what was in front
-                if (!homeInFront) HomeReturn.launcherShown(this, foregroundPkg)
                 // back on the home screen: profiles of the last app end
                 AppProfiles.onForeground(this, null)
                 ShortcutFeedback.foreground(this, null)
@@ -460,7 +457,6 @@ class HugminnService : AccessibilityService() {
         // arrives as Back, a double click as one Home (the Backs are swallowed), held as a long Back.
         // Back is on the face buttons and touch anyway, so the button becomes a full Home button.
         if (Device.noSticks && event.keyCode == KeyEvent.KEYCODE_BACK && event.device?.name?.contains("Retroid", true) == true) return onClassicKey(event, false)
-        HomeReturn.onKey(event)
         if (Device.noSticks && (event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_MOVE_HOME)) return onClassicKey(event, true)
         if (event.keyCode == KeyEvent.KEYCODE_MOVE_HOME || event.keyCode == KeyEvent.KEYCODE_HOME) return onHome(event)
         // extra buttons (paddles, M1/M2) – only once the person gave them something to do
@@ -700,7 +696,6 @@ class HugminnService : AccessibilityService() {
             Action.NONE -> {}
             Action.HOME -> {
                 closeOverlays()
-                if (HomeReturn.home(this)) return
                 // two screens: Android's Home acts on the screen with the focus – Hugminn's Home always
                 // brings the chosen launcher to the top screen
                 val top = if (prefs.homeOnTop) Displays.onTop(this) else null
@@ -798,11 +793,7 @@ class HugminnService : AccessibilityService() {
             if (!comboCc && e.keyCode == toCc && !own.wantsVertical(e.keyCode)) { Glyphs.note("combo → cc"); comboFocus(true); return true }
             if (comboCc && e.keyCode == toSw && controlCenter.atEdge(if (ccLow) -1 else 1)) { Glyphs.note("combo → switcher"); comboFocus(false); return true }
         }
-        // in the switcher, L1/R1 turn the Control Center's pages on the other screen
-        if (!comboCc && !own.menuOpen && (e.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || e.keyCode == KeyEvent.KEYCODE_BUTTON_R1)) {
-            if (e.action == KeyEvent.ACTION_DOWN) controlCenter.turnPage(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1)
-            return true
-        }
+        // in the switcher, L1/R1 are its own (categories) – the Control Center's pages turn while it has the focus
         if (e.action == KeyEvent.ACTION_DOWN) Glyphs.note("combo ${KeyEvent.keyCodeToString(e.keyCode)} → ${if (comboCc) "cc" else "switcher"}")
         if (comboCc) controlCenter.onKey(e) else own.onKey(e)
         return true
