@@ -69,6 +69,8 @@ object EmuOsd {
             text.replace(Regex("&quot;(osdShowMessages|osdShowSpeed|osdShowFps)&quot;:(true|false)")) { m ->
                 "&quot;${m.groupValues[1]}&quot;:" + (if (show && m.groupValues[1] == "osdShowMessages") "true" else "false")
             }
+                // and the OSD of its quick menu ("ui.osdMode": Off), when Hugminn's are on
+                .let { t -> if (show) t else t.replace(Regex("(<string name=\"ui\\.osdMode\">)[^<]*(</string>)"), "$1Off$2") }
         }
         // Eden: its FPS counter (Hugminn's own instead)
         pkg.startsWith("dev.eden") -> find(pkg, "config.ini")?.let { Target(it, lines(
