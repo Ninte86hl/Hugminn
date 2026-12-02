@@ -364,6 +364,8 @@ object EmuConfig {
             if (keys.isNotEmpty() && act !in m) m[act] = keys.toIntArray()
         }
         diag = "Hotkeys: " + raw.replace('\t', '\n').take(3000)
+        Glyphs.note("kürzel: $file – Hotkeys: " + Regex("name=\"Hotkeys/([^\"]+)\"(.*?)</set>").findAll(raw.replace('\t', ' '))
+            .joinToString(" | ") { g -> g.groupValues[1] + " = " + Regex("<string>([^<]*)</string>").findAll(g.groupValues[2]).joinToString(" / ") { it.groupValues[1].replace(Regex("[^/]*\\[\\d+\\]/"), "") } })
         return m
     }
 
