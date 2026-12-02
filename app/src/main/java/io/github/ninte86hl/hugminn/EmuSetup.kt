@@ -64,6 +64,13 @@ object EmuSetup {
             // the file where expected, else searched for
             if (EmuConfig.supported(pkg) && EmuConfig.read(ctx, pkg) == null) EmuConfig.search(pkg)?.let { EmuConfig.setPath(ctx, pkg, it) }
             val own = runCatching { EmuConfig.read(ctx, pkg) }.getOrNull()
+            // for switching their own on-screen messages off: their settings that look like it
+            if (!EmuOsd.supported(pkg) && Apps.typeOf(pkg) == AppType.EMULATOR) runCatching {
+                val hits = Root.execLong("for f in /data/data/$pkg/shared_prefs/*.xml /data/data/$pkg/files/*.cfg /data/data/$pkg/files/*.ini " +
+                    "/storage/emulated/0/Android/data/$pkg/files/*.cfg /storage/emulated/0/Android/data/$pkg/files/*.ini /storage/emulated/0/Android/data/$pkg/files/*/*.ini; do " +
+                    "[ -f \"\$f\" ] && grep -iHE 'osd|fps|overlay|notif|message|show_?stat|framerate|speed_?ind' \"\$f\" | head -40; done 2>/dev/null | cut -c1-220")
+                if (!hits.isNullOrBlank()) Glyphs.note("anzeige: $pkg – Einstellungen: " + hits.lines().joinToString(" | ") { it.substringAfterLast('/') })
+            }
             val plan = runCatching { EmuShortcuts.plan(ctx, pkg) }.getOrElse { EmuShortcuts.Plan(null, emptySet(), it.toString()) }
             val m64 = M64Layer.active(ctx, pkg)
             val dolphin = DolphinMenu.isDolphin(pkg)
