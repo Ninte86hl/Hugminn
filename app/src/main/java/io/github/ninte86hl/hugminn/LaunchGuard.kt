@@ -17,6 +17,10 @@ import android.widget.TextView
 object LaunchGuard {
     private var handled: String? = null
     private var view: View? = null
+    /** The question is open (not yet the cover): the service hands it every button. */
+    val asking get() = view != null && !covering
+    private var keyHandler: ((KeyEvent) -> Unit)? = null
+    fun onKey(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) keyHandler?.invoke(e); return true }
     private var wm: WindowManager? = null
     @Volatile private var busy = false
 
@@ -182,8 +186,9 @@ object LaunchGuard {
                 else t("In $app ist noch ein Spiel offen. Beenden, damit „$newGame“ starten kann?", "$app still has a game open. Quit it so “$newGame” can start?"),
                 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(10), 0, svc.dp(18)); maxWidth = svc.dp(460) })
             val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
-            quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Beenden", "Quit"), true) { quit() }
-            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Weiterspielen", "Keep playing"), false) { hide(); hideChange(); unpause(svc) }
+            quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Spiel wechseln", "Change game"), true) { quit() }
+            // B (shown as the Back sign): no change – back to the launcher, the old game stays as it was
+            stayBtn = button(KeyEvent.KEYCODE_BACK, t("Zurück zum Launcher", "Back to the launcher"), false) { hide(); hideChange(); unpause(svc) }
             row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
@@ -191,15 +196,18 @@ object LaunchGuard {
         val root = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 if (covering || e.action != KeyEvent.ACTION_DOWN) return true
+                keyHandler?.invoke(e)
+                return true
+            }
+        }.apply { setBackgroundColor(pal.surface); isClickable = true }
+        keyHandler = { e ->
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { sel = 1; mark() }
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else { hide(); hideChange(); unpause(svc) }
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> { hide(); hideChange(); unpause(svc) }
                 }
-                return true
-            }
-        }.apply { setBackgroundColor(pal.surface); isClickable = true }
+        }
         root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         mark()
         val lp = WindowManager.LayoutParams(
@@ -326,6 +334,7 @@ object LaunchGuard {
 
     fun hide() {
         covering = false
+        keyHandler = null
         HugminnService.instance?.let { CocoonMute.off(it, "guard") }
         val v = view ?: return
         view = null
