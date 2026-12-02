@@ -48,12 +48,15 @@ object GameTitle {
             lastRom = null
             val open = fromOpenFiles(pkg, d)
             // an emulator that keeps its game open and has none open now: in its menus, no game
-            val title = if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
+            // its own menus on screen (game list, start screen): no game – whatever it played before
+            val menu = CocoonArt.inMenu(svc, pkg) == true
+            val title = if (menu) null.also { d.append("  (im eigenen Menü: ").append(svc.activityOf[pkg]).append(")\n") }
+                else if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
                 else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
-            lastRom?.let { r -> (pathOfIntent(r) ?: r).let { roms[pkg] = it; d?.append("  ROM: ")?.append(it)?.append('\n') } }
+            if (title != null) lastRom?.let { r -> (pathOfIntent(r) ?: r).let { roms[pkg] = it; d?.append("  ROM: ")?.append(it)?.append('\n') } }
         }
         titles = res
         romPaths = roms
