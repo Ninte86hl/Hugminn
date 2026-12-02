@@ -251,8 +251,6 @@ class HugminnService : AccessibilityService() {
         }
         Thread { runCatching { if (Root.available() && Device.autoGrant(this)) Media.enableListener(this) } }.start()
         Capture.resume(this)
-        // test builds: they look for newer test builds themselves (the class is only in those)
-        runCatching { Class.forName("io.github.ninte86hl.hugminn.TestUpdate").let { c -> c.getMethod("start", HugminnService::class.java).invoke(c.getField("INSTANCE").get(null), this) } }
         // screen off during a video: stop and save it cleanly
         registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {
