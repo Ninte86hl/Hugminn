@@ -85,8 +85,11 @@ object EmuOsd {
         val pkgs = ctx.packageManager.getInstalledPackages(0).map { it.packageName }.filter { supported(it) || EmuShortcuts.supported(it) }
         pkgs.forEach { pkg ->
             Root.exec("am force-stop $pkg")
-            val found = Root.execLong("find /data/data/$pkg /storage/emulated/0/Android/data/$pkg /storage -maxdepth 7 -name '*.hugminn-backup' 2>/dev/null | grep -i '${pkg.substringAfterLast('.')}\\|$pkg\\|PPSSPP\\|RetroArch' | sort -u")
-                ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+            // the files Hugminn writes, by their known places (searching /data/data isn't allowed to the root service)
+            val found = listOfNotNull(runCatching { target(ctx, pkg)?.file }.getOrNull(), runCatching { EmuConfig.fileOf(ctx, pkg) }.getOrNull(),
+                runCatching { EmuConfig.path(ctx, pkg) }.getOrNull())
+                .distinct().map { "$it.hugminn-backup" }
+                .filter { Root.exec("[ -e ${EmuConfig.q(it)} ] && echo J")?.contains("J") == true }
             found.forEach { b ->
                 val f = b.removeSuffix(".hugminn-backup")
                 val r = Root.execLong("a=\$(stat -c %s ${EmuConfig.q(b)}); c=\$(stat -c %s ${EmuConfig.q(f)} 2>/dev/null || echo 0); cat ${EmuConfig.q(b)} > ${EmuConfig.q(f)} && echo \"\$c → \$a Byte\"")?.trim()
