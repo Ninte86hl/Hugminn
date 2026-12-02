@@ -618,6 +618,26 @@ class MainActivity : Activity() {
                 }
             }
         }
+        link(hk, t("Emulator-Einstellungen zurückholen", "Restore emulator settings"),
+            t("Holt alle Einstellungsdateien zurück, die Hugminn je geändert hat – so, wie sie vor Hugminns erster Änderung waren. Die Emulatoren werden dafür geschlossen.",
+                "Puts back every settings file Hugminn ever changed, as it was before Hugminn's first change. The emulators are closed for it."),
+            value = t("Zurückholen", "Restore")) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(t("Einstellungen zurückholen?", "Restore settings?"))
+                .setMessage(t("Alle Emulatoren werden geschlossen (nicht Gespeichertes geht verloren). Danach haben sie wieder ihre Einstellungen von vor Hugminns erster Änderung.",
+                    "All emulators are closed (unsaved progress is lost). Afterwards they have their settings from before Hugminn's first change again."))
+                .setPositiveButton(t("Zurückholen", "Restore")) { _, _ ->
+                    thread {
+                        val r = runCatching { EmuOsd.restoreAll(this) }.getOrElse { listOf(it.toString()) }
+                        runOnUiThread {
+                            android.app.AlertDialog.Builder(this).setTitle(t("Zurückgeholt", "Restored"))
+                                .setMessage(if (r.isEmpty()) t("Keine Sicherungen gefunden.", "No copies found.") else r.joinToString("\n"))
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+                .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+        }
         // test builds: the emulators' settings files to the report folder (for looking into them)
         val dumpUp = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback").let { c -> c.getMethod("uploadBytes", android.content.Context::class.java, String::class.java, ByteArray::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
         if (dumpUp != null) link(hk, t("Emulator-Einstellungen senden", "Send emulator settings"),
