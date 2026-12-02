@@ -108,6 +108,8 @@ object EmuSetup {
             if (EmuOsd.running(pkg)) { skipped += pkg; return@forEach }
             // newest form, from the file as it is now (nothing of the emulator's own set-up put back)
             runCatching { EmuShortcuts.refresh(ctx, pkg) }
+                .onSuccess { r -> if (r != null) Glyphs.note("einrichten: $pkg – $r") }
+                .onFailure { e -> Glyphs.note("einrichten: $pkg ✗ $e · ${e.stackTrace.take(4).joinToString(" < ")}") }
         }
         skipped += EmuOsd.applyPolicy(ctx)
         return skipped.distinct().also { Glyphs.note("einrichten: gesetzt · läuft noch: ${it.joinToString()}") }
