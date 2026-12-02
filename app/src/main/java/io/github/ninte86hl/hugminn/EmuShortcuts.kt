@@ -174,6 +174,12 @@ object EmuShortcuts {
                 if (key > 0 && taken.any { it == listOf(mod, key) || it == listOf(key) }) { setInt("pad.$n.keycode", 0); setInt("pad.$n.keycode.mod", 0) }
             }
         }
+        // the D-pad is a hat ARMSX can't combine with Select: slot cycling and slow-down on keys of their own,
+        // which Hugminn presses for Select + → / ↓ (M64Layer.armsxKeys)
+        Regex("<int name=\"pad\\.([a-z0-9_]+)\\.keycode\" ").findAll(t).map { it.groupValues[1] }.toList().forEach { n ->
+            val act = EmuConfig.actOfName(n)
+            M64Layer.armsxKeys[act]?.let { k -> setInt("pad.$n.keycode", k); setInt("pad.$n.keycode.mod", 0); done += act!! }
+        }
         return t to done
     }
 
