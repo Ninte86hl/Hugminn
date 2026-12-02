@@ -1046,7 +1046,7 @@ class MainActivity : Activity() {
         if (testUpdate != null) link(sys, t("Nach Testversion suchen", "Look for a test build"),
             t("Sucht die neueste Testversion. Ist sie neuer, wird sie mit Fortschritt geladen; installiert wird erst nach deiner Bestätigung. Beim Öffnen von Hugminn wird automatisch gesucht.",
                 "Looks for the newest test build. If it's newer it downloads with progress; it installs only once you confirm. Opening Hugminn looks automatically."),
-            value = t("Suchen", "Look")) { testUpdate.check(this, manual = true) }
+            value = t("Suchen", "Look")) { testUpdate?.check(this, manual = true) }
         row(sys, t("Sprache", "Language"), t("Sprache von Hugminn. Automatisch folgt der Sprache des Geräts.", "Hugminn's language. Automatic follows the device language."), { prefs.language.label }) {
             prefs.language = cycle(Language.values().toList(), prefs.language)
             Lang.init(this)
