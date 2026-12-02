@@ -123,6 +123,8 @@ object ShortcutFeedback {
             add(Hotkeys.Act.EXIT)
             // Dolphin: pause and reset through its side menu
             if (DolphinMenu.isDolphin(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
+            // Eden: everything through its menus (it has no shortcuts of its own)
+            if (DolphinMenu.isEden(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.MENU); add(Hotkeys.Act.FAST) }
             // no pause of their own: through their menu, hidden under a still picture
             if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
         }
@@ -133,6 +135,9 @@ object ShortcutFeedback {
         if (a == Hotkeys.Act.EXIT) closeBehind(svc, pkg)
         else if (a == Hotkeys.Act.PAUSE && MenuPause.isFor(pkg)) MenuPause.toggle(svc, pkg)
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
+        // Eden's side menu opens and closes with Back
+        else if (DolphinMenu.isEden(pkg) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        else if (DolphinMenu.isEden(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         else act(svc, pkg, a, force = true)
         return true
     }
