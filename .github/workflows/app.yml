@@ -104,6 +104,9 @@ jobs:
         with:
           tag_name: test-v${{ steps.ver.outputs.name }}
           name: Hugminn Test v${{ steps.ver.outputs.name }}
+          # the tag on the built commit (else GitHub puts it on main, dates the release by main's last commit,
+          # and the test build sinks far down the release list where Obtainium doesn't look)
+          target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: false
           files: |
