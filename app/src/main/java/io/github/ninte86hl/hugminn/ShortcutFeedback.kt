@@ -256,7 +256,8 @@ object ShortcutFeedback {
     /** The fast forward badge in the top corner, for the emulator in front while it runs. */
     private fun showBadge(svc: HugminnService, pkg: String?) = svc.ui.post {
         val wm = svc.getSystemService(WindowManager::class.java)
-        val want = pkg != null && isFast(pkg) && enabled(svc)
+        // only over the game itself: never over the launcher (keys or late events after closing)
+        val want = pkg != null && isFast(pkg) && enabled(svc) && pkg == svc.foregroundPkg && inGame(svc, pkg)
         badgePkg = pkg
         if (!want) { badge?.let { runCatching { wm.removeViewImmediate(it) } }; badge = null; return@post }
         if (badge != null) return@post
@@ -275,6 +276,18 @@ object ShortcutFeedback {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; x = svc.dp(14); y = svc.dp(10) }
-        if (runCatching { wm.addView(v, lp) }.isSuccess) badge = v
+        if (runCatching { wm.addView(v, lp) }.isSuccess) { badge = v; svc.ui.postDelayed(badgeWatch(svc), 2000) }
+    }
+
+    /** While the badge shows: gone as soon as its game isn't in front any more (whatever brought something else up). */
+    private fun badgeWatch(svc: HugminnService): Runnable = object : Runnable {
+        override fun run() {
+            val b = badge ?: return
+            val p = badgePkg
+            if (p == null || p != svc.foregroundPkg || !inGame(svc, p)) {
+                runCatching { svc.getSystemService(WindowManager::class.java).removeViewImmediate(b) }
+                badge = null; Glyphs.note("kürzel: Vorspul-Anzeige weg ($p nicht mehr vorne)")
+            } else svc.ui.postDelayed(this, 2000)
+        }
     }
 }
