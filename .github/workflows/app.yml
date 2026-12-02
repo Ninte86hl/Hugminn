@@ -98,6 +98,10 @@ jobs:
             esac
           done
 
+      - name: Name the test APK by its version
+        if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
+        run: cp hugminn.apk "hugminn_test_v${{ steps.ver.outputs.name }}.apk"
+
       - name: Publish test build
         if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
         uses: softprops/action-gh-release@v2
@@ -110,7 +114,7 @@ jobs:
           prerelease: true
           make_latest: false
           files: |
-            hugminn.apk
+            hugminn_test_v${{ steps.ver.outputs.name }}.apk
             obtainium-test.json
           body: |
             Test build ${{ steps.ver.outputs.name }} from the `test` branch, with diagnostic tools (feedback upload, input and LED tests).
