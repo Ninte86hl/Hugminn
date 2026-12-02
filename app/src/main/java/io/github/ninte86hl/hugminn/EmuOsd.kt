@@ -88,11 +88,12 @@ object EmuOsd {
      * or each emulator's own (Hugminn's sign off, the messages Hugminn turned off on again). Running
      * emulators are left alone (they'd lose their game); their names come back. Blocking (root).
      */
-    fun applyPolicy(ctx: Context): List<String> {
+    fun applyPolicy(ctx: Context, only: Set<String>? = null): List<String> {
         if (!Root.available() || !Prefs(ctx).hugminnChosen) return emptyList()
         val hugminn = Prefs(ctx).shortcutFeedback
         val skipped = ArrayList<String>()
-        val installed = ctx.packageManager.getInstalledPackages(0).map { it.packageName }
+        // a retry: only the emulators that were running last time
+        val installed = ctx.packageManager.getInstalledPackages(0).map { it.packageName }.filter { only == null || it in only }
         // Hugminn on: its shortcuts in the emulators; off: their own back
         installed.filter { EmuShortcuts.supported(it) }.forEach { pkg ->
             if (runCatching { EmuShortcuts.set(ctx, pkg, hugminn) }.getOrNull() == "running") skipped += pkg
@@ -105,13 +106,20 @@ object EmuOsd {
             Glyphs.note("anzeige: $pkg – eigene Meldungen ${if (want) "an" else "aus"}: ${r ?: "✓"}")
             if (r == "running") skipped += pkg
         }
-        prefs(ctx).edit().putBoolean("policyPending", skipped.isNotEmpty()).apply()
+        prefs(ctx).edit().putBoolean("policyPending", skipped.isNotEmpty()).putStringSet("policyPendingPkgs", skipped.toSet()).apply()
         return skipped.distinct()
     }
 
     /** Emulators that were running at the last change: try again (when the screen in front changes). */
+    @Volatile private var busy = false
+
     fun retryIfPending(ctx: Context) {
-        if (prefs(ctx).getBoolean("policyPending", false)) kotlin.concurrent.thread { runCatching { applyPolicy(ctx) } }
+        if (!prefs(ctx).getBoolean("policyPending", false) || busy) return
+        val pend = prefs(ctx).getStringSet("policyPendingPkgs", null)?.toSet() ?: return
+        // still running ones wait for the next change (no rewriting the others again and again)
+        if (pend.all { running(it) }) return
+        busy = true
+        kotlin.concurrent.thread { try { runCatching { applyPolicy(ctx, pend) } } finally { busy = false } }
     }
 
     /** Is the emulator running (its settings can't be changed then)? Blocking (root). */
