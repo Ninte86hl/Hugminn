@@ -674,6 +674,9 @@ class OwnSwitcher(private val svc: HugminnService) {
                 KeyEvent.KEYCODE_DPAD_DOWN -> return
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { barActs.getOrNull(barFocus)?.invoke(); return }
             }
+        } else if ((code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP) && carousel?.vertical == true &&
+            carousel?.neighbour(if (code == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1, sel)?.let { n -> jump(n); true } == true) {
+            return
         } else if (code == KeyEvent.KEYCODE_DPAD_DOWN && barActs.isNotEmpty() && (svc.prefs.switcherConsole || lower != null)) {
             barFocus = barActs.indexOf(resumeAct).takeIf { it >= 0 } ?: 0
             carousel?.marked = false
@@ -684,6 +687,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> move(1)
             KeyEvent.KEYCODE_BUTTON_L1 -> category(-1)
             KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
+            KeyEvent.KEYCODE_BUTTON_SELECT -> nextView()
+            KeyEvent.KEYCODE_BUTTON_START -> FeedbackBubble.trigger()
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> openSelected()
             KeyEvent.KEYCODE_BUTTON_X -> closeSelected()
             KeyEvent.KEYCODE_BUTTON_Y -> openMenu()
@@ -717,6 +722,26 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         // the category only while switching: shown a moment, then gone
         Notice.show(svc, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }, ms = 900)
+    }
+
+    // ---------- views (Select): 2D carousel · 3D cover flow · grid · list ----------
+
+    private fun nextView() {
+        val c = carousel ?: return
+        if (!c.console) return
+        c.view = (c.view + 1) % 4
+        svc.getSharedPreferences("switcher", 0).edit().putInt("view", c.view).apply()
+        c.set(apps, sel, animate = false)
+        Notice.show(svc, when (c.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }, ms = 900)
+        renderBar()
+    }
+
+    private fun jump(n: Int) {
+        if (n == sel || n !in apps.indices) return
+        sel = n
+        carousel?.set(apps, sel, animate = true)
+        applyHero()
+        renderBar()
     }
 
     /** Two screens: each card shows whether its app lies on the top or the bottom screen. */
@@ -798,8 +823,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 // left behind by a close that went wrong: remove it instead of swallowing keys
                 if (!isOpen || root !== this) { runCatching { wm.removeViewImmediate(window ?: this) }; return false }
-                // test builds: Select sends a report (the report button may lie under the Control Center)
-                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) return if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) FeedbackBubble.trigger() else false
+                // test builds: Start sends a report (the report button may lie under the Control Center); Select changes the view
+                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START) return if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) FeedbackBubble.trigger() else false
                 if (svc.comboMode) { svc.comboKey(Glyphs.logical(event)); return true }
                 if (event.action == KeyEvent.ACTION_DOWN) runCatching { key(Glyphs.logical(event.keyCode)) }.onFailure { Crash.note(svc, it) }
                 return true
@@ -846,8 +871,12 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         r.addView(head, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, headH, Gravity.TOP).apply { topMargin = top })
         // the game the selected emulator is running, above the cards
-        val titleH = svc.dp(44)
-        val tv = text("", 22f, pal.onSurface, bold = true).apply { gravity = Gravity.CENTER; setPadding(svc.dp(24), 0, svc.dp(24), 0) }
+        val titleH = svc.dp(if (svc.prefs.switcherConsole) 56 else 44)
+        val tv = text("", if (svc.prefs.switcherConsole) 19f else 22f, pal.onSurface, bold = true).apply {
+            gravity = Gravity.CENTER; setPadding(svc.dp(24), 0, svc.dp(24), 0)
+            // the name in the middle, up to two lines
+            if (svc.prefs.switcherConsole) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 0.95f) }
+        }
         r.addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, titleH, Gravity.TOP).apply { topMargin = top + headH })
         titleView = tv
         // console style: a second line under the title (emulator · system · year · publisher)
@@ -910,6 +939,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         if (svc.prefs.switcherConsole) {
             c.console = true
+            c.view = svc.getSharedPreferences("switcher", 0).getInt("view", 0).coerceIn(0, 3)
             val kind = when (svc.prefs.switcherArt) { 1 -> "hero"; 2 -> "logo"; else -> "icon" }
             c.logoOnly = kind == "logo"
             c.lastShot = svc.prefs.switcherLastShot
@@ -1080,7 +1110,7 @@ class OwnSwitcher(private val svc: HugminnService) {
      * (▲ out of the bar, ▼ into it); otherwise they move over to the Control Center.
      */
     fun wantsVertical(code: Int) = menu == null && help == null && when (code) {
-        KeyEvent.KEYCODE_DPAD_UP -> barFocus >= 0
+        KeyEvent.KEYCODE_DPAD_UP -> barFocus >= 0 || (carousel?.vertical == true && carousel?.neighbour(-1, sel) != null)
         KeyEvent.KEYCODE_DPAD_DOWN -> barFocus < 0 && barActs.isNotEmpty()
         else -> false
     }
@@ -1278,9 +1308,15 @@ class OwnSwitcher(private val svc: HugminnService) {
             return
         }
         if (svc.prefs.switcherConsole) {
-            // console style: the bar holds only the buttons, centred and a bit larger
-            b.gravity = Gravity.CENTER
+            // console style: the buttons centred; L1 at the left edge, Select (view) and R1 at the right, at the buttons' height
+            b.gravity = Gravity.CENTER_VERTICAL
+            val large = svc.resources.displayMetrics.let { it.widthPixels / it.density } >= 630
+            b.addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_L1, if (large) 28 else 24))
+            b.addView(View(svc), LinearLayout.LayoutParams(0, 1, 1f))
             mainButtons(b, a, small = false)
+            b.addView(View(svc), LinearLayout.LayoutParams(0, 1, 1f))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")).apply { (getChildAt(1) as? TextView)?.setPadding(svc.dp(6), 0, svc.dp(12), 0) })
+            b.addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_R1, if (large) 28 else 24))
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
@@ -1475,8 +1511,9 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         private fun consoleFrame(i: Int): Pair<RectF, Float> {
             val big = consoleBig()
-            val small = 0.5f
-            val gap = context.dp(26).toFloat()
+            val flow = view == 1
+            val small = if (flow) 0.62f else 0.5f
+            val gap = context.dp(if (flow) 4 else 26).toFloat()
             val d = i - pos
             val ad = abs(d)
             val scale = if (ad <= 1f) 1f - (1f - small) * ad else small
@@ -1484,7 +1521,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             val lo = kotlin.math.floor(pos).toInt(); val t = pos - lo
             val fc = wideOf(lo) * (1f - t) + wideOf(lo + 1) * t
             val first = big * fc / 2f + gap + big * small / 2f
-            val next = big * small + gap
+            val next = if (flow) big * small * 0.38f else big * small + gap
             val off = if (ad <= 1f) ad * first else first + (ad - 1f) * next
             val cx = width / 2f + Math.signum(d) * off
             val cy = height * 0.46f
@@ -1555,7 +1592,164 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
         }
 
+        /** Which view: 0 carousel, 1 3D cover flow, 2 grid, 3 list (console style only). */
+        var view = 0
+            set(v) { field = v; scrollY = 0f; scrollFor = -1; invalidate() }
+        /** Grid and list move up and down too. */
+        val vertical get() = console && view >= 2
+        private val runEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2).toFloat(); color = pal.primary }
+        private var scrollY = 0f
+        private var scrollFor = -1
+        private var scrollAnim: android.animation.ValueAnimator? = null
+        private val selIdx get() = Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0))
+
+        /** Grid: the card's shape by its picture – portrait, 1:1 or 3:2. */
+        private fun tileAspect(i: Int): Float {
+            val b = if (logoOnly) null else coverOf(apps[i]) ?: return 1f
+            if (b == null) return 1.5f
+            val a = b.width / b.height.toFloat()
+            return if (a < 0.85f) 0.72f else if (a < 1.25f) 1f else 1.5f
+        }
+
+        /** Where each card lies in the grid or the list (before scrolling). */
+        private fun tiles(): List<RectF> {
+            val out = ArrayList<RectF>(apps.size)
+            val m = context.dp(24).toFloat()
+            if (view == 3) {
+                val rh = context.dp(64).toFloat(); val g = context.dp(8).toFloat()
+                val w = min(width - 2 * m, context.dp(640).toFloat())
+                val x = (width - w) / 2f
+                for (i in apps.indices) out += RectF(x, m / 2 + i * (rh + g), x + w, m / 2 + i * (rh + g) + rh)
+                return out
+            }
+            val rh = min(height * 0.42f, context.dp(150).toFloat()); val g = context.dp(14).toFloat()
+            var row = ArrayList<Pair<Int, Float>>(); var y = m / 2; var used = 0f
+            fun flush() {
+                if (row.isEmpty()) return
+                val total = row.sumOf { it.second.toDouble() }.toFloat() + g * (row.size - 1)
+                var x = (width - total) / 2f
+                for ((_, w) in row) { out += RectF(x, y, x + w, y + rh); x += w + g }
+                y += rh + g; row = ArrayList(); used = 0f
+            }
+            for (i in apps.indices) {
+                val w = rh * tileAspect(i)
+                if (row.isNotEmpty() && used + g + w > width - 2 * m) flush()
+                used += (if (row.isEmpty()) 0f else g) + w
+                row += i to w
+            }
+            flush()
+            return out
+        }
+
+        /** The card above (-1) or below (1) the selected one, nearest in the row; null at the edge. */
+        fun neighbour(dir: Int, cur: Int): Int? {
+            if (!vertical || apps.isEmpty()) return null
+            if (view == 3) return (cur + dir).takeIf { it in apps.indices }
+            val t = tiles(); val me = t.getOrNull(cur) ?: return null
+            val rows = t.map { it.top }.distinct().sorted()
+            val r = rows.indexOf(me.top) + dir
+            val y = rows.getOrNull(r) ?: return null
+            return t.indices.filter { t[it].top == y }.minByOrNull { abs(t[it].centerX() - me.centerX()) }
+        }
+
+        private fun keepVisible(t: List<RectF>) {
+            val i = selIdx
+            if (i == scrollFor || i !in t.indices) return
+            scrollFor = i
+            val r = t[i]; val pad = context.dp(12).toFloat()
+            val max = ((t.maxOfOrNull { it.bottom } ?: 0f) + pad - height).coerceAtLeast(0f)
+            val target = when {
+                r.top - scrollY < pad -> r.top - pad
+                r.bottom - scrollY > height - pad -> r.bottom - height + pad
+                else -> scrollY
+            }.coerceIn(0f, max)
+            if (target == scrollY) return
+            scrollAnim?.cancel()
+            scrollAnim = android.animation.ValueAnimator.ofFloat(scrollY, target).apply {
+                duration = 200; interpolator = android.view.animation.DecelerateInterpolator(2f)
+                addUpdateListener { scrollY = it.animatedValue as Float; invalidate() }; start()
+            }
+        }
+
+        private fun tileRect(i: Int): RectF? = tiles().getOrNull(i)?.let { RectF(it).apply { offset(0f, -scrollY) } }
+
+        private val listName = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.onSurface; textSize = ctx.resources.displayMetrics.scaledDensity * 16f; typeface = Look.font(ctx, pixel, true)
+        }
+        private val listSub = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pal.onSurfaceVariant; textSize = ctx.resources.displayMetrics.scaledDensity * 12f; typeface = Look.font(ctx, pixel, false)
+        }
+        private val rowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (pal.tile and 0x00FFFFFF) or 0xCC000000.toInt() }
+
+        /** One picture (cover, or the icon on a tile) clipped into [r]. */
+        private fun drawPicture(c: Canvas, i: Int, r: RectF, rad: Float) {
+            val a = apps[i]
+            val cover = coverOf(a)
+            c.save(); c.clipPath(Path().apply { addRoundRect(r, rad, rad, Path.Direction.CW) })
+            if (cover != null && !logoOnly) {
+                // centre-cropped into the card
+                val sr = cover.width / cover.height.toFloat(); val rr = r.width() / r.height()
+                val src = if (sr > rr) { val w = cover.height * rr; Rect(((cover.width - w) / 2).toInt(), 0, ((cover.width + w) / 2).toInt(), cover.height) }
+                    else { val h = cover.width / rr; Rect(0, ((cover.height - h) / 2).toInt(), cover.width, ((cover.height + h) / 2).toInt()) }
+                c.drawBitmap(cover, src, r, bmpPaint)
+            } else if (cover != null) { c.drawRect(r, cardFill); c.drawBitmap(cover, null, fitInto(cover, r, 0.12f), bmpPaint) }
+            else {
+                c.drawRect(r, cardFill)
+                val icon = icons.getOrPut(a.pkg) { Apps.icon(context, a.pkg) }
+                val s = min(r.width(), r.height()) * 0.5f
+                icon?.setBounds((r.centerX() - s / 2).toInt(), (r.centerY() - s / 2).toInt(), (r.centerX() + s / 2).toInt(), (r.centerY() + s / 2).toInt())
+                icon?.draw(c)
+            }
+            c.restore()
+        }
+
+        private fun playMark(c: Canvas, r: RectF, ps: Float) {
+            val px = r.left + ps * 0.5f + context.dp(5); val py = r.top + ps * 0.5f + context.dp(5)
+            badgeRing.color = 0x99000000.toInt(); c.drawCircle(px, py, ps / 2, badgeRing)
+            badgeRing.color = pal.primary
+            c.drawPath(Path().apply { moveTo(px - ps * 0.14f, py - ps * 0.22f); lineTo(px + ps * 0.24f, py); lineTo(px - ps * 0.14f, py + ps * 0.22f); close() }, badgeRing)
+        }
+
+        /** Grid and list: every card at once, the selected one marked; scrolls to keep it in sight. */
+        private fun drawTiles(c: Canvas) {
+            val t = tiles()
+            keepVisible(t)
+            val cur = selIdx
+            selectedChanged(apps.getOrNull(cur)?.pkg, null)
+            val rad = context.dp(if (view == 3) 14 else 16).toFloat()
+            for (i in apps.indices) {
+                val r = RectF(t[i]).apply { offset(0f, -scrollY) }
+                if (r.bottom < 0 || r.top > height) continue
+                val a = apps[i]
+                val running = a.hist == null
+                if (view == 3) {
+                    c.drawRoundRect(r, rad, rad, rowFill)
+                    val th = r.height() - context.dp(10)
+                    val tr = RectF(r.left + context.dp(5), r.top + context.dp(5), r.left + context.dp(5) + th, r.bottom - context.dp(5))
+                    drawPicture(c, i, tr, rad * 0.6f)
+                    val tx = tr.right + context.dp(14)
+                    val avail = r.right - tx - context.dp(14)
+                    val name = a.hist?.title ?: GameTitle.titles[a.pkg] ?: Apps.label(context, a.pkg)
+                    c.drawText(TextUtils.ellipsize(name, listName, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() - context.dp(2), listName)
+                    val sub = (if (running) "▶ " else "") + Apps.label(context, a.pkg)
+                    listSub.color = if (running) pal.primary else pal.onSurfaceVariant
+                    c.drawText(TextUtils.ellipsize(sub, listSub, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() + listSub.textSize + context.dp(2), listSub)
+                    if (running) c.drawRoundRect(r, rad, rad, runEdge)
+                } else {
+                    drawPicture(c, i, r, rad)
+                    if (i != cur) { dim.color = 0x55000000; c.drawRoundRect(r, rad, rad, dim) }
+                    if (running) { c.drawRoundRect(r, rad, rad, runEdge); playMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat())) }
+                }
+                if (i == cur && marked) {
+                    val g = context.dp(5).toFloat()
+                    val o = RectF(r).apply { inset(-g, -g) }
+                    if (pal.focusCorners) drawMark(c, i, o, rad + g) else c.drawRoundRect(o, rad + g, rad + g, edge)
+                }
+            }
+        }
+
         private fun drawConsole(c: Canvas) {
+            if (view >= 2) { drawTiles(c); return }
             val order = apps.indices.sortedByDescending { abs(it - pos) }
             val rr = context.dp(26).toFloat()
             val selPkg = apps.getOrNull(Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0)))?.pkg
@@ -1588,8 +1782,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 // the others lean back a little (cover flow)
                 val d = i - pos
                 c.save()
-                if (!near) {
-                    camera.save(); camera.rotateY(if (d > 0) -24f else 24f); camera.getMatrix(tilt); camera.restore()
+                if (!near && view == 1) {
+                    camera.save(); camera.rotateY(if (d > 0) -52f else 52f); camera.getMatrix(tilt); camera.restore()
                     tilt.preTranslate(-r.centerX(), -r.centerY()); tilt.postTranslate(r.centerX(), r.centerY())
                     c.concat(tilt)
                 }
@@ -1628,6 +1822,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawRect(r, dim)
                 }
                 c.restore()
+                // running now: a thin frame in the design's colour around the card
+                if (hist == null) c.drawRoundRect(r, rr * scale, rr * scale, runEdge)
                 // running now (a live task, not just history): a play mark in the upper left corner, in the design's colour
                 if (hist == null) {
                     val ps = (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat())
@@ -1795,6 +1991,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         private var downX = 0f
         private var downY = 0f
         private var downPos = 0f
+        private var downScroll = 0f
         private var mode = 0 // 0 undecided, 1 scrolling, 2 swiping a card up
         private var lift = 0f
         private var liftIndex = -1
@@ -1812,14 +2009,18 @@ class OwnSwitcher(private val svc: HugminnService) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel()
                     downX = e.x; downY = e.y; downPos = pos; mode = 0
-                    liftIndex = apps.indices.firstOrNull { frame(it).first.contains(e.x, e.y) } ?: -1
+                    liftIndex = if (vertical) -1 else apps.indices.firstOrNull { frame(it).first.contains(e.x, e.y) } ?: -1
+                    downScroll = scrollY
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.x - downX
                     val dy = e.y - downY
                     val slop = context.dp(10)
                     if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) mode = if (abs(dy) > abs(dx) && dy < 0 && liftIndex >= 0) 2 else 1
-                    if (mode == 1 && apps.isNotEmpty()) {
+                    if (mode == 1 && vertical) {
+                        val max = ((tiles().maxOfOrNull { it.bottom } ?: 0f) + context.dp(12) - height).coerceAtLeast(0f)
+                        scrollAnim?.cancel(); scrollY = (downScroll - dy).coerceIn(0f, max); invalidate()
+                    } else if (mode == 1 && apps.isNotEmpty()) {
                         pos = (downPos - dx / pitch()).coerceIn(-0.3f, apps.size - 0.7f)
                         invalidate()
                     } else if (mode == 2) {
@@ -1829,8 +2030,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     when (mode) {
-                        0 -> if (e.actionMasked == MotionEvent.ACTION_UP) apps.indices.firstOrNull { frame(it).first.contains(e.x, e.y) }?.let(onTap)
-                        1 -> onScroll(Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0)))
+                        0 -> if (e.actionMasked == MotionEvent.ACTION_UP) apps.indices.firstOrNull { (if (vertical) tileRect(it) else frame(it).first)?.contains(e.x, e.y) == true }?.let(onTap)
+                        1 -> if (!vertical) onScroll(Math.round(pos).coerceIn(0, (apps.size - 1).coerceAtLeast(0)))
                         2 -> {
                             val i = liftIndex
                             if (-lift > height * 0.18f && i >= 0) onSwipeUp(i)
