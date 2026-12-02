@@ -410,7 +410,8 @@ object EmuShortcuts {
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
             val act = names.entries.firstOrNull { it.value == o.optString("input") }?.key ?: continue
-            val k = s[act] ?: continue
+            // not among the eight (rewind): empty until the Control Center's slot window
+            val k = s[act] ?: run { o.put("assignment", JSONObject().put("type", "none")); null } ?: continue
             val a = JSONObject(tpl.toString()).put("keyCode", k[1]).put("modifierKeyCode", sel)
             o.put("assignment", a)
             done += act

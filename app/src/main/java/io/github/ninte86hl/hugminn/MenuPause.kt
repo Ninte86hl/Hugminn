@@ -10,7 +10,7 @@ import android.view.KeyEvent
  */
 object MenuPause {
     fun isFor(pkg: String) = pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") ||
-        pkg.startsWith("xyz.nethersx2") || M64Layer.isArmsx(pkg)
+        pkg.startsWith("xyz.nethersx2") || M64Layer.isArmsx(pkg) || pkg.startsWith("me.magnum.melond")
 
     @Volatile var pausedPkg: String? = null
         private set
