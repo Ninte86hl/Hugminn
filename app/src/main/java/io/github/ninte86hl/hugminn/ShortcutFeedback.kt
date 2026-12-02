@@ -230,10 +230,9 @@ object ShortcutFeedback {
         // only the most important ones; slots and the emulator menu come later in the Control Center
         val text = when (a) {
             // the emulator's own slot number isn't known to Hugminn: only the direction
-            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; t("▶  Nächster Speicherplatz", "▶  Next save slot") }
-            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; t("◀  Vorheriger Speicherplatz", "◀  Previous save slot") }
-            Hotkeys.Act.SPEED_UP -> t("⏫  Schneller", "⏫  Faster")
-            Hotkeys.Act.SPEED_DOWN -> t("⏬  Langsamer", "⏬  Slower")
+            // slots and speed: with the Control Center's slot window (EmuShortcuts.core)
+            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; return }
+            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; return }
             Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
             Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
             // closing: the short picture until the launcher is back (or a sign when that's off)
@@ -251,7 +250,7 @@ object ShortcutFeedback {
             Hotkeys.Act.FAST -> if (isFast(pkg)) t("⏩  Vorspulen an", "⏩  Fast forward on") else t("▶  Normale Geschwindigkeit", "▶  Normal speed")
             Hotkeys.Act.PAUSE -> { val p = paused[pkg] != true; paused[pkg] = p; if (p) t("⏸  Pause", "⏸  Paused") else t("▶  Weiter", "▶  Resumed") }
             Hotkeys.Act.RESET -> { paused[pkg] = false; t("↺  Neustart", "↺  Reset") }
-            Hotkeys.Act.REWIND -> t("⏪  Zurückspulen", "⏪  Rewind")
+            Hotkeys.Act.REWIND -> return
             else -> return
         }
         Notice.show(svc, text, corner = true, ms = 1400)

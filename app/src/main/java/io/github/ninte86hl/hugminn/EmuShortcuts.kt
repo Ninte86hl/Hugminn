@@ -20,7 +20,16 @@ object EmuShortcuts {
     private val west get() = if (Glyphs.nintendoLayout()) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
 
     /** Hugminn's standard: Select + a button for everything. */
-    fun standard(): Map<Hotkeys.Act, IntArray> = mapOf(
+    /**
+     * What Hugminn sets for now: saving, loading, closing, pause, reset, menu, FPS and fast forward. Slots, speed and
+     * rewind come with the Control Center's slot window; until then the emulators keep their own for those.
+     */
+    val core = setOf(Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.EXIT, Hotkeys.Act.PAUSE, Hotkeys.Act.RESET,
+        Hotkeys.Act.MENU, Hotkeys.Act.FPS, Hotkeys.Act.FAST)
+
+    fun standard(): Map<Hotkeys.Act, IntArray> = all().filterKeys { it in core }
+
+    private fun all(): Map<Hotkeys.Act, IntArray> = mapOf(
         Hotkeys.Act.MENU to intArrayOf(sel, north),
         Hotkeys.Act.EXIT to intArrayOf(sel, start),
         Hotkeys.Act.SAVE to intArrayOf(sel, KeyEvent.KEYCODE_BUTTON_R1),
@@ -74,7 +83,7 @@ object EmuShortcuts {
         val s = standard()
         val m = LinkedHashMap<String, String>()
         m["input_enable_hotkey_btn"] = "\"${raValue(sel)}\""
-        raNames.forEach { (act, key) -> m[key] = "\"${raValue(s.getValue(act)[1])}\"" }
+        raNames.forEach { (act, key) -> s[act]?.let { m[key] = "\"${raValue(it[1])}\"" } }
         m["input_hold_fast_forward_btn"] = "\"nul\""
         m["input_fps_toggle_btn"] = "\"nul\""
         m["input_slowmotion_btn"] = "\"nul\""
@@ -114,7 +123,7 @@ object EmuShortcuts {
     private fun dolLines(text: String): Map<String, String> {
         val axes = text.contains("`Axis 2") || text.contains("`Axis 1")
         val s = standard()
-        return dolNames.entries.associate { (act, key) ->
+        return dolNames.entries.filter { it.key in s }.associate { (act, key) ->
             val k = s.getValue(act)
             key to "@(${dolName(k[0], axes)}+`${dolName(k[1], axes)}`)"
         }
@@ -138,7 +147,7 @@ object EmuShortcuts {
         val s = standard()
         val m = LinkedHashMap<String, String>()
         m["hotkey_enable"] = azValue(text, sel)
-        azNames.forEach { (act, key) -> m[key] = azValue(text, s.getValue(act)[1]) }
+        azNames.forEach { (act, key) -> s[act]?.let { m[key] = azValue(text, it[1]) } }
         return m
     }
 
@@ -158,7 +167,7 @@ object EmuShortcuts {
             t = if (re.containsMatchIn(t)) t.replace(re, line) else t.replace("</map>", "    $line\n</map>")
         }
         val done = HashSet<Hotkeys.Act>()
-        armsxNames.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act }
+        armsxNames.filterKeys { it in s }.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act }
         // its other shortcuts: the ones Hugminn knows set to its scheme, the rest freed where they'd clash
         // every combination of Hugminn's scheme counts as taken (Select + A is the pause even where ARMSX has none:
         // ARMSX3's own "close game" there would end the game instead)
@@ -178,7 +187,7 @@ object EmuShortcuts {
         }
         // the D-pad is a hat ARMSX can't combine with Select: slot cycling and slow-down on keys of their own,
         // which Hugminn presses for Select + → / ↓ (M64Layer.armsxKeys)
-        Regex("<int name=\"pad\\.([a-z0-9_]+)\\.keycode\" ").findAll(t).map { it.groupValues[1] }.toList().forEach { n ->
+        if (false) Regex("<int name=\"pad\\.([a-z0-9_]+)\\.keycode\" ").findAll(t).map { it.groupValues[1] }.toList().forEach { n ->
             val act = EmuConfig.actOfName(n)
             M64Layer.armsxKeys[act]?.let { k -> setInt("pad.$n.keycode", k); setInt("pad.$n.keycode.mod", 0); done += act!! }
         }
@@ -211,7 +220,7 @@ object EmuShortcuts {
         Glyphs.note("kürzel: $pkg – eigene Hotkeys in der Datei: " + Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).joinToString(", ") { it.groupValues[1] })
         sure.forEach { (act, n) -> if (act !in names.values) names[n] = act }
         // DuckStation's slot choice (named so in its menu: Select Next / Previous Save Slot), if not in the file yet
-        if (!nether) mapOf(Hotkeys.Act.SLOT to "SelectNextSaveStateSlot", Hotkeys.Act.SLOT_PREV to "SelectPreviousSaveStateSlot")
+        if (false) mapOf(Hotkeys.Act.SLOT to "SelectNextSaveStateSlot", Hotkeys.Act.SLOT_PREV to "SelectPreviousSaveStateSlot")
             .forEach { (act, n) -> if (act !in names.values) names[n] = act }
         // the D-pad as its axes, the way the file writes it
         fun bind(code: Int) = when (code) {
@@ -224,12 +233,13 @@ object EmuShortcuts {
         val s = standard()
         var t = text
         names.forEach { (n, act) ->
-            val value = "$dev/Button$sel &amp; $dev/${bind(s.getValue(act)[1])}"
+            val k = s[act] ?: return@forEach
+            val value = "$dev/Button$sel &amp; $dev/${bind(k[1])}"
             val re = Regex("(<set name=\"Hotkeys/${Regex.escape(n)}\">)(.*?)(</set>)", RegexOption.DOT_MATCHES_ALL)
             t = if (re.containsMatchIn(t)) t.replace(re) { m -> m.groupValues[1] + "\n        <string>$value</string>\n    " + m.groupValues[3] }
             else t.replace("</map>", "    <set name=\"Hotkeys/$n\">\n        <string>$value</string>\n    </set>\n</map>")
         }
-        return t to names.values.toSet()
+        return t to names.values.filter { it in core }.toSet()
     }
 
     // ---- PPSSPP (controls.ini, [ControlMapping] "Save State = 10-109:10-103") ----
@@ -268,7 +278,8 @@ object EmuShortcuts {
             ?: run { lines += ""; lines += "[ControlMapping]"; lines.lastIndex }
         names.forEach { (act, n) ->
             // slots also on a keyboard key (device 1), which Hugminn presses for Select + D-pad (M64Layer)
-            val line = "$n = $dev-$sel:${bind(s.getValue(act)[1])}" + (M64Layer.ppKeys[act]?.let { ",1-$it" } ?: "")
+            val k = s[act] ?: return@forEach
+            val line = "$n = $dev-$sel:${bind(k[1])}" + ""
             // one line per name (PPSSPP may have written one of its own beside Hugminn's)
             // exactly this name ("Pause" is not "Pause (no menu)")
             fun isIt(l: String) = l.contains('=') && l.substringBefore('=').trim() == n
@@ -278,7 +289,7 @@ object EmuShortcuts {
         }
         // Hugminn's fast forward switches (the held one would hang on R2 alone)
         lines.indexOfFirst { it.trim().startsWith("Fast-forward ") || it.trim().startsWith("Fast-forward=") }.takeIf { it >= 0 }?.let { lines[it] = "Fast-forward = " }
-        return lines.joinToString("\n") to names.keys
+        return lines.joinToString("\n") to names.keys.filter { it in core }.toSet()
     }
 
     // ---- Flycast (mappings/<controller>.cfg: buttons held together under [combo]) ----
@@ -293,7 +304,7 @@ object EmuShortcuts {
         // Flycast's combinations don't fire: each function gets a key the handheld doesn't have (F1…),
         // Hugminn turns Select + button into it while Flycast is in front (M64Layer)
         run {
-            val hidden = M64Layer.flyKeys.values.map { "$it" }.toSet()
+            val hidden = M64Layer.flyKeys.filterKeys { it in core }.values.map { "$it" }.toSet()
             lines.removeAll { l -> l.trim().startsWith("bind") && l.substringAfter('=', "").trim().substringBefore(':') in hidden }
             // old combinations of Hugminn's (earlier versions) gone, the rest renumbered
             val c = lines.indexOfFirst { it.trim() == "[combo]" }
@@ -303,7 +314,7 @@ object EmuShortcuts {
                 while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
             }
             val d = lines.indexOfFirst { it.trim() == "[digital]" }
-            names.forEach { (act, name) -> M64Layer.flyKeys[act]?.let { lines.add(d + 1, "bind = $it:$name") } }
+            names.forEach { (act, name) -> M64Layer.flyKeys.filterKeys { it in core }[act]?.let { lines.add(d + 1, "bind = $it:$name") } }
         }
         // the game's own buttons back where a function had taken their place (D-pad, face buttons, Start):
         // Flycast's usual layout for an Android controller, only for what has no button now
@@ -322,7 +333,7 @@ object EmuShortcuts {
         val d = lines.indexOfFirst { it.trim() == "[digital]" }
         var k = 0; var i = d + 1
         while (i < lines.size && !lines[i].trim().startsWith("[")) { if (lines[i].trim().startsWith("bind")) { lines[i] = "bind$k = " + lines[i].substringAfter('=').trim(); k++ }; i++ }
-        return lines.joinToString("\n") to names.keys
+        return lines.joinToString("\n") to names.keys.filter { it in core }.toSet()
     }
 
     // ---- melonDS / WatermelonDS (controller_config.json; a chord copied from one it already has) ----
@@ -345,7 +356,8 @@ object EmuShortcuts {
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
             val act = names.entries.firstOrNull { it.value == o.optString("input") }?.key ?: continue
-            val a = JSONObject(tpl.toString()).put("keyCode", s.getValue(act)[1]).put("modifierKeyCode", sel)
+            val k = s[act] ?: continue
+            val a = JSONObject(tpl.toString()).put("keyCode", k[1]).put("modifierKeyCode", sel)
             o.put("assignment", a)
             done += act
         }
@@ -509,7 +521,7 @@ object EmuShortcuts {
         }
         val ver = Regex("(?m)^\\s*version\\s*=\\s*(\\d+)").find(ctrl)?.groupValues?.get(1) ?: "3"
         val names = EmuConfig.flyNames
-        val binds = M64Layer.flyKeys.entries.mapIndexedNotNull { i, (act, key) -> names[act]?.let { "bind$i = $key:$it" } }
+        val binds = M64Layer.flyKeys.filterKeys { it in core }.entries.mapIndexedNotNull { i, (act, key) -> names[act]?.let { "bind$i = $key:$it" } }
         val text = (listOf("[combo]", "", "[digital]") + binds + listOf("", "[emulator]", "dead_zone = 10", "mapping_name = Virtual",
             "rumble_power = 100", "saturation = 100", "version = $ver", "")).joinToString("\n")
         val tmp = java.io.File(ctx.cacheDir, "fly-virtual.tmp")
