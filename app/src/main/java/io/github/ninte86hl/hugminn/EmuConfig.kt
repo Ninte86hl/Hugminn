@@ -308,10 +308,11 @@ object EmuConfig {
     fun actOfName(n0: String): Hotkeys.Act? {
         val n = n0.lowercase().replace(" ", "").replace("_", "").replace("-", "")
         return when {
+            // slot choice first: "Select Previous Save State Slot" is no saving ("Save State and Select Next Slot" is)
+            ("next" in n || "increase" in n || "cycle" in n) && "slot" in n && !n.startsWith("save") -> Hotkeys.Act.SLOT
+            ("prev" in n || "decrease" in n) && "slot" in n -> Hotkeys.Act.SLOT_PREV
             "load" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.LOAD
             "save" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.SAVE
-            ("next" in n || "increase" in n || "cycle" in n) && "slot" in n -> Hotkeys.Act.SLOT
-            ("prev" in n || "decrease" in n) && "slot" in n -> Hotkeys.Act.SLOT_PREV
             "fastforward" in n || "turbo" in n || "framelimit" in n -> Hotkeys.Act.FAST
             "increase" in n && "speed" in n -> Hotkeys.Act.SPEED_UP
             "decrease" in n && "speed" in n -> Hotkeys.Act.SPEED_DOWN
