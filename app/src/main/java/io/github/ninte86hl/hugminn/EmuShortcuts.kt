@@ -206,14 +206,14 @@ object EmuShortcuts {
         val sure = mapOf(
             Hotkeys.Act.SAVE to "Quick Save", Hotkeys.Act.LOAD to "Quick Load",
             Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward",
-        ) + (if (nether) mapOf(Hotkeys.Act.PAUSE to "TogglePause") else emptyMap()) // DuckStation on Android has no pause of its own (its menu pauses)
+        ) // the pause is Hugminn's own through the menu (MenuPause): its "pause" entries open the menu, so they're the menu
         val names = LinkedHashMap<String, Hotkeys.Act>()
         // one entry per action: never a numbered one ("… Slot 3"), and "… Selected Slot" before any other
         Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).map { it.groupValues[1] }
             .filterNot { it.trim().last().isDigit() }
             .sortedBy { val l = it.lowercase().replace(" ", ""); if ("selected" in l) 0 else if ("slowmotion" in l || "hold" in l) 2 else 1 }
             .forEach { n ->
-            val act = EmuConfig.actOfName(n) ?: return@forEach
+            val act = EmuConfig.actOfName(n)?.let { if (it == Hotkeys.Act.PAUSE) Hotkeys.Act.MENU else it } ?: return@forEach
             // closing and the FPS stay Hugminn's own
             if (act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in names.values) names[n] = act
         }
