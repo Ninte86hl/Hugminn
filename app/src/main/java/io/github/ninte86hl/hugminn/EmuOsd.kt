@@ -36,6 +36,20 @@ object EmuOsd {
         lines.joinToString("\n")
     }
 
+    /** Lines already in the file set ("key = value" or "key=value", as written there); nothing added. */
+    private fun lines(vararg kv: Triple<String, String, String>) = { text: String, show: Boolean ->
+        text.split('\n').joinToString("\n") { l ->
+            val k = l.substringBefore('=').trim()
+            val hit = kv.firstOrNull { it.first == k } ?: return@joinToString l
+            val sep = if (l.substringBefore('=').endsWith(' ')) " = " else "="
+            k + sep + (if (show) hit.third else hit.second)
+        }
+    }
+
+    /** A file of the emulator's, wherever it keeps it (first found). Blocking (root). */
+    private fun find(pkg: String, name: String): String? =
+        Root.execLong("find /storage/emulated/0/Android/data/$pkg /data/data/$pkg -name '$name' 2>/dev/null | head -1")?.trim()?.ifEmpty { null }
+
     private fun xmlBool(key: String) = { text: String, show: Boolean ->
         val line = "<boolean name=\"$key\" value=\"$show\" />"
         val re = Regex("<boolean name=\"${Regex.escape(key)}\" value=\"(true|false)\" ?/>")
@@ -48,11 +62,18 @@ object EmuOsd {
         pkg.startsWith("org.ppsspp") -> EmuConfig.controlsPath(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/ppsspp.ini", ini("General", "NotificationPos", "-1", "4")) }
         pkg.startsWith("com.github.stenzek.duckstation") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("Display/ShowOSDMessages"))
         pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("EmuCore/GS/OsdShowMessages"))
+        // ARMSX2 (PCSX2): its indicators (fast forward, pause …) and messages
+        pkg.startsWith("com.armsx2") -> find(pkg, "PCSX2-Android.ini")?.let { Target(it, lines(
+            Triple("OsdShowIndicators", "false", "true"), Triple("OsdMessagesPos", "0", "1"))) }
+        // Eden: its FPS counter (Hugminn's own instead)
+        pkg.startsWith("dev.eden") -> find(pkg, "config.ini")?.let { Target(it, lines(
+            Triple("show_fps\\default", "false", "true"), Triple("show_fps", "false", "true"))) }
         else -> null
     }
 
     /** Whether Hugminn can switch this emulator's own messages. */
-    fun supported(pkg: String) = listOf("com.retroarch", "org.dolphinemu", "org.ppsspp", "com.github.stenzek.duckstation", "xyz.aethersx2", "xyz.nethersx2").any { pkg.startsWith(it) }
+    fun supported(pkg: String) = listOf("com.retroarch", "org.dolphinemu", "org.ppsspp", "com.github.stenzek.duckstation", "xyz.aethersx2", "xyz.nethersx2",
+        "com.armsx2", "dev.eden").any { pkg.startsWith(it) }
 
     /** What Hugminn last set: true = the emulator shows its messages, false = off, null = never changed. */
     fun shown(ctx: Context, pkg: String): Boolean? = prefs(ctx).let { if (it.contains("osd_$pkg")) it.getBoolean("osd_$pkg", true) else null }
