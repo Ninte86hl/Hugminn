@@ -34,7 +34,7 @@ object DolphinMenu {
     }
 
     /** Any entry of the menu visible: it's open. */
-    private fun open(svc: HugminnService, pkg: String) = ids.keys.any { find(svc, pkg, it) != null }
+    fun open(svc: HugminnService, pkg: String) = ids.keys.any { find(svc, pkg, it) != null }
 
     /** For the report: the menu's entries (id · text) as Dolphin shows them. */
     private fun dump(svc: HugminnService, pkg: String): String {
