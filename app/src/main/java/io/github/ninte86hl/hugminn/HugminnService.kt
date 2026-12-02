@@ -472,6 +472,8 @@ class HugminnService : AccessibilityService() {
         val ev = Glyphs.logical(event)
         return try {
             when {
+                // the "game still open" question (may sit on the other screen, which gets no keys of its own)
+                LaunchGuard.asking -> LaunchGuard.onKey(ev)
                 comboMode -> comboKey(ev)
                 controlCenter.isOpen -> controlCenter.onKey(ev)
                 own.isOpen -> own.onKey(ev)
