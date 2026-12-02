@@ -421,6 +421,10 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putInt("switcherArt", v).apply()
 
     /** Console switcher: the last picture of the game small in the corner. */
+    /** RetroArch closes at once, without waiting for it to save (own risk: in-game saves since the last save can be lost). */
+    var raFastQuit: Boolean
+        get() = p.getBoolean("raFastQuit", false)
+        set(v) = p.edit().putBoolean("raFastQuit", v).apply()
     var switcherLastShot: Boolean
         get() = p.getBoolean("switcherLastShot", false)
         set(v) = p.edit().putBoolean("switcherLastShot", v).apply()

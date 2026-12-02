@@ -202,13 +202,14 @@ object ShortcutFeedback {
         }.getOrDefault(false)
         if (!moved) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
         Glyphs.note("beenden: ${if (moved) "$home nach vorne (Task $task)" else "Home"}")
-        val wait = 2_500L
+        val fastRa = RetroArch.isRa(pkg) && svc.prefs.raFastQuit
+        val wait = if (fastRa) 300L else 2_500L
         Glyphs.note("beenden: Home, $pkg wird in ${wait / 1000.0} s im Hintergrund geschlossen")
         svc.ui.postDelayed({
-            if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) == pkg) { Glyphs.note("beenden: $pkg ist wieder vorne – bleibt offen"); return@postDelayed }
+            if (!fastRa && svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) == pkg) { Glyphs.note("beenden: $pkg ist wieder vorne – bleibt offen"); return@postDelayed }
             Thread {
                 // RetroArch with a game (a core loaded): its in-game saves need a few seconds more; its menu alone doesn't
-                if (RetroArch.isRa(pkg) && GameTitle.raCore(pkg)) { Glyphs.note("beenden: RetroArch mit Spiel – 4 s mehr zum Speichern"); Thread.sleep(4_000) }
+                if (!fastRa && RetroArch.isRa(pkg) && GameTitle.raCore(pkg)) { Glyphs.note("beenden: RetroArch mit Spiel – 4 s mehr zum Speichern"); Thread.sleep(4_000) }
                 Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000)
                 Glyphs.note("beenden: $pkg geschlossen")
             }.start()

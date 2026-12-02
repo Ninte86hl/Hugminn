@@ -461,7 +461,7 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun raQuit(a: RecentApp, fallback: Boolean = false) {
         // RetroArch without a game (no core loaded): nothing to save – closed at once like any other app
         Thread {
-            val game = runCatching { GameTitle.raCore(a.pkg) }.getOrDefault(true)
+            val game = !svc.prefs.raFastQuit && runCatching { GameTitle.raCore(a.pkg) }.getOrDefault(true)
             svc.ui.post {
                 if (game) raQuitGame(a, fallback)
                 else {
