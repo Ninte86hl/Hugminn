@@ -86,18 +86,6 @@ jobs:
             hugminn.apk
           body_path: release-notes.md
 
-      - name: Remove older test builds (only the newest one stays)
-        if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName --jq '.[].tagName' | while read -r tag; do
-            case "$tag" in
-              test-v${{ steps.ver.outputs.name }}) ;;
-              test-*) gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag ;;
-            esac
-          done
-
       - name: Name the test APK by its version
         if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
         run: cp hugminn.apk "hugminn_test_v${{ steps.ver.outputs.name }}.apk"
@@ -118,3 +106,13 @@ jobs:
             obtainium-test.json
           body: |
             Test build ${{ steps.ver.outputs.name }} from the `test` branch, with diagnostic tools (feedback upload, input and LED tests).
+
+      - name: Remove older test builds (the newest three stay; after publishing, never before)
+        if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.tag_name | startswith("test-")) | "\(.created_at) \(.tag_name)"' \
+            | sort -r | tail -n +4 | while read -r _ tag; do
+              gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+            done
