@@ -49,7 +49,8 @@ object GameTitle {
             val open = fromOpenFiles(pkg, d)
             // an emulator that keeps its game open and has none open now: in its menus, no game
             // its own menus on screen (game list, start screen): no game – whatever it played before
-            val menu = CocoonArt.inMenu(svc, pkg) == true
+            // RetroArch: menu and game are one screen – a game runs only while a core is loaded
+            val menu = CocoonArt.inMenu(svc, pkg) == true || (pkg.startsWith("com.retroarch") && !raCore(pkg).also { d.append("  RetroArch-Core geladen: ").append(it).append('\n') })
             val title = if (menu) null.also { d.append("  (im eigenen Menü: ").append(svc.activityOf[pkg]).append(")\n") }
                 else if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
                 else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
@@ -108,6 +109,10 @@ object GameTitle {
         return games.firstOrNull()?.let { lastRom = it; fromPath(it) }
     }
 
+    /** RetroArch has a core (and so a game) loaded: a libretro library in its memory. */
+    private fun raCore(pkg: String): Boolean =
+        Root.execLong("grep -c '_libretro' /proc/\$(pidof -s ${Root.quote(pkg)})/maps 2>/dev/null", 3_000)?.trim()?.toIntOrNull()?.let { it > 0 } ?: true
+
     /** The file name of the game the emulator itself last started ("…_LastPlayed" times in its settings, as Eden keeps them). */
     private fun lastStarted(pkg: String): String? {
         val out = Root.execLong("grep -h '_LastPlayed' /data/data/$pkg/shared_prefs/*.xml 2>/dev/null", 3_000) ?: return null
@@ -120,7 +125,7 @@ object GameTitle {
     @Volatile private var openChecked = false
     private val learnedOpen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val keepsOpen = listOf("org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds",
-        "org.dolphinemu", "com.github.stenzek.duckstation", "com.armsx2", "dev.eden", "org.yuzu", "org.sudachi")
+        "org.dolphinemu", "com.github.stenzek.duckstation", "com.armsx2", "dev.eden", "org.yuzu", "org.sudachi", "org.ppsspp")
 
     /** Emulators that keep the running game's file open: none open means no game (still in their menus). */
     fun holdsOpen(pkg: String) = pkg in learnedOpen || keepsOpen.any { pkg.startsWith(it) }
