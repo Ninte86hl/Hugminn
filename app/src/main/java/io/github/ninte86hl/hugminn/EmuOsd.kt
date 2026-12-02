@@ -58,13 +58,18 @@ object EmuOsd {
 
     private fun target(ctx: Context, pkg: String): Target? = when {
         pkg.startsWith("com.retroarch") -> EmuConfig.path(ctx, pkg)?.let { Target(it, cfg("video_font_enable")) }
-        pkg.startsWith("org.dolphinemu") -> EmuConfig.path(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/GFX.ini", ini("Settings", "OnScreenDisplayMessages", "False", "True")) }
+        // Dolphin keeps it in Dolphin.ini [Interface] (the file may not exist yet: it's made)
+        pkg.startsWith("org.dolphinemu") -> EmuConfig.path(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/Dolphin.ini", ini("Interface", "OnScreenDisplayMessages", "False", "True")) }
         pkg.startsWith("org.ppsspp") -> EmuConfig.controlsPath(ctx, pkg)?.let { Target(it.substringBeforeLast('/') + "/ppsspp.ini", ini("General", "NotificationPos", "-1", "4")) }
         pkg.startsWith("com.github.stenzek.duckstation") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("Display/ShowOSDMessages"))
         pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> Target("/data/data/$pkg/shared_prefs/${pkg}_preferences.xml", xmlBool("EmuCore/GS/OsdShowMessages"))
         // ARMSX2 (PCSX2): its indicators (fast forward, pause …) and messages
-        pkg.startsWith("com.armsx2") -> find(pkg, "PCSX2-Android.ini")?.let { Target(it, lines(
-            Triple("OsdShowIndicators", "false", "true"), Triple("OsdMessagesPos", "0", "1"))) }
+        // ARMSX1/2/3: their settings as JSON in one preference (global and per game): messages, speed and FPS off
+        M64Layer.isArmsx(pkg) -> Target("/data/data/$pkg/shared_prefs/ARMSX2.xml") { text, show ->
+            text.replace(Regex("&quot;(osdShowMessages|osdShowSpeed|osdShowFps)&quot;:(true|false)")) { m ->
+                "&quot;${m.groupValues[1]}&quot;:" + (if (show && m.groupValues[1] == "osdShowMessages") "true" else "false")
+            }
+        }
         // Eden: its FPS counter (Hugminn's own instead)
         pkg.startsWith("dev.eden") -> find(pkg, "config.ini")?.let { Target(it, lines(
             Triple("show_fps\\default", "false", "true"), Triple("show_fps", "false", "true"))) }
@@ -73,7 +78,7 @@ object EmuOsd {
 
     /** Whether Hugminn can switch this emulator's own messages. */
     fun supported(pkg: String) = listOf("com.retroarch", "org.dolphinemu", "org.ppsspp", "com.github.stenzek.duckstation", "xyz.aethersx2", "xyz.nethersx2",
-        "com.armsx2", "dev.eden").any { pkg.startsWith(it) }
+        "com.armsx", "com.nanodata.armsx", "dev.eden").any { pkg.startsWith(it) }
 
     /** What Hugminn last set: true = the emulator shows its messages, false = off, null = never changed. */
     fun shown(ctx: Context, pkg: String): Boolean? = prefs(ctx).let { if (it.contains("osd_$pkg")) it.getBoolean("osd_$pkg", true) else null }
@@ -121,13 +126,13 @@ object EmuOsd {
         val tg = target(ctx, pkg) ?: return t("Einstellungsdatei nicht gefunden.", "Settings file not found.")
         if (running(pkg)) { if (!stop) return "running"; Root.exec("am force-stop $pkg; sleep 0.5") }
         val f = EmuConfig.q(tg.file)
-        val b64 = Root.execLong("[ -r $f ] && { base64 -w 0 $f; echo; echo @@OK@@; } | tr -d '\\n'") ?: return t("Datei nicht lesbar.", "File not readable.")
+        val b64 = Root.execLong("if [ -e $f ]; then [ -r $f ] && { base64 -w 0 $f; echo; echo @@OK@@; } | tr -d '\\n'; else echo @@OK@@; fi") ?: return t("Datei nicht lesbar.", "File not readable.")
         if (!b64.contains("@@OK@@")) return t("Datei nicht lesbar: ", "File not readable: ") + tg.file
         val text = runCatching { String(android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT)) }.getOrElse { return it.toString() }
         val out = tg.edit(text, show)
         val tmp = java.io.File(ctx.cacheDir, "emu-osd.tmp")
         runCatching { tmp.writeText(out); tmp.setReadable(true, false) }.onFailure { return it.toString() }
-        val ok = Root.execLong("[ -e $f.hugminn-backup ] || cp -p $f $f.hugminn-backup; cat '${tmp.absolutePath}' > $f && echo OK")
+        val ok = Root.execLong("[ -e $f.hugminn-backup ] || [ ! -e $f ] || cp -p $f $f.hugminn-backup; cat '${tmp.absolutePath}' > $f && echo OK")
         if (ok?.contains("OK") != true) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
         prefs(ctx).edit().putBoolean("osd_$pkg", show).apply()
         return null
