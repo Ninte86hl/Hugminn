@@ -230,7 +230,13 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
         }
         // the game titles need a few more root calls: in the background, the list is shown at once
-        thread { runCatching { GameTitle.update(svc, data) }; svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
+        thread {
+            runCatching { GameTitle.update(svc, data) }
+            // closed apps stay in Android's list: those (and RetroArch without a game) lose the "running" mark
+            val names = Root.execLong("ps -A -o NAME", 5_000)?.lines()?.map { it.trim().substringBefore(':') }?.toSet()
+            val idle = if (names == null) emptySet() else res.map { it.pkg }.filter { p -> p !in names || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }.toSet()
+            svc.ui.post { carousel?.idle = idle }
+            svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
         diag = "Taskliste: ${starts.size} Tasks, ${res.size} Apps: ${res.joinToString { it.pkg }}" +
             (if (skipped.isNotEmpty()) "\nÜbergangen: ${skipped.distinct().joinToString()}" else "")
         return res
@@ -1591,6 +1597,9 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
         }
 
+        /** Apps in the list that aren't running any more (no play mark, no frame). */
+        var idle: Set<String> = emptySet()
+            set(v) { field = v; invalidate() }
         /** Which view: 0 carousel, 1 3D cover flow, 2 grid, 3 list (console style only). */
         var view = 0
             set(v) { field = v; scrollY = 0f; scrollFor = -1; invalidate() }
@@ -1720,7 +1729,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 val r = RectF(t[i]).apply { offset(0f, -scrollY) }
                 if (r.bottom < 0 || r.top > height) continue
                 val a = apps[i]
-                val running = a.hist == null
+                val running = a.hist == null && a.pkg !in idle
                 if (view == 3) {
                     c.drawRoundRect(r, rad, rad, rowFill)
                     val th = r.height() - context.dp(10)
@@ -1822,9 +1831,10 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 c.restore()
                 // running now: a thin frame in the design's colour around the card
-                if (hist == null) c.drawRoundRect(r, rr * scale, rr * scale, runEdge)
+                val running = hist == null && pkg !in idle
+                if (running) c.drawRoundRect(r, rr * scale, rr * scale, runEdge)
                 // running now (a live task, not just history): a play mark in the upper left corner, in the design's colour
-                if (hist == null) {
+                if (running) {
                     val ps = (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat())
                     val px = r.left + ps * 0.5f + context.dp(6); val py = r.top + ps * 0.5f + context.dp(6)
                     badgeRing.color = 0x99000000.toInt(); c.drawCircle(px, py, ps / 2, badgeRing)
