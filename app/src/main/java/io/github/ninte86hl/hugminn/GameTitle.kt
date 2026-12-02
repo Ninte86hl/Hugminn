@@ -11,13 +11,13 @@ import android.net.Uri
 object GameTitle {
     /** package → game title (only for apps where one was found). */
     @Volatile var titles: Map<String, String> = emptyMap()
+        private set
 
     /** The emulator shows its own menu: no game for it any more. */
     fun forget(pkg: String) {
         if (titles.containsKey(pkg)) titles = titles - pkg
         if (romPaths.containsKey(pkg)) romPaths = romPaths - pkg
     }
-        private set
 
     /** package → the game file (ROM path) the title came from, where one is known. */
     @Volatile var romPaths: Map<String, String> = emptyMap()
