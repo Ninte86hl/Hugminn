@@ -137,7 +137,8 @@ object ShortcutFeedback {
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         // Eden's side menu opens and closes with Back
         else if (DolphinMenu.isEden(pkg) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        else if (DolphinMenu.isEden(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
+        // the notice at once (the menu work behind the picture takes a moment)
+        else if (DolphinMenu.isEden(pkg) && a != Hotkeys.Act.FPS) { act(svc, pkg, a); DolphinMenu.run(svc, pkg, a, e, still = true, done = {}) {} }
         else act(svc, pkg, a, force = true)
         return true
     }
