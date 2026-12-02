@@ -638,7 +638,7 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
         }
-        // test builds: look for a newer test build now
+        // test builds: look for a newer test build now (it installs itself)
         val upd = runCatching { Class.forName("io.github.ninte86hl.hugminn.TestUpdate").let { c -> c.getMethod("checkNow", android.content.Context::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
         if (upd != null) link(hk, t("Jetzt nach Testversion suchen", "Look for a test build now"),
             t("Sucht die neueste Testversion und installiert sie, wenn sie neuer ist (sonst geschieht das jede Stunde von selbst).",
