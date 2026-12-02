@@ -148,7 +148,13 @@ object EmuOsd {
     }
 
     /** Is the emulator running (its settings can't be changed then)? Blocking (root). */
-    fun running(pkg: String) = !Root.exec("pidof $pkg").isNullOrBlank()
+    fun running(pkg: String): Boolean {
+        if (Root.exec("pidof $pkg").isNullOrBlank()) return false
+        // only a background service of it (no window, no game): it's closed for this
+        val act = Root.execLong("dumpsys activity activities | grep -c 'ActivityRecord{[^}]* $pkg/'")?.trim()?.toIntOrNull() ?: 1
+        if (act == 0) { Root.exec("am force-stop $pkg"); Glyphs.note("anzeige: $pkg lief nur im Hintergrund (ohne Fenster) – geschlossen"); return false }
+        return true
+    }
 
     /**
      * Messages on or off. [stop] ends a running emulator first (unsaved progress is lost – asked before).
