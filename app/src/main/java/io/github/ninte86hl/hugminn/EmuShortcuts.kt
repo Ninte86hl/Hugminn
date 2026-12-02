@@ -83,7 +83,8 @@ object EmuShortcuts {
         val s = standard()
         val m = LinkedHashMap<String, String>()
         m["input_enable_hotkey_btn"] = "\"${raValue(sel)}\""
-        raNames.forEach { (act, key) -> s[act]?.let { m[key] = "\"${raValue(it[1])}\"" } }
+        // the eight set, the others (slots, rewind) left empty until the Control Center's slot window
+        raNames.forEach { (act, key) -> m[key] = s[act]?.let { "\"${raValue(it[1])}\"" } ?: "\"nul\"" }
         m["input_hold_fast_forward_btn"] = "\"nul\""
         m["input_fps_toggle_btn"] = "\"nul\""
         m["input_slowmotion_btn"] = "\"nul\""
@@ -123,8 +124,9 @@ object EmuShortcuts {
     private fun dolLines(text: String): Map<String, String> {
         val axes = text.contains("`Axis 2") || text.contains("`Axis 1")
         val s = standard()
-        return dolNames.entries.filter { it.key in s }.associate { (act, key) ->
-            val k = s.getValue(act)
+        return dolNames.entries.associate { (act, key) ->
+            // not among the eight: empty for now
+            val k = s[act] ?: return@associate key to ""
             key to "@(${dolName(k[0], axes)}+`${dolName(k[1], axes)}`)"
         }
     }
@@ -179,6 +181,9 @@ object EmuShortcuts {
             if (act != null && act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in done && act in s) {
                 setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act
                 taken += s.getValue(act).toList()
+            } else if (act != null && act !in core) {
+                // slots, speed, rewind: empty until the Control Center's slot window
+                setInt("pad.$n.keycode", 0); setInt("pad.$n.keycode.mod", 0)
             } else {
                 val key = m.groupValues[2].toIntOrNull() ?: 0
                 val mod = Regex("<int name=\"pad\\.${Regex.escape(n)}\\.keycode\\.mod\" value=\"(-?\\d+)\"").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -232,6 +237,14 @@ object EmuShortcuts {
         }
         val s = standard()
         var t = text
+        // slots, speed, rewind of its own: empty until the Control Center's slot window
+        Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).map { it.groupValues[1] }.toList().forEach { n ->
+            val act = EmuConfig.actOfName(n) ?: return@forEach
+            if (act !in core && act != Hotkeys.Act.PAUSE) {
+                t = t.replace(Regex("\\s*<set name=\"Hotkeys/${Regex.escape(n)}\">.*?</set>", RegexOption.DOT_MATCHES_ALL), "")
+                Glyphs.note("kürzel: $pkg – $n geleert (kommt mit dem Slot-Fenster)")
+            }
+        }
         names.forEach { (n, act) ->
             val k = s[act] ?: return@forEach
             val value = "$dev/Button$sel &amp; $dev/${bind(k[1])}"
@@ -278,8 +291,8 @@ object EmuShortcuts {
             ?: run { lines += ""; lines += "[ControlMapping]"; lines.lastIndex }
         names.forEach { (act, n) ->
             // slots also on a keyboard key (device 1), which Hugminn presses for Select + D-pad (M64Layer)
-            val k = s[act] ?: return@forEach
-            val line = "$n = $dev-$sel:${bind(k[1])}" + ""
+            // not among the eight: the line left empty
+            val line = s[act]?.let { k -> "$n = $dev-$sel:${bind(k[1])}" } ?: "$n = "
             // one line per name (PPSSPP may have written one of its own beside Hugminn's)
             // exactly this name ("Pause" is not "Pause (no menu)")
             fun isIt(l: String) = l.contains('=') && l.substringBefore('=').trim() == n
