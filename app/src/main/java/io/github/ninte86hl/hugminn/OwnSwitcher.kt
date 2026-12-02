@@ -230,12 +230,15 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
         }
         // the game titles need a few more root calls: in the background, the list is shown at once
+        // just quit with Select+Start: no longer running, even while it is still being closed
+        val quitting = res.map { it.pkg }.filter { ShortcutFeedback.closing(it) }.toSet()
+        svc.ui.post { carousel?.idle = (carousel?.idle.orEmpty() + quitting) }
         thread {
-            runCatching { GameTitle.update(svc, data) }
-            // closed apps stay in Android's list: those (and RetroArch without a game) lose the "running" mark
-            val names = Root.execLong("ps -A -o NAME", 5_000)?.lines()?.map { it.trim().substringBefore(':') }?.toSet()
-            val idle = if (names == null) emptySet() else res.map { it.pkg }.filter { p -> p !in names || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }.toSet()
+            // closed apps stay in Android's list: those (and RetroArch without a game) lose the "running" mark – first, it's quick
+            val names = Root.exec("ps -A -o NAME", 3_000)?.lines()?.map { it.trim().substringBefore(':') }?.toSet()
+            val idle = if (names == null) quitting else quitting + res.map { it.pkg }.filter { p -> p !in names || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }
             svc.ui.post { carousel?.idle = idle }
+            runCatching { GameTitle.update(svc, data) }
             svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
         diag = "Taskliste: ${starts.size} Tasks, ${res.size} Apps: ${res.joinToString { it.pkg }}" +
             (if (skipped.isNotEmpty()) "\nÜbergangen: ${skipped.distinct().joinToString()}" else "")
