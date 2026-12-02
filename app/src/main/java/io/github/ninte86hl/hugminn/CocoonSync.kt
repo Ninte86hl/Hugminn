@@ -928,6 +928,8 @@ object CocoonArt {
         if (inMenu(svc, pkg) == false) needsFresh.add(pkg) else needsFresh.remove(pkg)
         if (inMenu(svc, pkg) == true) refreshColour(svc, pkg)
         Glyphs.note("bildschirm: $pkg → ${svc.activityOf[pkg]?.substringAfterLast('.')} (${when (inMenu(svc, pkg)) { true -> "Menü"; false -> "Spiel"; null -> "?" }})")
+        // in its own menu: the game it had before is gone at once (the switcher shows no old artwork for a moment)
+        if (inMenu(svc, pkg) == true) GameTitle.forget(pkg)
         kickSvc = svc
         svc.ui.removeCallbacks(kick)
         svc.ui.postDelayed(kick, 120)
