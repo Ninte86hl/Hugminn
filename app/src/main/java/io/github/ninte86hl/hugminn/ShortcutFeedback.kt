@@ -97,8 +97,9 @@ object ShortcutFeedback {
         if (!enabled(svc) || !inGame(svc, pkg) || M64Layer.active(svc, pkg)) return false
         val std = EmuShortcuts.standard()
         // ARMSX: its menu only opens with the shortcut – the same shortcut closes it again (like Back)
-        if (M64Layer.isArmsx(pkg) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true &&
-            armsxMenuOpen(svc, pkg).also { Glyphs.note("kürzel: ARMSX Menü offen=$it · Fenster ${svc.roots().map { r -> r.packageName }}") }) {
+        // Dolphin: likewise for its side menu (its own shortcut only opens it; pressed again it reached the menu)
+        if ((M64Layer.isArmsx(pkg) || DolphinMenu.isDolphin(pkg)) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true &&
+            (if (DolphinMenu.isDolphin(pkg)) DolphinMenu.open(svc, pkg) else armsxMenuOpen(svc, pkg)).also { Glyphs.note("kürzel: Menü offen=$it in $pkg") }) {
             ownSwallowed += c
             Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → Menü zu (Hugminn) in $pkg")
             svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
