@@ -126,8 +126,8 @@ object M64Layer {
 
     fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
         val apk = ctx.applicationInfo.sourceDir
-        val fifo = KeyInject.FIFO
-        val pid = KeyInject.PID
+        val fifo = KeyInject.fifo(ctx)
+        val pid = "$fifo.pid"
         injector.execute {
             val t0 = android.os.SystemClock.uptimeMillis()
             val r = runCatching {
@@ -135,7 +135,7 @@ object M64Layer {
                 // (about a second, once) – the pipe is only written while the reader is alive, so nothing blocks
                 Root.execNow("[ -p $fifo ] || mkfifo -m 600 $fifo; " +
                     "if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo pipe; " +
-                    "else (CLASSPATH='$apk' setsid app_process /system/bin ${KeyInject::class.java.name} serve >/dev/null 2>&1 &); " +
+                    "else (CLASSPATH='$apk' setsid app_process /system/bin ${KeyInject::class.java.name} serve $fifo >/dev/null 2>&1 &); " +
                     "sleep 1.2; if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo gestartet; " +
                     "else CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode 2>&1 | tail -n 1; fi; fi")
             }.getOrElse { it.toString() }
@@ -150,16 +150,20 @@ object M64Layer {
         val f = keysOf(pkg0)[act] ?: return false
         if (act == Hotkeys.Act.FAST) {
             fastOn = !fastOn
-            if (isFly(pkg0)) inject(svc, f, device, source, "tap", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
+            if (isFly(pkg0)) inject(svc, f, device, source, "tap0", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
             else inject(svc, f, device, source, if (fastOn) "down" else "up", "Test → Vorspulen ${if (fastOn) "an" else "aus"}")
-        } else inject(svc, f, device, source, "tap", "Test → $act")
+        } else inject(svc, f, device, source, if (isFly(pkg0)) "tap0" else "tap", "Test → $act")
         ShortcutFeedback.act(svc, svc.foregroundPkg ?: return true, act, if (act == Hotkeys.Act.FAST) fastOn else null)
         return true
     }
 
     /** Select + button → the hidden key. true = the key was used here (the game doesn't get it). */
+    @Volatile private var lastPkg: String? = null
+
     fun onKey(svc: HugminnService, e: KeyEvent): Boolean {
         val pkg = svc.foregroundPkg
+        // another emulator (or a new start): fast forward counts as off again
+        if (pkg != lastPkg) { lastPkg = pkg; fastOn = false }
         if (!active(svc, pkg) || !ShortcutFeedback.inGame(svc, pkg!!)) {
             fastOn = false
             if ((isM64(pkg) || isFly(pkg)) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
@@ -207,7 +211,7 @@ object M64Layer {
             if (act == Hotkeys.Act.FAST && isFly(pkg)) {
                 fastOn = !fastOn
                 ShortcutFeedback.act(svc, pkg!!, act, fastOn)
-                inject(svc, f, e.deviceId, e.source, "tap", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
+                inject(svc, f, e.deviceId, e.source, "tap0", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
                 return true
             }
             // fast forward: on with one press, off with the next (M64Plus AE runs it while its key is down)
@@ -217,7 +221,7 @@ object M64Layer {
                 inject(svc, f, e.deviceId, e.source, if (fastOn) "down" else "up", "Select + ${KeyEvent.keyCodeToString(c)} → Vorspulen ${if (fastOn) "an" else "aus"}")
                 return true
             }
-            inject(svc, f, e.deviceId, e.source, "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
+            inject(svc, f, e.deviceId, e.source, if (isFly(pkg)) "tap0" else "tap", "Select + ${KeyEvent.keyCodeToString(c)} → $act")
             ShortcutFeedback.act(svc, pkg!!, act)
             return true
         }
