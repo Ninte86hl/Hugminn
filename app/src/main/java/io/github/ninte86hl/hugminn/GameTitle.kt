@@ -110,7 +110,7 @@ object GameTitle {
     }
 
     /** RetroArch has a core (and so a game) loaded: a libretro library in its memory. */
-    private fun raCore(pkg: String): Boolean =
+    fun raCore(pkg: String): Boolean =
         Root.execLong("grep -c '_libretro' /proc/\$(pidof -s ${Root.quote(pkg)})/maps 2>/dev/null", 3_000)?.trim()?.toIntOrNull()?.let { it > 0 } ?: true
 
     /** The file name of the game the emulator itself last started ("…_LastPlayed" times in its settings, as Eden keeps them). */
