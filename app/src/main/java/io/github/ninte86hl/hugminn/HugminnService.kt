@@ -290,6 +290,14 @@ class HugminnService : AccessibilityService() {
                 if (level >= 0) Thread { runCatching { LedFx.battery(this@HugminnService, level * 100 / scale, charging) } }.start()
             }
         }, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        // the D-pad read by Hugminn's injector while Select is held (M64Plus AE, Flycast)
+        run {
+            val r = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: Intent) { M64Layer.hatPressed(this@HugminnService, i.getIntExtra("d", -1)) }
+            }
+            val f = android.content.IntentFilter("$packageName.HAT")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED) else registerReceiver(r, f)
+        }
         // monitor on USB-C (Retroid Connect TV): its tile only shows while one is connected
         if (ExternalDisplay.retroidSettings(this)) ExternalDisplay.watch(this)
         // own fan curve chosen last time keeps running
