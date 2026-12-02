@@ -50,6 +50,7 @@ object EmuShortcuts {
     /** Emulators whose file is changed as a whole (its earlier state kept as a copy and put back). */
     private fun whole(pkg: String): Int? = when {
         pkg.startsWith("com.armsx") || pkg.startsWith("com.nanodata.armsx") -> 3
+        pkg.startsWith("com.github.stenzek.duckstation") && EmuConfig.duckIni(pkg) != null -> 8
         pkg.startsWith("com.github.stenzek.duckstation") || pkg.startsWith("xyz.aethersx2") || pkg.startsWith("xyz.nethersx2") -> 4
         pkg.startsWith("org.ppsspp") -> 5
         pkg.startsWith("me.magnum.melond") -> 6
@@ -255,6 +256,44 @@ object EmuShortcuts {
             else t.replace("</map>", "    <set name=\"Hotkeys/$n\">\n        <string>$value</string>\n    </set>\n</map>")
         }
         return t to names.values.filter { it in core }.toSet()
+    }
+
+    // ---- DuckStation, newer versions (settings.ini, [Hotkeys] "SaveSelectedSaveState = <pad>/Back & <pad>/RightShoulder") ----
+
+    private fun duckIni(text: String): Pair<String, Set<Hotkeys.Act>>? {
+        val lines = text.split('\n').toMutableList()
+        // the controller's id, as its own pad lines have it
+        val dev = Regex("(?m)^\\w+\\s*=\\s*([0-9a-f]{16,})/").find(text)?.groupValues?.get(1)
+            ?: return null.also { why = "keine Controller-Zeile ([Pad1]) gefunden" }
+        fun name(code: Int) = when (code) {
+            KeyEvent.KEYCODE_BUTTON_A -> "A"; KeyEvent.KEYCODE_BUTTON_B -> "B"; KeyEvent.KEYCODE_BUTTON_X -> "X"; KeyEvent.KEYCODE_BUTTON_Y -> "Y"
+            KeyEvent.KEYCODE_BUTTON_L1 -> "LeftShoulder"; KeyEvent.KEYCODE_BUTTON_R1 -> "RightShoulder"
+            KeyEvent.KEYCODE_BUTTON_L2 -> "+LeftTrigger"; KeyEvent.KEYCODE_BUTTON_R2 -> "+RightTrigger"
+            KeyEvent.KEYCODE_BUTTON_START -> "Start"; KeyEvent.KEYCODE_BUTTON_SELECT -> "Back"
+            else -> null
+        }
+        val names = mapOf(
+            Hotkeys.Act.SAVE to "SaveSelectedSaveState", Hotkeys.Act.LOAD to "LoadSelectedSaveState",
+            Hotkeys.Act.FAST to "ToggleFastForward", Hotkeys.Act.MENU to "OpenPauseMenu", Hotkeys.Act.RESET to "Reset",
+        )
+        val s = standard()
+        var h = lines.indexOfFirst { it.trim() == "[Hotkeys]" }
+        if (h < 0) { lines += ""; lines += "[Hotkeys]"; h = lines.lastIndex }
+        // its other hotkeys: whatever stands for slots, speed, rewind goes (until the Control Center's slot window);
+        // the ones Hugminn sets are written anew
+        var i = h + 1
+        while (i < lines.size && !lines[i].trim().startsWith("[")) {
+            val k = lines[i].substringBefore('=').trim()
+            val act = if (k.isEmpty()) null else EmuConfig.actOfName(k)
+            if (k in names.values || (act != null && act !in core && act != Hotkeys.Act.PAUSE)) lines.removeAt(i) else i++
+        }
+        val done = HashSet<Hotkeys.Act>()
+        names.forEach { (act, n) ->
+            val k = s[act] ?: return@forEach
+            val a = name(k[0]) ?: return@forEach; val b = name(k[1]) ?: return@forEach
+            lines.add(h + 1, "$n = $dev/$a & $dev/$b"); done += act
+        }
+        return lines.joinToString("\n") to done
     }
 
     // ---- PPSSPP (controls.ini, [ControlMapping] "Save State = 10-109:10-103") ----
@@ -476,6 +515,7 @@ object EmuShortcuts {
             3 -> armsx(text).second
             4 -> stenzek(pkg, text)?.second
             5 -> ppsspp(text)?.second
+            8 -> duckIni(text)?.second
             6 -> melon(text)?.second
             7 -> flycast(text)?.second
             else -> when {
@@ -495,7 +535,7 @@ object EmuShortcuts {
         why = ""
         val copy = java.io.File(ctx.filesDir, "emu-orig/$pkg")
         if (on) {
-            val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); 7 -> flycast(text); else -> melon(text) }
+            val r = when (w) { 3 -> armsx(text); 4 -> stenzek(pkg, text); 5 -> ppsspp(text); 7 -> flycast(text); 8 -> duckIni(text); else -> melon(text) }
                 ?: return t("Form der Kürzel nicht erkannt.", "Couldn't tell how the shortcuts are written.").also { Glyphs.note("kürzel: $pkg – Form nicht erkannt · $file · ${why.ifEmpty { text.take(300).replace('\n', ' ') }}") }
             // the state before Hugminn: kept from the first time only
             if (!copy.exists()) { copy.parentFile?.mkdirs(); copy.writeText(text) }
@@ -584,6 +624,19 @@ object EmuShortcuts {
                 ns != null && os != null -> { val repl = ol.subList(os.first, os.second); repeat(ns.second - ns.first) { nl.removeAt(ns.first) }; nl.addAll(ns.first, repl) }
                 ns != null -> repeat(ns.second - ns.first) { nl.removeAt(ns.first) }
             }
+            nl.joinToString("\n")
+        }
+        8 -> {
+            // DuckStation (settings.ini): the [Hotkeys] section as it was
+            fun sec(t: List<String>): IntRange? {
+                val a = t.indexOfFirst { it.trim() == "[Hotkeys]" }.takeIf { it >= 0 } ?: return null
+                val b = (a + 1 until t.size).firstOrNull { t[it].trim().startsWith("[") } ?: t.size
+                return a until b
+            }
+            val nl = now.split('\n').toMutableList(); val ol = orig.split('\n')
+            val ns = sec(nl); val os = sec(ol)
+            if (ns != null) repeat(ns.last - ns.first + 1) { nl.removeAt(ns.first) }
+            if (os != null) nl.addAll(ns?.first ?: nl.size, ol.subList(os.first, os.last + 1))
             nl.joinToString("\n")
         }
         7 -> {
