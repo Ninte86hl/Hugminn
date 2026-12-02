@@ -155,7 +155,7 @@ object M64Layer {
                     "echo '$line' > $fifo")
             }
             if (line == "hat off") Root.execNow("tail -n 3 /data/local/tmp/hugminn_hat.log 2>/dev/null")?.trim()?.takeIf { it.isNotEmpty() }
-                ?.let { Glyphs.note("m64: Steuerkreuz-Leser: " + it.replace('\n', ' | ')) }
+                ?.let { Glyphs.note("m64: Steuerkreuz-Leser: " + it.replace("\n", " | ")) }
         }
     }
 
