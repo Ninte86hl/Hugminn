@@ -123,11 +123,16 @@ object ShortcutFeedback {
     }
 
     /** ARMSX's in-game menu on screen (its "Resume" entry, or the "Hide menu" button). */
-    private fun armsxMenuOpen(svc: HugminnService, pkg: String): Boolean = svc.roots().filter { it.packageName == pkg }.any { r ->
-        listOf("Resume", "Hide menu").any { t ->
-            runCatching { r.findAccessibilityNodeInfosByText(t) }.getOrNull()
-                ?.any { it.text?.toString()?.trim() == t || it.contentDescription?.toString()?.trim() == t } == true
+    private fun armsxMenuOpen(svc: HugminnService, pkg: String): Boolean {
+        // walked by hand: its Compose view doesn't find a description by text search
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, d: Int): Boolean {
+            if (n == null || d > 25) return false
+            val t = n.text?.toString()?.trim(); val desc = n.contentDescription?.toString()?.trim()
+            if (t == "Resume" || desc == "Hide menu" || desc == "In-game menu") return true
+            for (i in 0 until n.childCount) if (walk(n.getChild(i), d + 1)) return true
+            return false
         }
+        return svc.roots().filter { it.packageName == pkg }.any { walk(it, 0) }
     }
 
     /** What Hugminn does itself for [a] (as its shortcut would), for the shortcut test. false = nothing of its own. */
