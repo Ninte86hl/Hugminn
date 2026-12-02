@@ -76,6 +76,28 @@ object EmuOsd {
         else -> null
     }
 
+    /**
+     * Every settings file Hugminn ever changed put back from the copy it kept before its first change
+     * (*.hugminn-backup), the emulators closed first. Returns one line per file. Blocking (root).
+     */
+    fun restoreAll(ctx: Context): List<String> = synchronized(lock) {
+        val out = ArrayList<String>()
+        val pkgs = ctx.packageManager.getInstalledPackages(0).map { it.packageName }.filter { supported(it) || EmuShortcuts.supported(it) }
+        pkgs.forEach { pkg ->
+            Root.exec("am force-stop $pkg")
+            val found = Root.execLong("find /data/data/$pkg /storage/emulated/0/Android/data/$pkg /storage -maxdepth 7 -name '*.hugminn-backup' 2>/dev/null | grep -i '${pkg.substringAfterLast('.')}\\|$pkg\\|PPSSPP\\|RetroArch' | sort -u")
+                ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+            found.forEach { b ->
+                val f = b.removeSuffix(".hugminn-backup")
+                val r = Root.execLong("a=\$(stat -c %s ${EmuConfig.q(b)}); c=\$(stat -c %s ${EmuConfig.q(f)} 2>/dev/null || echo 0); cat ${EmuConfig.q(b)} > ${EmuConfig.q(f)} && echo \"\$c → \$a Byte\"")?.trim()
+                out += "$pkg: ${f.substringAfterLast('/')} ${r ?: "✗"}"
+            }
+            prefs(ctx).edit().remove("osd_$pkg").apply()
+        }
+        out.forEach { Glyphs.note("wiederhergestellt: $it") }
+        out
+    }
+
     /** Whether Hugminn can switch this emulator's own messages. */
     fun supported(pkg: String) = listOf("com.retroarch", "org.dolphinemu", "org.ppsspp", "com.github.stenzek.duckstation", "xyz.aethersx2", "xyz.nethersx2",
         "com.armsx", "com.nanodata.armsx", "dev.eden").any { pkg.startsWith(it) }
@@ -129,18 +151,29 @@ object EmuOsd {
      * Messages on or off. [stop] ends a running emulator first (unsaved progress is lost – asked before).
      * null = done, else what went wrong. Blocking (root).
      */
-    fun set(ctx: Context, pkg: String, show: Boolean, stop: Boolean): String? {
+    private val lock = Any()
+
+    // one at a time: several at once shared one temporary file and wrote each other's half-written text
+    fun set(ctx: Context, pkg: String, show: Boolean, stop: Boolean): String? = synchronized(lock) { setLocked(ctx, pkg, show, stop) }
+
+    private fun setLocked(ctx: Context, pkg: String, show: Boolean, stop: Boolean): String? {
         if (!Root.available()) return t("Dafür braucht Hugminn Root.", "Hugminn needs root for this.")
         val tg = target(ctx, pkg) ?: return t("Einstellungsdatei nicht gefunden.", "Settings file not found.")
         if (running(pkg)) { if (!stop) return "running"; Root.exec("am force-stop $pkg; sleep 0.5") }
         val f = EmuConfig.q(tg.file)
         val b64 = Root.execLong("if [ -e $f ]; then [ -r $f ] && { base64 -w 0 $f; echo; echo @@OK@@; } | tr -d '\\n'; else echo @@OK@@; fi") ?: return t("Datei nicht lesbar.", "File not readable.")
         if (!b64.contains("@@OK@@")) return t("Datei nicht lesbar: ", "File not readable: ") + tg.file
-        val text = runCatching { String(android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT)) }.getOrElse { return it.toString() }
+        val bytes = runCatching { android.util.Base64.decode(b64.substringBefore("@@OK@@"), android.util.Base64.DEFAULT) }.getOrElse { return it.toString() }
+        // never write back a file that came only in part (or not at all)
+        val size = Root.exec("[ -e $f ] && stat -c %s $f || echo 0")?.trim()?.toLongOrNull()
+        if (size == null || size != bytes.size.toLong()) return "nur zum Teil gelesen (${bytes.size} von $size Byte) – nichts geändert"
+        val text = String(bytes)
         val out = tg.edit(text, show)
-        val tmp = java.io.File(ctx.cacheDir, "emu-osd.tmp")
+        if (size > 0 && out.length < text.length / 2) return "Ergebnis zu kurz – nichts geändert"
+        val tmp = java.io.File(ctx.cacheDir, "emu-osd-${System.nanoTime()}.tmp")
         runCatching { tmp.writeText(out); tmp.setReadable(true, false) }.onFailure { return it.toString() }
         val ok = Root.execLong("[ -e $f.hugminn-backup ] || [ ! -e $f ] || cp -p $f $f.hugminn-backup; cat '${tmp.absolutePath}' > $f && echo OK")
+        tmp.delete()
         if (ok?.contains("OK") != true) return t("Datei konnte nicht geschrieben werden.", "Couldn't write the file.")
         prefs(ctx).edit().putBoolean("osd_$pkg", show).apply()
         return null
