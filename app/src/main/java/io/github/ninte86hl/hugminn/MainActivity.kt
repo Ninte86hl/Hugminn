@@ -618,6 +618,19 @@ class MainActivity : Activity() {
                 }
             }
         }
+        // test builds: the emulators' settings files to the report folder (for looking into them)
+        val dumpUp = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback").let { c -> c.getMethod("uploadBytes", android.content.Context::class.java, String::class.java, ByteArray::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
+        if (dumpUp != null) link(hk, t("Emulator-Einstellungen senden", "Send emulator settings"),
+            t("Packt die Einstellungsdateien aller Emulatoren in eine ZIP und lädt sie zu den Berichten hoch. Passwörter und Anmeldedaten werden vorher entfernt.",
+                "Packs every emulator's settings files into a zip and uploads it with the reports. Passwords and sign-ins are removed first."),
+            value = t("Senden", "Send")) {
+            Toast.makeText(this, t("Einstellungen werden gesammelt …", "Collecting settings …"), Toast.LENGTH_SHORT).show()
+            thread {
+                val z = EmuDump.zip(this)
+                if (z == null) runOnUiThread { Toast.makeText(this, t("Nicht möglich (Root?)", "Not possible (root?)"), Toast.LENGTH_LONG).show() }
+                else runCatching { dumpUp.first.invoke(dumpUp.second, this, "Emulatoren", z) }
+            }
+        }
         link(hk, t("Alles automatisch testen", "Test everything automatically"),
             t("Richtet Hugminns Kürzel in allen Emulatoren ein, startet dann jeden Emulator mit dem Spiel, das du zuletzt darin gespielt hast, testet die Kürzel, schließt ihn, sendet das Protokoll und nimmt den nächsten. Emulatoren ohne bekanntes Spiel (nie aus Cocoon gestartet) werden ausgelassen.",
                 "Sets Hugminn's shortcuts in every emulator, then starts each with the game last played in it, tests the shortcuts, closes it, sends the report and goes on with the next. Emulators without a known game are left out."),
