@@ -128,7 +128,8 @@ object ShortcutFeedback {
         fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, d: Int): Boolean {
             if (n == null || d > 25) return false
             val t = n.text?.toString()?.trim(); val desc = n.contentDescription?.toString()?.trim()
-            if (t == "Resume" || desc == "Hide menu" || desc == "In-game menu") return true
+            // English and German (ARMSX1 follows the system language)
+            if (t == "Resume" || t == "Fortsetzen" || desc in setOf("Hide menu", "In-game menu", "Menü im Spiel", "Menü ausblenden")) return true
             for (i in 0 until n.childCount) if (walk(n.getChild(i), d + 1)) return true
             return false
         }
