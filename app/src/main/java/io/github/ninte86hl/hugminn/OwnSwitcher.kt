@@ -745,6 +745,8 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     /** Two screens: each card shows whether its app lies on the top or the bottom screen. */
     private fun markScreens() {
+        // no longer shown (the cards stay calm); kept for later
+        if (true) return
         val other = Displays.second(svc) ?: return
         // apps behind the launcher (Cocoon covers both screens): the screen they were last seen on
         carousel?.screenOf = (svc.lastScreenOf + frontApps()).mapValues { if (it.value == other.id) 2 else 1 }
