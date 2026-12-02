@@ -98,6 +98,15 @@ object ShortcutFeedback {
             Glyphs.note("kürzel: ARMSX Nord · gehalten ${ownDown.map { KeyEvent.keyCodeToString(it) }} · an=${enabled(svc)} · im Spiel=${inGame(svc, pkg)}")
         if (!enabled(svc) || !inGame(svc, pkg) || M64Layer.active(svc, pkg)) return false
         val std = EmuShortcuts.standard()
+        // paused through the hidden menu: Select + A ends it, Select + Start closes as always, every other key
+        // stays away from the menu under the picture
+        if (MenuPause.pausedPkg == pkg) {
+            val isPause = std[Hotkeys.Act.PAUSE]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true
+            val isExit = std[Hotkeys.Act.EXIT]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true
+            if (isPause) { ownSwallowed += c; MenuPause.toggle(svc, pkg); return true }
+            if (isExit) MenuPause.resume(svc, back = false)
+            else if (MenuPause.swallow(e, pkg)) { ownSwallowed += c; return true }
+        }
         // ARMSX: its menu only opens with the shortcut – the same shortcut closes it again (like Back)
         // Dolphin: likewise for its side menu (its own shortcut only opens it; pressed again it reached the menu)
         if ((M64Layer.isArmsx(pkg) || DolphinMenu.isDolphin(pkg)) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true &&
@@ -114,12 +123,15 @@ object ShortcutFeedback {
             add(Hotkeys.Act.EXIT)
             // Dolphin: pause and reset through its side menu
             if (DolphinMenu.isDolphin(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
+            // no pause of their own: through their menu, hidden under a still picture
+            if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
         }
         val a = own.firstOrNull { val k = std.getValue(it); k.size == 2 && k[1] == c && k[0] in ownDown } ?: return false
         ownSwallowed += c
         if (a == Hotkeys.Act.EXIT) closed(svc)
         Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → $a (Hugminn selbst) in $pkg")
         if (a == Hotkeys.Act.EXIT) closeBehind(svc, pkg)
+        else if (a == Hotkeys.Act.PAUSE && MenuPause.isFor(pkg)) MenuPause.toggle(svc, pkg)
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         else act(svc, pkg, a, force = true)
         return true
@@ -245,6 +257,7 @@ object ShortcutFeedback {
     /** The emulator is no longer in front (or closed): its badge goes, its states stay until it restarts. */
     fun foreground(svc: HugminnService, pkg: String?) {
         EmuTest.foreground(svc, pkg)
+        if (MenuPause.pausedPkg != null && MenuPause.pausedPkg != pkg) MenuPause.resume(svc, back = false)
         EmuOsd.retryIfPending(svc)
         if (pkg != badgePkg) showBadge(svc, pkg)
     }
