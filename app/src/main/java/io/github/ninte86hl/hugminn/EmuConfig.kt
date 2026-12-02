@@ -312,7 +312,9 @@ object EmuConfig {
             "save" in n && ("state" in n || "quick" in n || "selected" in n) && "undo" !in n -> Hotkeys.Act.SAVE
             ("next" in n || "increase" in n || "cycle" in n) && "slot" in n -> Hotkeys.Act.SLOT
             ("prev" in n || "decrease" in n) && "slot" in n -> Hotkeys.Act.SLOT_PREV
-            "fastforward" in n || "turbo" in n -> Hotkeys.Act.FAST
+            "fastforward" in n || "turbo" in n || "framelimit" in n -> Hotkeys.Act.FAST
+            "increase" in n && "speed" in n -> Hotkeys.Act.SPEED_UP
+            "decrease" in n && "speed" in n -> Hotkeys.Act.SPEED_DOWN
             "slowdown" in n || "slowmotion" in n || "decreasespeed" in n -> Hotkeys.Act.SPEED_DOWN
             "speedup" in n || "increasespeed" in n -> Hotkeys.Act.SPEED_UP
             "osd" in n || "fps" in n -> Hotkeys.Act.FPS
@@ -360,7 +362,15 @@ object EmuConfig {
         Regex("name=\"Hotkeys/([^\"]+)\"(.*?)</set>").findAll(raw.replace('\t', ' ')).forEach { g ->
             val act = actOfName(g.groupValues[1]) ?: return@forEach
             val value = Regex("<string>([^<]*)</string>").find(g.groupValues[2])?.groupValues?.get(1) ?: return@forEach
-            val keys = Regex("Button(\\d+)").findAll(value).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it > 0 }.toList()
+            // buttons, and the D-pad as its axes (15 = left/right, 16 = up/down); trigger axes go with their button
+            val keys = Regex("(Button|[+-]Axis)(\\d+)").findAll(value).mapNotNull { m ->
+                val num = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                when (m.groupValues[1]) {
+                    "Button" -> num.takeIf { it > 0 }
+                    "-Axis" -> when (num) { 15 -> KeyEvent.KEYCODE_DPAD_LEFT; 16 -> KeyEvent.KEYCODE_DPAD_UP; else -> null }
+                    else -> when (num) { 15 -> KeyEvent.KEYCODE_DPAD_RIGHT; 16 -> KeyEvent.KEYCODE_DPAD_DOWN; else -> null }
+                }
+            }.distinct().toList()
             if (keys.isNotEmpty() && act !in m) m[act] = keys.toIntArray()
         }
         diag = "Hotkeys: " + raw.replace('\t', '\n').take(3000)

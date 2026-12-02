@@ -199,8 +199,11 @@ object EmuShortcuts {
             Hotkeys.Act.FAST to if (nether) "ToggleTurbo" else "ToggleFastForward",
         ) + (if (nether) mapOf(Hotkeys.Act.PAUSE to "TogglePause") else emptyMap()) // DuckStation on Android has no pause of its own (its menu pauses)
         val names = LinkedHashMap<String, Hotkeys.Act>()
-        Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).forEach { m ->
-            val n = m.groupValues[1]
+        // one entry per action: never a numbered one ("… Slot 3"), and "… Selected Slot" before any other
+        Regex("<set name=\"Hotkeys/([^\"]+)\">").findAll(text).map { it.groupValues[1] }
+            .filterNot { it.trim().last().isDigit() }
+            .sortedBy { val l = it.lowercase().replace(" ", ""); if ("selected" in l) 0 else if ("slowmotion" in l || "hold" in l) 2 else 1 }
+            .forEach { n ->
             val act = EmuConfig.actOfName(n) ?: return@forEach
             // closing and the FPS stay Hugminn's own
             if (act != Hotkeys.Act.EXIT && act != Hotkeys.Act.FPS && act !in names.values) names[n] = act
@@ -214,6 +217,8 @@ object EmuShortcuts {
         fun bind(code: Int) = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> "-Axis16"; KeyEvent.KEYCODE_DPAD_DOWN -> "+Axis16"
             KeyEvent.KEYCODE_DPAD_LEFT -> "-Axis15"; KeyEvent.KEYCODE_DPAD_RIGHT -> "+Axis15"
+            // NetherSX2 takes R2 as its button and its axis together (as it records a press itself)
+            KeyEvent.KEYCODE_BUTTON_R2 -> if (nether) "Button$code &amp; $dev/+Axis22" else "Button$code"
             else -> "Button$code"
         }
         val s = standard()
