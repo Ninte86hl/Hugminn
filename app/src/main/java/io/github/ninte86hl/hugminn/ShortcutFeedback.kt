@@ -229,8 +229,11 @@ object ShortcutFeedback {
         if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
         val text = when (a) {
-            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; return }
-            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; return }
+            // the emulator's own slot number isn't known to Hugminn: only the direction
+            Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; t("▶  Nächster Speicherplatz", "▶  Next save slot") }
+            Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; t("◀  Vorheriger Speicherplatz", "◀  Previous save slot") }
+            Hotkeys.Act.SPEED_UP -> t("⏫  Schneller", "⏫  Faster")
+            Hotkeys.Act.SPEED_DOWN -> t("⏬  Langsamer", "⏬  Slower")
             Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
             Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
             // closing: the short picture until the launcher is back (or a sign when that's off)
