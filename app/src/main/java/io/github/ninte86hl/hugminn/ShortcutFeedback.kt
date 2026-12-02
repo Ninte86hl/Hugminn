@@ -36,7 +36,9 @@ object ShortcutFeedback {
     /** A game is really in front: an emulator, not the launcher (nor the launcher back over a closed emulator). */
     fun inGame(svc: HugminnService, pkg: String): Boolean {
         if (Apps.typeOf(pkg) == AppType.APP || Apps.isHome(svc, pkg) || Apps.isFrontend(pkg)) return false
-        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return true
+        // no app on top means the launcher (Cocoon) is: no game then
+        if (svc.homeInFront) return false
+        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return false
         return top == pkg && !Apps.isHome(svc, top)
     }
 
