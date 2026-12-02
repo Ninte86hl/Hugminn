@@ -203,7 +203,7 @@ object M64Layer {
             if (selDown && !was) {
                 val k = keysOf(pkg)
                 fun of(a: Hotkeys.Act) = k[a] ?: 0
-                hat(svc, "hat on ${e.deviceId} ${e.source} ${of(Hotkeys.Act.SLOT)} ${of(Hotkeys.Act.SLOT_PREV)} ${of(Hotkeys.Act.SPEED_UP)} ${of(Hotkeys.Act.SPEED_DOWN)} ${svc.packageName}")
+                hat(svc, "hat on ${e.deviceId} ${e.source} ${of(Hotkeys.Act.SLOT)} ${of(Hotkeys.Act.SLOT_PREV)} ${of(Hotkeys.Act.SPEED_UP)} ${of(Hotkeys.Act.SPEED_DOWN)} ${svc.packageName} ${if (isFly(pkg)) "tap0" else "tap"}")
             } else if (!selDown && was) hat(svc, "hat off")
             if (!selDown) {
                 // Select let go first: a held fast forward ends too
