@@ -937,6 +937,10 @@ class MainActivity : Activity() {
         val swa = sw
         row(swa, t("Letzten Stand zeigen", "Show the last picture"), t("Das Bildschirmfoto vom letzten Stand klein in der Ecke des gewählten Spiels (Konsolen-Ansicht).", "The screenshot of where you left off, small in the corner of the selected game (console view)."),
             { if (prefs.switcherLastShot) tr("An") else tr("Aus") }) { prefs.switcherLastShot = !prefs.switcherLastShot }
+        row(swa, t("RetroArch schnell beenden", "Quit RetroArch fast"),
+            t("Auf eigenes Risiko: RetroArch wird sofort geschlossen, ohne zu warten, bis es gespeichert hat – im Switcher und mit Select + Start. Der Spielstand im Spiel seit dem letzten Speichern kann verloren gehen; Savestates nicht.",
+                "At your own risk: RetroArch closes at once, without waiting for it to save – in the switcher and with Select + Start. The in-game save since the last save can be lost; save states are not."),
+            { if (prefs.raFastQuit) tr("An") else tr("Aus") }) { prefs.raFastQuit = !prefs.raFastQuit }
         row(swa, tr("Auch bei Wischgeste"), tr("Hugminn legt sich automatisch über die Android-Übersicht, egal wie sie geöffnet wird"), { if (prefs.autoSwitcher) tr("An") else tr("Aus") }) {
             prefs.autoSwitcher = !prefs.autoSwitcher
         }
