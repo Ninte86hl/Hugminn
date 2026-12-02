@@ -120,7 +120,7 @@ fun rounded(color: Int, radius: Float, stroke: Int = 0, strokeColor: Int = 0) = 
  */
 object Glyphs {
     enum class Pos { BOTTOM, RIGHT, LEFT, TOP }
-    enum class Shape { CROSS, CIRCLE, SQUARE, TRIANGLE }
+    enum class Shape { CROSS, CIRCLE, SQUARE, TRIANGLE, START, SELECT, HOME, BACK }
 
     /** What to draw: a letter or a PlayStation shape, or a label for other buttons. */
     data class Glyph(val text: String?, val shape: Shape?, val color: Int, val cap: Int = 0)
@@ -218,6 +218,20 @@ object Glyphs {
         // C and Z: the six-button Pocket Classic
         if (st == GlyphStyle.NINTENDO && (keyCode == KeyEvent.KEYCODE_BUTTON_C || keyCode == KeyEvent.KEYCODE_BUTTON_Z))
             return retro(prefs, if (keyCode == KeyEvent.KEYCODE_BUTTON_C) "C" else "Z")
+        // Home and Back as drawn symbols in every style; Start/Select too, except the retro style (+ / −)
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_HOME -> return Glyph(null, Shape.HOME, 0)
+            KeyEvent.KEYCODE_BACK -> return Glyph(null, Shape.BACK, 0)
+        }
+        if (st != GlyphStyle.NINTENDO) {
+            val k = if (!Device.startSelectSwapped) keyCode else when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_START -> KeyEvent.KEYCODE_BUTTON_SELECT
+                KeyEvent.KEYCODE_BUTTON_SELECT -> KeyEvent.KEYCODE_BUTTON_START
+                else -> keyCode
+            }
+            if (k == KeyEvent.KEYCODE_BUTTON_START) return Glyph(null, Shape.START, 0)
+            if (k == KeyEvent.KEYCODE_BUTTON_SELECT) return Glyph(null, Shape.SELECT, 0)
+        }
         val pos = posOf(keyCode, nintendo) ?: return Glyph(keyLabel(keyCode, st), null, 0)
         if (st == GlyphStyle.NINTENDO) return retro(prefs, when (pos) { Pos.BOTTOM -> "B"; Pos.RIGHT -> "A"; Pos.LEFT -> "Y"; Pos.TOP -> "X" })
         val g = when (styleFor(prefs, nintendo)) {
@@ -284,6 +298,7 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
         strokeJoin = android.graphics.Paint.Join.ROUND
         color = ink
     }
+    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = ink
         typeface = Look.font(ctx, Prefs(ctx).uiStyle == UiStyle.PIXEL, true)
@@ -370,6 +385,39 @@ class GlyphView(ctx: Context, private val g: Glyphs.Glyph, pal: Palette, private
                     close()
                 }
                 c.drawPath(t, stroke)
+            }
+            Glyphs.Shape.START -> {
+                // a play triangle with rounded corners
+                fill.color = stroke.color
+                fill.pathEffect = android.graphics.CornerPathEffect(s * 0.35f)
+                c.drawPath(android.graphics.Path().apply {
+                    moveTo(cx - s * 0.7f, cy - s * 0.95f); lineTo(cx + s * 1.0f, cy); lineTo(cx - s * 0.7f, cy + s * 0.95f); close()
+                }, fill)
+            }
+            Glyphs.Shape.SELECT -> {
+                fill.color = stroke.color; fill.pathEffect = null
+                c.drawRoundRect(cx - s * 0.78f, cy - s * 0.78f, cx + s * 0.78f, cy + s * 0.78f, s * 0.3f, s * 0.3f, fill)
+            }
+            Glyphs.Shape.HOME -> {
+                fill.color = stroke.color
+                fill.pathEffect = android.graphics.CornerPathEffect(s * 0.12f)
+                c.drawPath(android.graphics.Path().apply {
+                    moveTo(cx, cy - s * 1.05f); lineTo(cx + s * 1.1f, cy - s * 0.02f); lineTo(cx + s * 0.75f, cy - s * 0.02f)
+                    lineTo(cx + s * 0.75f, cy + s * 0.95f); lineTo(cx - s * 0.75f, cy + s * 0.95f)
+                    lineTo(cx - s * 0.75f, cy - s * 0.02f); lineTo(cx - s * 1.1f, cy - s * 0.02f); close()
+                }, fill)
+            }
+            Glyphs.Shape.BACK -> {
+                // a turning arrow: along the top to the left (head there), round the right and back below
+                val y0 = cy - s * 0.42f; val y1 = cy + s * 0.88f; val rx = cx + s * 0.25f; val rr = (y1 - y0) / 2f
+                c.drawPath(android.graphics.Path().apply {
+                    moveTo(cx - s * 0.95f, y0); lineTo(rx, y0)
+                    arcTo(rx - rr, y0, rx + rr, y1, -90f, 180f, false)
+                    lineTo(cx - s * 0.45f, y1)
+                }, stroke)
+                c.drawPath(android.graphics.Path().apply {
+                    moveTo(cx - s * 0.45f, y0 - s * 0.5f); lineTo(cx - s * 0.95f, y0); lineTo(cx - s * 0.45f, y0 + s * 0.5f)
+                }, stroke)
             }
             null -> {
                 val text = g.text ?: return
