@@ -446,6 +446,21 @@ class OwnSwitcher(private val svc: HugminnService) {
      * background Android pauses RetroArch and it reads no commands (and starting it again would reload).
      */
     private fun raQuit(a: RecentApp, fallback: Boolean = false) {
+        // RetroArch without a game (no core loaded): nothing to save – closed at once like any other app
+        Thread {
+            val game = runCatching { GameTitle.raCore(a.pkg) }.getOrDefault(true)
+            svc.ui.post {
+                if (game) raQuitGame(a, fallback)
+                else {
+                    Glyphs.note("switcher: RetroArch ohne Spiel – gleich geschlossen")
+                    Thread { Root.execLong("am force-stop ${Root.quote(a.pkg)}", 5_000) }.start()
+                    dropCard(a)
+                }
+            }
+        }.start()
+    }
+
+    private fun raQuitGame(a: RecentApp, fallback: Boolean) {
         // the card goes at once (the game counts as closed from now on); the quitting itself happens in the
         // background, under the switcher. RetroArch only takes its quit keys while it is in front: there it goes,
         // and the switcher lets the keys through meanwhile (no focus).
