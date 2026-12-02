@@ -179,7 +179,14 @@ object ShortcutFeedback {
      * written its saves – RetroArch after its save interval (Hugminn sets it to 5 s), the others a moment
      * later. Not if it came back to the front meanwhile.
      */
+    @Volatile private var closedPkg: String? = null
+    @Volatile private var closedAt = 0L
+
+    /** [pkg] was just closed by Hugminn's own exit shortcut. */
+    fun closing(pkg: String) = pkg == closedPkg && android.os.SystemClock.uptimeMillis() - closedAt < 15_000
+
     private fun closeBehind(svc: HugminnService, pkg: String) {
+        closedPkg = pkg; closedAt = android.os.SystemClock.uptimeMillis()
         StartTiming.closing(svc, pkg)
         fast[pkg] = false; showBadge(svc, null)
         // the launcher's own task to the front (Home would send Cocoon back to its start page): it stays where
