@@ -223,9 +223,17 @@ object GameTitle {
         }
         var player: String? = null
         var hit: String? = null
+        // only a start from Cocoon that led to the emulator running now (not one from an earlier run of it)
+        val since = (Root.exec("stat -c %Y /proc/\$(pidof -s ${Root.quote(pkg)})")?.trim()?.toLongOrNull() ?: 0L) * 1000 - 60_000
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        var fresh = false
         for (l in lines) {
-            if (l.contains("Player: ")) player = playerOf(l)
-            else if (l.contains("Resolved file: ") && player == pkg) hit = l.substringAfter("Resolved file: ").substringBefore(" (exists")
+            if (l.contains("Player: ")) {
+                player = playerOf(l)
+                val t = Regex("\\[(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d)").find(l)?.groupValues?.get(1)?.let { runCatching { fmt.parse(it)?.time }.getOrNull() }
+                fresh = t == null || t >= since
+            }
+            else if (l.contains("Resolved file: ") && player == pkg && fresh) hit = l.substringAfter("Resolved file: ").substringBefore(" (exists")
         }
         d?.append("  Cocoon-Start: ")?.append(hit ?: "nichts")?.append('\n')
         return hit?.takeIf { !isBios(it) }?.let { lastRom = it; fromPath(it) }
