@@ -94,8 +94,11 @@ object EmuOsd {
         }
         installed.filter { supported(it) }.forEach { pkg ->
             val want = !hugminn
-            if (shown(ctx, pkg) == want || (want && shown(ctx, pkg) == null)) return@forEach
-            if (runCatching { set(ctx, pkg, want, stop = false) }.getOrNull() == "running") skipped += pkg
+            // Hugminn on: always off again (switched on by hand meanwhile); off: back only where Hugminn turned it off
+            if (want && shown(ctx, pkg) != false) return@forEach
+            val r = runCatching { set(ctx, pkg, want, stop = false) }.getOrElse { it.toString() }
+            Glyphs.note("anzeige: $pkg – eigene Meldungen ${if (want) "an" else "aus"}: ${r ?: "✓"}")
+            if (r == "running") skipped += pkg
         }
         prefs(ctx).edit().putBoolean("policyPending", skipped.isNotEmpty()).apply()
         return skipped.distinct()
