@@ -98,7 +98,19 @@ object GameTitle {
             .ifEmpty { paths.filter { ext(it) == "zip" || ext(it) == "7z" } }
         d?.append("  offene Spieldateien: ")?.append(paths.take(4).joinToString(" | "))?.append('\n')
         if (games.isNotEmpty()) learnedOpen.add(pkg)
+        // several games open at once (Eden keeps its whole library open): the one it last started
+        if (games.size > 1) lastStarted(pkg)?.let { name ->
+            games.firstOrNull { it.substringAfterLast('/') == name }?.let { d?.append("  zuletzt gestartet: ")?.append(name)?.append('\n'); lastRom = it; return fromPath(it) }
+        }
         return games.firstOrNull()?.let { lastRom = it; fromPath(it) }
+    }
+
+    /** The file name of the game the emulator itself last started ("…_LastPlayed" times in its settings, as Eden keeps them). */
+    private fun lastStarted(pkg: String): String? {
+        val out = Root.execLong("grep -h '_LastPlayed' /data/data/$pkg/shared_prefs/*.xml 2>/dev/null", 3_000) ?: return null
+        return Regex("name=\"([^\"]+)_LastPlayed\" value=\"(\\d+)\"").findAll(out)
+            .maxByOrNull { it.groupValues[2].toLongOrNull() ?: 0L }
+            ?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8").substringAfterLast('/') }
     }
 
     /** The last open-files look reached the app (it runs and its files could be listed). */
