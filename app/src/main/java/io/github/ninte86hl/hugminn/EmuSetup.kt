@@ -70,6 +70,9 @@ object EmuSetup {
                     "/storage/emulated/0/Android/data/$pkg/files/*.cfg /storage/emulated/0/Android/data/$pkg/files/*.ini /storage/emulated/0/Android/data/$pkg/files/*/*.ini; do " +
                     "[ -f \"\$f\" ] && grep -iHE 'osd|fps|overlay|notif|message|show_?stat|framerate|speed_?ind' \"\$f\" | head -40; done 2>/dev/null | cut -c1-220")
                 if (!hits.isNullOrBlank()) Glyphs.note("anzeige: $pkg – Einstellungen: " + hits.lines().joinToString(" | ") { it.substringAfterLast('/') })
+                // ARMSX keeps its settings as JSON in one preference: the display ones out of it
+                if (M64Layer.isArmsx(pkg)) Root.execLong("cat /data/data/$pkg/shared_prefs/*.xml 2>/dev/null | grep -oiE '&quot;[a-z0-9_]*(fps|osd|show|overlay|indicator|stat|hud|speed)[a-z0-9_]*&quot;:[^,}]*' | sort -u | head -60")
+                    ?.takeIf { it.isNotBlank() }?.let { Glyphs.note("anzeige: $pkg – JSON: " + it.replace("&quot;", "").lines().joinToString(" | ")) }
             }
             val plan = runCatching { EmuShortcuts.plan(ctx, pkg) }.getOrElse { EmuShortcuts.Plan(null, emptySet(), it.toString()) }
             val m64 = M64Layer.active(ctx, pkg)
