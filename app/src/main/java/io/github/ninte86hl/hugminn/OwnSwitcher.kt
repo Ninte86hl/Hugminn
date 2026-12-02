@@ -256,11 +256,13 @@ class OwnSwitcher(private val svc: HugminnService) {
         fromPkg?.let { touch(it) }
         val show = {
             if (isOpen) {
-                cat = 0; allApps = emptyList()
+                // the category chosen last time stays
+                cat = svc.getSharedPreferences("switcher", 0).getInt("cat", 0); allApps = emptyList()
                 apps = withHistory(synchronized(this) { known.toList() }.let { l ->
                     val f = fromPkg
                     if (f != null && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
                 })
+                if (cat != 0) { allApps = apps; apps = filtered(apps) }
                 sel = 0
                 build()
                 // the report button on top of the switcher (added later, it would lie under it)
@@ -276,6 +278,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                         val f = fromPkg
                         if (f != null && l.firstOrNull()?.pkg != f && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
                     })
+                    if (cat != 0) { allApps = apps; apps = filtered(apps) }
                     sel = apps.indexOfFirst { it.pkg == cur && it.hist == null }.takeIf { it >= 0 } ?: 0
                     carousel?.set(apps, sel, animate = false)
                     applyHero()
@@ -703,8 +706,9 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     private fun category(d: Int) {
         if (apps.isNotEmpty() || allApps.isNotEmpty()) {
-            if (cat == 0) allApps = apps
+            if (cat == 0 || allApps.isEmpty()) allApps = apps
             cat = ((cat + d) % 3 + 3) % 3
+            svc.getSharedPreferences("switcher", 0).edit().putInt("cat", cat).apply()
             val cur = apps.getOrNull(sel)
             apps = filtered(allApps)
             sel = apps.indexOf(cur).takeIf { it >= 0 } ?: 0
