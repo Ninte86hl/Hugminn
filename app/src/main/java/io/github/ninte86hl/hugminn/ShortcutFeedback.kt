@@ -109,7 +109,7 @@ object ShortcutFeedback {
         }
         // ARMSX: its menu only opens with the shortcut – the same shortcut closes it again (like Back)
         // Dolphin: likewise for its side menu (its own shortcut only opens it; pressed again it reached the menu)
-        if ((M64Layer.isArmsx(pkg) || DolphinMenu.isDolphin(pkg)) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true &&
+        if ((M64Layer.isArmsx(pkg) || DolphinMenu.isDolphin(pkg) || pkg.startsWith("me.magnum.melond")) && std[Hotkeys.Act.MENU]?.let { it.size == 2 && it[1] == c && it[0] in ownDown } == true &&
             (if (DolphinMenu.isDolphin(pkg)) DolphinMenu.open(svc, pkg) else armsxMenuOpen(svc, pkg)).also { Glyphs.note("kürzel: Menü offen=$it in $pkg") }) {
             ownSwallowed += c
             Glyphs.note("kürzel: ${KeyEvent.keyCodeToString(c)} → Menü zu (Hugminn) in $pkg")
@@ -153,7 +153,8 @@ object ShortcutFeedback {
             if (n == null || d > 25) return false
             val t = n.text?.toString()?.trim(); val desc = n.contentDescription?.toString()?.trim()
             // English and German (ARMSX1 follows the system language)
-            if (t == "Resume" || t == "Fortsetzen" || desc in setOf("Hide menu", "In-game menu", "Menü im Spiel", "Menü ausblenden")) return true
+            // melonDS: "PAUSED" in its pause menu
+            if (t == "Resume" || t == "Fortsetzen" || t == "PAUSED" || desc in setOf("Hide menu", "In-game menu", "Menü im Spiel", "Menü ausblenden")) return true
             for (i in 0 until n.childCount) if (walk(n.getChild(i), d + 1)) return true
             return false
         }
