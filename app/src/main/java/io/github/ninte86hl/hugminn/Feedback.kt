@@ -265,6 +265,24 @@ object Feedback {
         }
     }
 
+    /** A file (e.g. the emulators' settings as a zip) to the report folder. */
+    fun uploadBytes(ctx: Context, where: String, bytes: ByteArray) {
+        val token = Prefs(ctx).githubToken ?: return
+        val note = UploadNotification(ctx)
+        note.progress("Einstellungen werden hochgeladen …", -1)
+        thread {
+            try {
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
+                val ok = put(token, "feedback/${stamp}_$where.zip", bytes, "Settings ($where)") { sent ->
+                    note.progress("Einstellungen werden hochgeladen …", (sent * 100L / bytes.size.coerceAtLeast(1)).toInt())
+                }
+                if (ok) note.done("Einstellungen hochgeladen ✓", "$stamp · $where") else note.failed("Hochladen fehlgeschlagen", "Token prüfen")
+            } catch (t: Throwable) {
+                note.failed("Hochladen fehlgeschlagen", "${t.javaClass.simpleName}: ${t.message}")
+            }
+        }
+    }
+
     private fun toast(svc: HugminnService, s: String) = svc.ui.post { Toast.makeText(svc, s, Toast.LENGTH_SHORT).show() }
 
     /** Device, settings and a dump of all windows on screen (ids, texts, bounds). */
