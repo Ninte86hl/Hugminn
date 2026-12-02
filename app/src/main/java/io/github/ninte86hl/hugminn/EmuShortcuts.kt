@@ -249,7 +249,8 @@ object EmuShortcuts {
         val sec = lines.indexOfFirst { it.trim() == "[ControlMapping]" }.takeIf { it >= 0 }
             ?: run { lines += ""; lines += "[ControlMapping]"; lines.lastIndex }
         names.forEach { (act, n) ->
-            val line = "$n = $dev-$sel:${bind(s.getValue(act)[1])}"
+            // slots also on a keyboard key (device 1), which Hugminn presses for Select + D-pad (M64Layer)
+            val line = "$n = $dev-$sel:${bind(s.getValue(act)[1])}" + (M64Layer.ppKeys[act]?.let { ",1-$it" } ?: "")
             // one line per name (PPSSPP may have written one of its own beside Hugminn's)
             fun isIt(l: String) = l.trim().startsWith("$n ") || l.trim().startsWith("$n=")
             val at = lines.indexOfFirst { isIt(it) }

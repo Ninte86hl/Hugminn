@@ -39,8 +39,13 @@ object M64Layer {
         Hotkeys.Act.PAUSE to KeyEvent.KEYCODE_F8,
     )
 
+    fun isPpsspp(pkg: String?) = pkg?.startsWith("org.ppsspp") == true
+
+    /** PPSSPP: slot choice also on keyboard keys, which Hugminn presses for Select + D-pad. */
+    val ppKeys = mapOf(Hotkeys.Act.SLOT to KeyEvent.KEYCODE_F4, Hotkeys.Act.SLOT_PREV to KeyEvent.KEYCODE_F5)
+
     /** The hidden keys of this emulator. */
-    fun keysOf(pkg: String?): Map<Hotkeys.Act, Int> = if (isFly(pkg)) flyKeys else fkeys
+    fun keysOf(pkg: String?): Map<Hotkeys.Act, Int> = if (isFly(pkg)) flyKeys else if (isPpsspp(pkg)) ppKeys else fkeys
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
@@ -162,7 +167,7 @@ object M64Layer {
     /** The injector read a D-pad direction while Select was held (0 → 1 ← 2 ↑ 3 ↓): Hugminn's notice for it. */
     fun hatPressed(svc: HugminnService, dir: Int) {
         val pkg = svc.foregroundPkg ?: return
-        if (!active(svc, pkg)) return
+        if (!active(svc, pkg) && !(isPpsspp(pkg) && EmuShortcuts.written(svc, pkg))) return
         val act = when (dir) { 0 -> Hotkeys.Act.SLOT; 1 -> Hotkeys.Act.SLOT_PREV; 2 -> Hotkeys.Act.SPEED_UP; else -> Hotkeys.Act.SPEED_DOWN }
         if (act !in keysOf(pkg)) return
         Glyphs.note("m64: Select + Steuerkreuz → $act")
@@ -189,6 +194,14 @@ object M64Layer {
         val pkg = svc.foregroundPkg
         // another emulator (or a new start): fast forward counts as off again
         if (pkg != lastPkg) { lastPkg = pkg; fastOn = false }
+        // PPSSPP keeps its own Select combinations; only the D-pad (a hat it can't combine with Select here)
+        // goes through the injector, as a key of the virtual keyboard that PPSSPP has besides
+        if (isPpsspp(pkg) && e.keyCode == SEL && pkg != null && EmuShortcuts.written(svc, pkg) && ShortcutFeedback.inGame(svc, pkg)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
+                hat(svc, "hat on ${e.deviceId} ${e.source} ${ppKeys.getValue(Hotkeys.Act.SLOT)} ${ppKeys.getValue(Hotkeys.Act.SLOT_PREV)} 0 0 ${svc.packageName} tap0")
+            else if (e.action == KeyEvent.ACTION_UP) hat(svc, "hat off")
+            return false
+        }
         if (!active(svc, pkg) || !ShortcutFeedback.inGame(svc, pkg!!)) {
             fastOn = false
             if ((isM64(pkg) || isFly(pkg)) && e.keyCode == SEL && e.action == KeyEvent.ACTION_DOWN) Glyphs.note("m64: Select-Kürzel nicht eingerichtet ($pkg)")
