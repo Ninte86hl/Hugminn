@@ -160,7 +160,9 @@ object EmuShortcuts {
         val done = HashSet<Hotkeys.Act>()
         armsxNames.forEach { (act, n) -> setInt("pad.$n.keycode", s.getValue(act)[1]); setInt("pad.$n.keycode.mod", sel); done += act }
         // its other shortcuts: the ones Hugminn knows set to its scheme, the rest freed where they'd clash
-        val taken = s.filterKeys { it in done || it == Hotkeys.Act.EXIT || it == Hotkeys.Act.FPS }.values.map { it.toList() }.toMutableList()
+        // every combination of Hugminn's scheme counts as taken (Select + A is the pause even where ARMSX has none:
+        // ARMSX3's own "close game" there would end the game instead)
+        val taken = s.values.map { it.toList() }.toMutableList()
         Regex("<int name=\"pad\\.([a-z0-9_]+)\\.keycode\" value=\"(-?\\d+)\" ?/>").findAll(text).forEach { m ->
             val n = m.groupValues[1]
             if (n in armsxNames.values) return@forEach
