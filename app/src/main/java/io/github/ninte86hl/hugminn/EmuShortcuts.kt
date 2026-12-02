@@ -231,7 +231,12 @@ object EmuShortcuts {
             Hotkeys.Act.FAST to "SpeedToggle", Hotkeys.Act.REWIND to "Rewind",
             // PPSSPP's "Pause" opens its menu
             Hotkeys.Act.MENU to "Pause", Hotkeys.Act.RESET to "Reset",
-        )
+        ) + run {
+            // a pause without the menu: as PPSSPP names it in the file (once set by hand), else its usual name
+            val own = Regex("(?m)^\\s*([^=\\[]*[Pp]ause[^=]*?)\\s*=").findAll(text).map { it.groupValues[1].trim() }.firstOrNull { it != "Pause" }
+            Glyphs.note("kürzel: PPSSPP – Zuordnungen in der Datei: " + Regex("(?m)^\\s*([^=\\[#;]+?)\\s*=").findAll(text).map { it.groupValues[1] }.joinToString(", "))
+            mapOf(Hotkeys.Act.PAUSE to (own ?: "Pause (no menu)"))
+        }
         // written the way PPSSPP records a press itself: a trigger as its key and its axis together, the
         // D-pad as the hat's axis (axis code 4000 + 2·axis, +1 for the negative side)
         fun bind(code: Int): String = when (code) {
