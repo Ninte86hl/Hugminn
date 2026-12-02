@@ -516,6 +516,8 @@ class HugminnService : AccessibilityService() {
     private fun duoPad(e: KeyEvent) = Device.isDuo && e.device?.name?.contains("Retroid", true) == true
 
     private fun onHome(e: KeyEvent, forced: Boolean = false): Boolean {
+        // the "close game?" question: Home = to the start screen (the old game stays as it is)
+        if (LaunchGuard.asking) { if (e.action == KeyEvent.ACTION_UP) LaunchGuard.toHome(); return true }
         val p = prefs
         // locked (lock screen after waking up): Home stays Android's, nothing of Hugminn opens there
         if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) {

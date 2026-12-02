@@ -21,6 +21,15 @@ object LaunchGuard {
     val asking get() = view != null && !covering
     private var keyHandler: ((KeyEvent) -> Unit)? = null
     fun onKey(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) keyHandler?.invoke(e); return true }
+    private var homeHandler: (() -> Unit)? = null
+    /** Home while the question is open: closed, back to the launcher's start screen. */
+    fun toHome() { homeHandler?.invoke() }
+
+    /** A short tap on the motor: only for D-pad, stick and touch (not for the buttons). */
+    private fun buzz(svc: HugminnService) = runCatching {
+        val v = svc.getSystemService(android.os.Vibrator::class.java) ?: return@runCatching
+        if (v.hasVibrator()) v.vibrate(android.os.VibrationEffect.createOneShot(15, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+    }
     private var wm: WindowManager? = null
     @Volatile private var busy = false
 
@@ -155,6 +164,11 @@ object LaunchGuard {
                         // the new game may be heard again
                         Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
+                        // the launcher on the other screen leaves its game list (one Back, as if pressed there) – once our cover is gone
+                        if (r == "OK" && other != null) {
+                            Thread.sleep(400)
+                            Root.exec("input -d $other keyevent 4", 3_000); Glyphs.note("doppelstart: Zurück an den Launcher (#$other)")
+                        }
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
                     else {
@@ -176,10 +190,31 @@ object LaunchGuard {
             isClickable = true
             setOnClickListener { act() }
         }
+        // B: nothing changes, the switcher opens; Home: nothing changes, the launcher stays
+        fun cancel() { hide(); hideChange(); unpause(svc); svc.ui.postDelayed({ svc.perform(Action.SWITCHER) }, 150) }
+        fun toStart() { hide(); hideChange(); unpause(svc) }
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(svc.dp(28), svc.dp(22), svc.dp(28), svc.dp(20))
             background = Look.shape(svc, pixel, pal.surfaceHigh, svc.dp(22).toFloat(), svc.dp(1), pal.outline)
+            if (other != null) {
+                // as on a console: short; the games' pictures and names are on the other screen
+                addView(label(t("Spiel schließen?", "Close the game?"), 20f, pal.onSurface, true))
+                addView(label(t("Nicht gespeicherter Fortschritt geht verloren.", "Unsaved progress will be lost."), 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, svc.dp(18)) })
+                val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Schließen", "Close"), true) { buzz(svc); quit() }
+                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Abbrechen", "Cancel"), false) { buzz(svc); cancel() }
+                row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
+                row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
+                addView(row)
+                addView(LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER; setPadding(0, svc.dp(14), 0, 0)
+                    addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 22))
+                    addView(label(t("Startbildschirm", "Home screen"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(8), 0, 0, 0) })
+                    isClickable = true; setOnClickListener { buzz(svc); toStart() }
+                })
+                return@apply
+            }
             addView(label(t("Noch ein Spiel offen", "A game is still open"), 20f, pal.onSurface, true))
             addView(label(
                 if (other != null) t("Das laufende Spiel wird beendet und gespeichert, dann startet das neue.", "The running game is saved and closed, then the new one starts.")
@@ -194,7 +229,8 @@ object LaunchGuard {
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
         }
-        val hat = HatInput(svc.ui) { code -> keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
+        // D-pad as a hat / the stick: a short buzz when the choice moves
+        val hat = HatInput(svc.ui) { code -> if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
         val root = object : FrameLayout(svc) {
             // the D-pad of some handhelds arrives as a hat (motion), not as keys: taken here too, so the launcher behind gets nothing
             override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean { if (!covering) hat.onMotion(event); return true }
@@ -206,10 +242,11 @@ object LaunchGuard {
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
         keyHandler = { e ->
                 when (e.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> { sel = 1; mark() }
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else { hide(); hideChange(); unpause(svc) }
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { if (sel != 0 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 0; mark() }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { if (sel != 1 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 1; mark() }
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (other != null) cancel() else { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (other != null) cancel() else { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
                 }
         }
         root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -220,7 +257,18 @@ object LaunchGuard {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
+        homeHandler = { toStart() }
         runCatching { ctx.addView(root, lp); view = root; wm = ctx; root.requestFocus(); FeedbackBubble.raise(svc) }.onFailure { Crash.note(svc, it) }
+        // two screens: a tap of our own on the question makes its screen the active one, so the buttons, D-pad and stick
+        // come here and not to the launcher behind (Android gives them to the screen touched last)
+        if (other != null) svc.ui.postDelayed({
+            if (view !== root) return@postDelayed
+            Thread {
+                val out = Root.exec("input -d $other tap 4 4 2>&1; echo rc=$?", 3_000)
+                Glyphs.note("doppelstart: Frage unten aktiv gemacht (#$other) · ${out?.trim()?.lines()?.lastOrNull()}")
+                svc.ui.post { root.requestFocus() }
+            }.start()
+        }, 200)
     }
 
     /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
@@ -339,6 +387,7 @@ object LaunchGuard {
     fun hide() {
         covering = false
         keyHandler = null
+        homeHandler = null
         HugminnService.instance?.let { CocoonMute.off(it, "guard") }
         val v = view ?: return
         view = null
