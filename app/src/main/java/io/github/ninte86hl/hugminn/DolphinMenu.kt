@@ -129,7 +129,7 @@ object DolphinMenu {
     fun run(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, still: Boolean, done: () -> Unit, failed: () -> Unit) {
         if (!still) { Thread { work(svc, pkg, a, e, failed) { svc.ui.post(done) } }.start(); return }
         var uncover: () -> Unit = {}
-        uncover = cover(svc) { Thread { work(svc, pkg, a, e, failed) { svc.ui.postDelayed({ uncover(); done() }, 250) } }.start() }
+        uncover = cover(svc) { Thread { work(svc, pkg, a, e, failed) { svc.ui.postDelayed({ uncover(); done() }, if (isEden(pkg)) 80 else 250) } }.start() }
     }
 
     private fun work(svc: HugminnService, pkg: String, a: Hotkeys.Act, e: KeyEvent, failed: () -> Unit, finish: () -> Unit) {
@@ -145,7 +145,8 @@ object DolphinMenu {
             }
             var n: AccessibilityNodeInfo? = null
             val until = System.currentTimeMillis() + 2500
-            while (n == null && System.currentTimeMillis() < until) { Thread.sleep(120); n = find(svc, pkg, a) }
+            val fast = isEden(pkg)
+            while (n == null && System.currentTimeMillis() < until) { Thread.sleep(if (fast) 50 else 120); n = find(svc, pkg, a) }
             if (n == null) {
                 Glyphs.note("dolphin: Menüeintrag für $a nicht gefunden · " + dump(svc, pkg).take(1500))
                 finish()
@@ -154,17 +155,17 @@ object DolphinMenu {
             }
             val ok = svc.ui.let { val l = java.util.concurrent.CountDownLatch(1); var r = false; it.post { r = click(n); l.countDown() }; l.await(); r }
             Glyphs.note("dolphin: $a über das Menü · ${n.viewIdResourceName ?: n.text} · klick=$ok")
-            Thread.sleep(450)
+            Thread.sleep(if (fast) 120 else 450)
             // Eden's turbo: in the quick settings the entry led to – its switch, then both sheets closed
             if (a == Hotkeys.Act.FAST) {
                 var sw: AccessibilityNodeInfo? = null
                 val u2 = System.currentTimeMillis() + 2000
-                while (sw == null && System.currentTimeMillis() < u2) { Thread.sleep(120); sw = turboSwitch(svc, pkg) }
+                while (sw == null && System.currentTimeMillis() < u2) { Thread.sleep(50); sw = turboSwitch(svc, pkg) }
                 val ok2 = sw?.let { s -> svc.ui.let { val l = java.util.concurrent.CountDownLatch(1); var r = false; it.post { r = click(s); l.countDown() }; l.await(); r } } ?: false
                 Glyphs.note("eden: Turbo-Schalter · klick=$ok2")
-                Thread.sleep(300)
+                Thread.sleep(80)
                 var k = 0
-                while (k < 4 && (quickOpen(svc, pkg) || open(svc, pkg))) { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(250); k++ }
+                while (k < 4 && (quickOpen(svc, pkg) || open(svc, pkg))) { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(120); k++ }
                 finish(); return@run
             }
             if (a == Hotkeys.Act.EXIT) { svc.ui.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); finish() }, 900); return@run }
