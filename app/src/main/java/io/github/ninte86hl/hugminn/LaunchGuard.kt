@@ -182,7 +182,8 @@ object LaunchGuard {
             background = Look.shape(svc, pixel, pal.surfaceHigh, svc.dp(22).toFloat(), svc.dp(1), pal.outline)
             addView(label(t("Noch ein Spiel offen", "A game is still open"), 20f, pal.onSurface, true))
             addView(label(
-                if (oldGame != null) t("„$oldGame“ läuft noch in $app. Beenden, damit „$newGame“ starten kann?", "“$oldGame” is still running in $app. Quit it so “$newGame” can start?")
+                if (other != null) t("Das laufende Spiel wird beendet und gespeichert, dann startet das neue.", "The running game is saved and closed, then the new one starts.")
+                else if (oldGame != null) t("„$oldGame“ läuft noch in $app. Beenden, damit „$newGame“ starten kann?", "“$oldGame” is still running in $app. Quit it so “$newGame” can start?")
                 else t("In $app ist noch ein Spiel offen. Beenden, damit „$newGame“ starten kann?", "$app still has a game open. Quit it so “$newGame” can start?"),
                 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(10), 0, svc.dp(18)); maxWidth = svc.dp(460) })
             val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
@@ -193,13 +194,16 @@ object LaunchGuard {
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
         }
+        val hat = HatInput(svc.ui) { code -> keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
         val root = object : FrameLayout(svc) {
+            // the D-pad of some handhelds arrives as a hat (motion), not as keys: taken here too, so the launcher behind gets nothing
+            override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean { if (!covering) hat.onMotion(event); return true }
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 if (covering || e.action != KeyEvent.ACTION_DOWN) return true
                 keyHandler?.invoke(e)
                 return true
             }
-        }.apply { setBackgroundColor(pal.surface); isClickable = true }
+        }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
         keyHandler = { e ->
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { sel = 0; mark() }
