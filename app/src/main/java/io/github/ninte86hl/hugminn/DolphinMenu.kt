@@ -11,15 +11,21 @@ import android.view.accessibility.AccessibilityNodeInfo
 object DolphinMenu {
     fun isDolphin(pkg: String) = pkg.startsWith("org.dolphinemu")
 
+    /** Eden (Switch): no shortcuts of its own at all; its left side menu (Back) has pause and exit, its quick settings turbo. */
+    fun isEden(pkg: String) = pkg.startsWith("dev.eden")
+
     private val ids = mapOf(
         Hotkeys.Act.PAUSE to listOf("menu_pause", "menu_unpause", "menu_pause_emulation", "menu_unpause_emulation", "menu_emulation_pause", "menu_emulation_unpause"),
         Hotkeys.Act.RESET to listOf("menu_reset", "menu_reset_emulation"),
         Hotkeys.Act.EXIT to listOf("menu_exit", "menu_quit", "menu_stop", "menu_exit_emulation", "menu_emulation_exit"),
+        // Eden: turbo is a switch in its quick settings, reached through this entry
+        Hotkeys.Act.FAST to listOf("menu_quick_settings"),
     )
     private val texts = mapOf(
         Hotkeys.Act.PAUSE to listOf("Pause Emulation", "Unpause Emulation", "Emulation pausieren", "Emulation fortsetzen"),
         Hotkeys.Act.RESET to listOf("Reset Emulation", "Emulation zurücksetzen", "Emulation neu starten"),
         Hotkeys.Act.EXIT to listOf("Exit Emulation", "Emulation beenden"),
+        Hotkeys.Act.FAST to listOf("Quick Settings", "Schnelleinstellungen"),
     )
 
     private fun find(svc: HugminnService, pkg: String, a: Hotkeys.Act): AccessibilityNodeInfo? {
@@ -34,7 +40,22 @@ object DolphinMenu {
     }
 
     /** Any entry of the menu visible: it's open. */
-    fun open(svc: HugminnService, pkg: String) = ids.keys.any { find(svc, pkg, it) != null }
+    fun open(svc: HugminnService, pkg: String) = listOf(Hotkeys.Act.PAUSE, Hotkeys.Act.RESET, Hotkeys.Act.EXIT).any { find(svc, pkg, it) != null }
+
+    /** Eden's quick settings sheet on screen. */
+    private fun quickOpen(svc: HugminnService, pkg: String) = svc.roots().filter { it.packageName == pkg }
+        .any { r -> runCatching { r.findAccessibilityNodeInfosByViewId("$pkg:id/quick_settings_sheet") }.getOrNull()?.isNotEmpty() == true }
+
+    /** Eden's turbo switch in its quick settings (the switch beside the title "Turbo …"). */
+    private fun turboSwitch(svc: HugminnService, pkg: String): AccessibilityNodeInfo? {
+        for (r in svc.roots().filter { it.packageName == pkg }) {
+            val titles = runCatching { r.findAccessibilityNodeInfosByViewId("$pkg:id/switch_title") }.getOrNull() ?: continue
+            val t = titles.firstOrNull { it.text?.toString()?.contains("Turbo", true) == true } ?: continue
+            val box = t.parent ?: continue
+            for (i in 0 until box.childCount) box.getChild(i)?.let { c -> if (c.className?.toString()?.contains("Switch") == true) return c }
+        }
+        return null
+    }
 
     /** For the report: the menu's entries (id · text) as Dolphin shows them. */
     private fun dump(svc: HugminnService, pkg: String): String {
@@ -120,7 +141,7 @@ object DolphinMenu {
                 var t = 0
                 while (t < 8 && !open(svc, pkg)) { Thread.sleep(100); t++ }
                 Glyphs.note("dolphin: Menü mit Zurück · offen=${open(svc, pkg)}")
-                if (!open(svc, pkg)) toggleMenu(svc, e)
+                if (!open(svc, pkg) && isDolphin(pkg)) toggleMenu(svc, e)
             }
             var n: AccessibilityNodeInfo? = null
             val until = System.currentTimeMillis() + 2500
@@ -134,6 +155,18 @@ object DolphinMenu {
             val ok = svc.ui.let { val l = java.util.concurrent.CountDownLatch(1); var r = false; it.post { r = click(n); l.countDown() }; l.await(); r }
             Glyphs.note("dolphin: $a über das Menü · ${n.viewIdResourceName ?: n.text} · klick=$ok")
             Thread.sleep(450)
+            // Eden's turbo: in the quick settings the entry led to – its switch, then both sheets closed
+            if (a == Hotkeys.Act.FAST) {
+                var sw: AccessibilityNodeInfo? = null
+                val u2 = System.currentTimeMillis() + 2000
+                while (sw == null && System.currentTimeMillis() < u2) { Thread.sleep(120); sw = turboSwitch(svc, pkg) }
+                val ok2 = sw?.let { s -> svc.ui.let { val l = java.util.concurrent.CountDownLatch(1); var r = false; it.post { r = click(s); l.countDown() }; l.await(); r } } ?: false
+                Glyphs.note("eden: Turbo-Schalter · klick=$ok2")
+                Thread.sleep(300)
+                var k = 0
+                while (k < 4 && (quickOpen(svc, pkg) || open(svc, pkg))) { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(250); k++ }
+                finish(); return@run
+            }
             if (a == Hotkeys.Act.EXIT) { svc.ui.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); finish() }, 900); return@run }
             // the menu still open: close it again
             if (open(svc, pkg)) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
