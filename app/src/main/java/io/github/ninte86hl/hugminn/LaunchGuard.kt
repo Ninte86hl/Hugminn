@@ -87,9 +87,11 @@ object LaunchGuard {
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
-        // the other screen (two screens): the change shown with both games' pictures; it also keeps Cocoon there from taps
-        Displays.second(svc)?.let { sec -> showChange(svc, if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id, oldGame, newGame, oldRom, newRom, pal) }
-        val ctx = Displays.wmFor(svc, display)
+        // two screens: the question on the other screen (where the launcher is), the change with both games' pictures
+        // over the game's own screen – it stays there while the game changes (and lets the keys through to RetroArch)
+        val other = Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
+        if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
+        val ctx = Displays.wmFor(svc, other ?: display)
         val app = Apps.label(svc, pkg)
         fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
             text = s; textSize = sp; setTextColor(c); gravity = Gravity.CENTER
