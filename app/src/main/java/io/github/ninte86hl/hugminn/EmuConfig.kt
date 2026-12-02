@@ -96,7 +96,20 @@ object EmuConfig {
         Kind.FLYCAST -> path(ctx, pkg) ?: flycastMapping(pkg)
         Kind.AZAHAR -> path(ctx, pkg) ?: azaharConfig(pkg)
         Kind.PPSSPP -> controlsPath(ctx, pkg)
+        Kind.STENZEK -> duckIni(pkg) ?: path(ctx, pkg)
         else -> path(ctx, pkg)
+    }
+
+    private val duckIniOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** DuckStation's newer versions keep their settings in settings.ini (not in its preferences). Blocking (root). */
+    fun duckIni(pkg: String): String? {
+        if (!pkg.startsWith("com.github.stenzek.duckstation")) return null
+        duckIniOf[pkg]?.let { return it.ifEmpty { null } }
+        val f = "/storage/emulated/0/Android/data/$pkg/files/settings.ini"
+        val has = Root.exec("[ -f ${q(f)} ] && grep -q '^\\[Pad1\\]' ${q(f)} && echo J")?.contains("J") == true
+        duckIniOf[pkg] = if (has) f else ""
+        return if (has) f else null
     }
 
     private fun azaharConfig(pkg: String): String? {

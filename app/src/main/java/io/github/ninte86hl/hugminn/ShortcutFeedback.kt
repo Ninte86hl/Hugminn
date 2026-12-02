@@ -124,7 +124,8 @@ object ShortcutFeedback {
             // Dolphin: pause and reset through its side menu
             if (DolphinMenu.isDolphin(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.RESET) }
             // Eden: everything through its menus (it has no shortcuts of its own)
-            if (DolphinMenu.isEden(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.MENU); add(Hotkeys.Act.FAST) }
+            // (its turbo switch in the quick settings made it crash when switched from outside: no fast forward)
+            if (DolphinMenu.isEden(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.MENU) }
             // no pause of their own: through their menu, hidden under a still picture
             if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
         }
@@ -213,7 +214,8 @@ object ShortcutFeedback {
         }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return
         held += e.keyCode
-        if (!inGame(svc, pkg) || M64Layer.active(svc, pkg)) return
+        // Eden has no shortcuts of its own: only what Hugminn does itself (take) shows anything
+        if (!inGame(svc, pkg) || M64Layer.active(svc, pkg) || DolphinMenu.isEden(pkg)) return
         // the emulator's own close shortcut (also with Hugminn off): the rest of the keys stays away from the launcher
         if (!enabled(svc)) {
             if (Hotkeys.comboOf(svc, pkg, Hotkeys.Act.EXIT).let { k -> k.isNotEmpty() && e.keyCode in k && k.all { it in held } }) closed(svc)
