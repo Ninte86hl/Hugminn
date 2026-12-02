@@ -256,6 +256,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         fromPkg?.let { touch(it) }
         val show = {
             if (isOpen) {
+                cat = 0; allApps = emptyList()
                 apps = withHistory(synchronized(this) { known.toList() }.let { l ->
                     val f = fromPkg
                     if (f != null && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
@@ -505,6 +506,10 @@ class OwnSwitcher(private val svc: HugminnService) {
     }
 
     private fun dropCard(a: RecentApp) {
+        // a normal app wiped away: out of the history too (else it came back as a "recent" card)
+        if (a.hist?.isGame != true && Apps.typeOf(a.pkg) == AppType.APP)
+            History.all(svc).filter { !it.isGame && it.pkg == a.pkg }.forEach { History.remove(svc, it) }
+        if (cat != 0) allApps = allApps.filter { it.pkg != a.pkg }
         removeTask(a)
         Snapshots.remove(svc, a.pkg)
         synchronized(this) { known.removeAll { it.pkg == a.pkg } }
@@ -672,13 +677,42 @@ class OwnSwitcher(private val svc: HugminnService) {
             renderBar(); return
         }
         when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> move(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1 -> move(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> move(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> move(1)
+            KeyEvent.KEYCODE_BUTTON_L1 -> category(-1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> openSelected()
             KeyEvent.KEYCODE_BUTTON_X -> closeSelected()
             KeyEvent.KEYCODE_BUTTON_Y -> openMenu()
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> close(back = true)
         }
+    }
+
+    // ---------- categories (L1/R1): all · games · apps ----------
+
+    private var cat = 0
+    private var allApps: List<RecentApp> = emptyList()
+
+    private fun isGameCard(a: RecentApp) = a.hist?.isGame == true || (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP)
+
+    private fun filtered(list: List<RecentApp>): List<RecentApp> = when (cat) {
+        1 -> list.filter { isGameCard(it) }
+        2 -> list.filter { !isGameCard(it) }
+        else -> list
+    }
+
+    private fun category(d: Int) {
+        if (apps.isNotEmpty() || allApps.isNotEmpty()) {
+            if (cat == 0) allApps = apps
+            cat = ((cat + d) % 3 + 3) % 3
+            val cur = apps.getOrNull(sel)
+            apps = filtered(allApps)
+            sel = apps.indexOf(cur).takeIf { it >= 0 } ?: 0
+            carousel?.set(apps, sel, animate = true)
+            applyHero(); renderBar()
+        }
+        // the category only while switching: shown a moment, then gone
+        Notice.show(svc, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }, ms = 900)
     }
 
     /** Two screens: each card shows whether its app lies on the top or the bottom screen. */
@@ -689,7 +723,9 @@ class OwnSwitcher(private val svc: HugminnService) {
     }
 
     private fun move(d: Int) {
-        val n = (sel + d).coerceIn(0, (apps.size - 1).coerceAtLeast(0))
+        // endless: past the last card it goes on with the first (and the other way round)
+        val sz = apps.size.coerceAtLeast(1)
+        val n = ((sel + d) % sz + sz) % sz
         if (n == sel) return
         sel = n
         carousel?.set(apps, sel, animate = true)
@@ -1588,6 +1624,17 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawRect(r, dim)
                 }
                 c.restore()
+                // running now (a live task, not just history): a play mark in the upper left corner, in the design's colour
+                if (hist == null) {
+                    val ps = (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat())
+                    val px = r.left + ps * 0.5f + context.dp(6); val py = r.top + ps * 0.5f + context.dp(6)
+                    badgeRing.color = 0x99000000.toInt(); c.drawCircle(px, py, ps / 2, badgeRing)
+                    badgeRing.color = pal.primary
+                    val tri = Path().apply {
+                        moveTo(px - ps * 0.14f, py - ps * 0.22f); lineTo(px + ps * 0.24f, py); lineTo(px - ps * 0.14f, py + ps * 0.22f); close()
+                    }
+                    c.drawPath(tri, badgeRing)
+                }
                 // the emulator's own icon on a round mark at the lower right corner (games only)
                 if (badges && Apps.typeOf(pkg) != AppType.APP) {
                     val bs = (r.width() * (if (near) 0.22f else 0.26f)).coerceAtLeast(context.dp(22).toFloat())
