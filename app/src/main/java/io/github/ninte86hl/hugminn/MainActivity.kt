@@ -638,6 +638,15 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
         }
+        // test builds: look for a newer test build now
+        val upd = runCatching { Class.forName("io.github.ninte86hl.hugminn.TestUpdate").let { c -> c.getMethod("checkNow", android.content.Context::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
+        if (upd != null) link(hk, t("Jetzt nach Testversion suchen", "Look for a test build now"),
+            t("Sucht die neueste Testversion und installiert sie, wenn sie neuer ist (sonst geschieht das jede Stunde von selbst).",
+                "Looks for the newest test build and installs it if it's newer (otherwise this happens every hour by itself)."),
+            value = t("Suchen", "Look")) {
+            Toast.makeText(this, t("Suche Testversion …", "Looking for a test build …"), Toast.LENGTH_SHORT).show()
+            thread { runCatching { upd.first.invoke(upd.second, this) } }
+        }
         // test builds: the emulators' settings files to the report folder (for looking into them)
         val dumpUp = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback").let { c -> c.getMethod("uploadBytes", android.content.Context::class.java, String::class.java, ByteArray::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
         if (dumpUp != null) link(hk, t("Emulator-Einstellungen senden", "Send emulator settings"),
