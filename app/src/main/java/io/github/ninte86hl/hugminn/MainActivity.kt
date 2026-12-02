@@ -40,8 +40,14 @@ class MainActivity : Activity() {
         Lang.init(this)
     }
 
+    /** Test builds only: the updater (null in normal builds). */
+    private val testUpdate: TestUpdateHook? by lazy { TestUpdateHook.find() }
+    private var testChecked = false
+
     override fun onResume() {
         super.onResume()
+        // test builds: on opening, look once for a newer test build
+        if (!testChecked) { testChecked = true; testUpdate?.check(this, manual = false) }
         // first start: the introduction
         if (!prefs.setupDone) {
             prefs.setupDone = true
@@ -638,15 +644,6 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
         }
-        // test builds: look for a newer test build now (it installs itself)
-        val upd = runCatching { Class.forName("io.github.ninte86hl.hugminn.TestUpdate").let { c -> c.getMethod("checkNow", android.content.Context::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
-        if (upd != null) link(hk, t("Jetzt nach Testversion suchen", "Look for a test build now"),
-            t("Sucht die neueste Testversion und installiert sie, wenn sie neuer ist (sonst geschieht das jede Stunde von selbst).",
-                "Looks for the newest test build and installs it if it's newer (otherwise this happens every hour by itself)."),
-            value = t("Suchen", "Look")) {
-            Toast.makeText(this, t("Suche Testversion …", "Looking for a test build …"), Toast.LENGTH_SHORT).show()
-            thread { runCatching { upd.first.invoke(upd.second, this) } }
-        }
         // test builds: the emulators' settings files to the report folder (for looking into them)
         val dumpUp = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback").let { c -> c.getMethod("uploadBytes", android.content.Context::class.java, String::class.java, ByteArray::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
         if (dumpUp != null) link(hk, t("Emulator-Einstellungen senden", "Send emulator settings"),
@@ -1045,6 +1042,11 @@ class MainActivity : Activity() {
 
         // ===== System =====
         val sys = section("System")
+        // test builds: look for a newer test build (the class is only in those)
+        if (testUpdate != null) link(sys, t("Nach Testversion suchen", "Look for a test build"),
+            t("Sucht die neueste Testversion. Ist sie neuer, wird sie mit Fortschritt geladen; installiert wird erst nach deiner Bestätigung. Beim Öffnen von Hugminn wird automatisch gesucht.",
+                "Looks for the newest test build. If it's newer it downloads with progress; it installs only once you confirm. Opening Hugminn looks automatically."),
+            value = t("Suchen", "Look")) { testUpdate.check(this, manual = true) }
         row(sys, t("Sprache", "Language"), t("Sprache von Hugminn. Automatisch folgt der Sprache des Geräts.", "Hugminn's language. Automatic follows the device language."), { prefs.language.label }) {
             prefs.language = cycle(Language.values().toList(), prefs.language)
             Lang.init(this)
