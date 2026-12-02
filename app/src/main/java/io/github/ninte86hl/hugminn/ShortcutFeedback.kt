@@ -201,8 +201,6 @@ object ShortcutFeedback {
         val pkg = svc.foregroundPkg ?: return
         if (e.action == KeyEvent.ACTION_UP) {
             held -= e.keyCode
-            // PPSSPP's fast forward runs while held
-            if (pkg.startsWith("org.ppsspp") && isFast(pkg) && Hotkeys.comboOf(svc, pkg, Hotkeys.Act.FAST).contains(e.keyCode)) act(svc, pkg, Hotkeys.Act.FAST, false)
             return
         }
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return
@@ -214,7 +212,9 @@ object ShortcutFeedback {
             return
         }
         val a = Hotkeys.list(svc, pkg).firstOrNull { (_, keys) -> e.keyCode in keys && keys.all { it in held } }?.first ?: return
-        act(svc, pkg, a, if (a == Hotkeys.Act.FAST) (if (pkg.startsWith("org.ppsspp")) true else !isFast(pkg)) else null)
+        // ARMSX3 has no fast forward yet (its entry does nothing): no notice for it
+        if (a == Hotkeys.Act.FAST && pkg.startsWith("com.armsx3")) return
+        act(svc, pkg, a, if (a == Hotkeys.Act.FAST) !isFast(pkg) else null)
     }
 
     /** One shortcut used: remember its effect and show it. [on] = the new fast forward state. */
