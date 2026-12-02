@@ -157,6 +157,13 @@ object M64Layer {
     }
     private val swallowed = HashSet<Int>()
 
+    /** M64Plus AE's side menu (its game sidebar) on screen. */
+    private fun m64MenuOpen(svc: HugminnService, pkg: String): Boolean = svc.roots().filter { it.packageName == pkg }.any { r ->
+        runCatching { r.findAccessibilityNodeInfosByViewId("$pkg:id/gameSidebar") }.getOrNull()?.any { n ->
+            val b = android.graphics.Rect(); n.getBoundsInScreen(b); n.isVisibleToUser && b.right > 0 && b.width() > 0
+        } == true
+    }
+
     /** A line for the injector (started if needed, see [inject]). */
     private fun hat(ctx: Context, line: String) {
         val fifo = KeyInject.fifo(ctx)
@@ -261,6 +268,13 @@ object M64Layer {
                 Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} – kein Kürzel"); return false
             }
             swallowed += c
+            // M64Plus AE: its side menu only opens with its key – the same shortcut closes it again (like Back)
+            if (act == Hotkeys.Act.MENU && isM64(pkg) && m64MenuOpen(svc, pkg!!)) {
+                swallowed += c
+                Glyphs.note("m64: Select + ${KeyEvent.keyCodeToString(c)} → Menü zu (Zurück)")
+                svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                return true
+            }
             val f = keys.getValue(act)
             // Flycast switches fast forward itself with each press
             if (act == Hotkeys.Act.FAST && isFly(pkg)) {
