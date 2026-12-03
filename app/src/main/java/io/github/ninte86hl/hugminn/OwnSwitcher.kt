@@ -170,23 +170,29 @@ class OwnSwitcher(private val svc: HugminnService) {
      * Console view: after the open apps the history (last 20 games and apps), each game its own card –
      * also other games of an emulator that is open with another one.
      */
+    /** Emulators in Android's list without a game (closed, or RetroArch without a core): shown as apps, their game as an inactive card. */
+    @Volatile private var idlePkgs: Set<String> = emptySet()
+
     private fun withHistory(list: List<RecentApp>): List<RecentApp> {
         if (!svc.prefs.switcherConsole) return list
         val running = list.map { it.pkg }.toSet()
+        val playing = running - idlePkgs
         val extra = History.all(svc).filter { e ->
             // the same game as the one running (paths differ: /storage/… vs. /mnt/…): by its file name
-            if (e.isGame) !(e.pkg in running && GameTitle.romPaths[e.pkg]?.substringAfterLast('/') == e.rom?.substringAfterLast('/'))
+            if (e.isGame) !(e.pkg in playing && GameTitle.romPaths[e.pkg]?.substringAfterLast('/') == e.rom?.substringAfterLast('/'))
             else e.pkg !in running && runCatching { svc.packageManager.getApplicationInfo(e.pkg, 0) }.isSuccess
         }.map { RecentApp(it.pkg, -1, it) }
-        return (list + extra).take(History.MAX)
+        return list + extra
     }
 
     fun taskOf(pkg: String): Int = synchronized(this) { known.firstOrNull { it.pkg == pkg }?.taskId ?: -1 }
 
     /** Reads Android's task list (root) in the background. */
     /** Android's list read again and shown at once (a closed game turns into its inactive card); the selection stays put. */
-    private fun reloadShown() = refresh {
-        if (!isOpen) return@refresh
+    private fun reloadShown() = refresh { rebuildShown() }
+
+    private fun rebuildShown() {
+        if (!isOpen) return
         val keep = sel
         val all = withHistory(synchronized(this) { known.toList() })
         if (cat != 0) { allApps = all; apps = filtered(all) } else apps = all
@@ -195,6 +201,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         applyHero(); renderBar()
         Glyphs.note("switcher: Liste neu (${apps.size} Karten)")
     }
+
 
     fun refresh(then: (() -> Unit)? = null) {
         thread {
@@ -252,7 +259,11 @@ class OwnSwitcher(private val svc: HugminnService) {
                 ?.lines()?.map { it.trim() }?.takeIf { "END" in it }?.toSet()
             val idle = if (alive == null) quitting else quitting + pkgs.filter { p -> p !in alive || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }
             Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · inaktiv=${idle.joinToString()}")
-            svc.ui.post { carousel?.idle = idle }
+            svc.ui.post {
+                carousel?.idle = idle
+                // something stopped or started meanwhile: the game cards and categories follow at once
+                if (idle != idlePkgs) { idlePkgs = idle; if (isOpen) rebuildShown() }
+            }
             runCatching { GameTitle.update(svc, data) }
             svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
         diag = "Taskliste: ${starts.size} Tasks, ${res.size} Apps: ${res.joinToString { it.pkg }}" +
@@ -750,7 +761,8 @@ class OwnSwitcher(private val svc: HugminnService) {
     private var cat = 0
     private var allApps: List<RecentApp> = emptyList()
 
-    private fun isGameCard(a: RecentApp) = a.hist?.isGame == true || (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP)
+    // an emulator without a game counts as an app
+    private fun isGameCard(a: RecentApp) = a.hist?.isGame == true || (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP && a.pkg !in idlePkgs)
 
     private fun filtered(list: List<RecentApp>): List<RecentApp> = when (cat) {
         1 -> list.filter { isGameCard(it) }
