@@ -267,6 +267,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (idle != idlePkgs) { idlePkgs = idle; if (isOpen) rebuildShown() }
             }
             runCatching { GameTitle.update(svc, data) }
+            // the games are known now: a category follows (an emulator in its menu moves to Emulators)
+            svc.ui.post { if (isOpen && cat != 0) rebuildShown() }
             svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
         diag = "Taskliste: ${starts.size} Tasks, ${res.size} Apps: ${res.joinToString { it.pkg }}" +
             (if (skipped.isNotEmpty()) "\nÜbergangen: ${skipped.distinct().joinToString()}" else "")
@@ -775,7 +777,9 @@ class OwnSwitcher(private val svc: HugminnService) {
     private var allApps: List<RecentApp> = emptyList()
 
     // an emulator without a game counts as an app
-    private fun isGameCard(a: RecentApp) = a.hist?.isGame == true || (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP && a.pkg !in idlePkgs)
+    // a running emulator is a game card only while a game is known to run in it (its menu: Emulators)
+    private fun isGameCard(a: RecentApp) = a.hist?.isGame == true ||
+        (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP && a.pkg !in idlePkgs && GameTitle.titles[a.pkg] != null)
 
     /** An emulator without a game: running in its menu, or an inactive emulator card. */
     private fun isEmuCard(a: RecentApp) = !isGameCard(a) && Apps.typeOf(a.pkg) != AppType.APP
