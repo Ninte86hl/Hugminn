@@ -1014,7 +1014,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (svc.comboMode) svc.comboBuilt()
         bar = b
         // dual screen: name, hints and shortcuts move to the second screen, the cards get the room
-        if (openLower()) {
+        // on the lower screen itself there is no room for the info pane – it would cover the cards
+        if (!otherScreen && openLower()) {
             // room for the small hint capsule at the bottom; 16:9 a bit narrower, so the corner marks fit
             (c.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = svc.dp(58); c.layoutParams = it }
             c.wide = 0.60f
