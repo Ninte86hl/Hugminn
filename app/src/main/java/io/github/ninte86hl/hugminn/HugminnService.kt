@@ -701,6 +701,8 @@ class HugminnService : AccessibilityService() {
     }
 
     fun perform(a: Action) {
+        // the "close game?" question open: Hugminn's Home (also the Classic's, which comes as Back) answers it
+        if (a == Action.HOME && LaunchGuard.asking) { Glyphs.note("aktion HOME → Spielwechsel-Frage"); LaunchGuard.toHome(); return }
         Glyphs.note("aktion $a · offen: combo=$comboMode cc=${::controlCenter.isInitialized && controlCenter.isOpen} switcher=$anySwitcherOpen")
         if (a == Action.BOTH || a == Action.SWITCHER || a == Action.CONTROL_CENTER) openedAt = android.os.SystemClock.uptimeMillis()
         // trying out the overlays in the setup: a single press must not leave the wizard
