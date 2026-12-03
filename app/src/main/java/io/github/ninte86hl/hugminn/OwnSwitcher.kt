@@ -1383,7 +1383,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             // console style: the hints as in the Control Center's footer – small glyphs with their words, each one tappable
             b.gravity = Gravity.CENTER
             barActs = emptyList(); barFocus = -1
-            val narrow = svc.resources.displayMetrics.let { it.widthPixels / it.density } < 720
+            // wide-but-not-huge screens and the pixel font: smaller words, so all hints fit in one line
+            val narrow = svc.resources.displayMetrics.let { it.widthPixels / it.density } < 1000 || Look.pixel(svc)
             fun fh(k: Int, s: String, act: (() -> Unit)?) = b.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
@@ -1713,9 +1714,18 @@ class OwnSwitcher(private val svc: HugminnService) {
                 for (i in apps.indices) out += RectF(x, m / 2 + i * (rh + g), x + w, m / 2 + i * (rh + g) + rh)
                 return out
             }
-            // two rows fill the height (as the Control Center's tiles); how many fit in a row follows the pictures' shapes
+            // the tile size that lets the cards fill the room best: tried with 1, 2, 3 … rows, the largest wins
+            // (wide 16:9 screens: one big row; 4:3: two rows) – then laid out row by row
             val g = context.dp(16).toFloat()
-            val rh = (height - m - g) / 2f
+            val avgA = if (apps.isEmpty()) 1f else apps.indices.map { tileAspect(it) }.average().toFloat()
+            var rh = context.dp(110).toFloat()
+            for (rows in 1..apps.size.coerceAtLeast(1)) {
+                val perRow = (apps.size + rows - 1) / rows
+                val byH = (height - m - g * (rows - 1)) / rows
+                val byW = (width - 2 * m - g * (perRow - 1)) / (perRow * avgA)
+                rh = maxOf(rh, minOf(byH, byW))
+            }
+            rh = rh.coerceAtMost(height - m)
             var row = ArrayList<Pair<Int, Float>>(); var y = m / 2; var used = 0f
             fun flush() {
                 if (row.isEmpty()) return
@@ -1954,8 +1964,11 @@ class OwnSwitcher(private val svc: HugminnService) {
                 }
                 c.restore()
                 if (!near) {
-                    val label = TextUtils.ellipsize(hist?.title ?: Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
-                    c.drawText(label, box.centerX(), box.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                    // cover flow: the cards overlap, so no names under them (the title above names the chosen one)
+                    if (view != 1) {
+                        val label = TextUtils.ellipsize(hist?.title ?: Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
+                        c.drawText(label, box.centerX(), box.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                    }
                     continue
                 }
                 if (marked) {
