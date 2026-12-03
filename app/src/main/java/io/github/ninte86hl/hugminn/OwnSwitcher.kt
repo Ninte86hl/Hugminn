@@ -184,6 +184,18 @@ class OwnSwitcher(private val svc: HugminnService) {
     fun taskOf(pkg: String): Int = synchronized(this) { known.firstOrNull { it.pkg == pkg }?.taskId ?: -1 }
 
     /** Reads Android's task list (root) in the background. */
+    /** Android's list read again and shown at once (a closed game turns into its inactive card); the selection stays put. */
+    private fun reloadShown() = refresh {
+        if (!isOpen) return@refresh
+        val keep = sel
+        val all = withHistory(synchronized(this) { known.toList() })
+        if (cat != 0) { allApps = all; apps = filtered(all) } else apps = all
+        sel = keep.coerceIn(0, (apps.size - 1).coerceAtLeast(0))
+        carousel?.set(apps, sel, animate = false)
+        applyHero(); renderBar()
+        Glyphs.note("switcher: Liste neu (${apps.size} Karten)")
+    }
+
     fun refresh(then: (() -> Unit)? = null) {
         thread {
             val list = loadTasks()
@@ -523,6 +535,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     removeTask(a)
                     Snapshots.remove(svc, a.pkg)
                     Notice.debug(svc, if (ok) t("RetroArch sauber beendet", "RetroArch quit cleanly") else t("RetroArch hat nicht reagiert – geschlossen", "RetroArch did not respond – closed"))
+                    // the game comes back at once as an inactive card (from the history)
+                    svc.ui.postDelayed({ if (isOpen) reloadShown() }, 300)
                 } else Notice.show(svc, t("Spiel konnte nicht beendet werden", "Could not close the game"), corner = true)
             }
         }.start()
@@ -555,7 +569,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         carousel?.set(apps, sel, animate = true)
         renderBar()
         // a game closed: it comes back as an inactive card (from the history) a moment later
-        if (live && Apps.typeOf(a.pkg) != AppType.APP) svc.ui.postDelayed({ if (isOpen) refresh() }, 900)
+        if (live && Apps.typeOf(a.pkg) != AppType.APP) svc.ui.postDelayed({ if (isOpen) reloadShown() }, 900)
     }
 
     /**
