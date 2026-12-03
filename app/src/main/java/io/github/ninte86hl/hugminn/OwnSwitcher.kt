@@ -1966,8 +1966,11 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (!near) {
                     // cover flow: the cards overlap, so no names under them (the title above names the chosen one)
                     if (view != 1) {
-                        val label = TextUtils.ellipsize(hist?.title ?: Apps.label(context, pkg), labelPaint, box.width() + context.dp(30), TextUtils.TruncateAt.END).toString()
-                        c.drawText(label, box.centerX(), box.bottom + labelPaint.textSize * 1.5f, labelPaint)
+                        // the name within the card's own width, up to two lines (never into the neighbour's)
+                        val w = (box.width() - context.dp(6)).toInt().coerceAtLeast(1)
+                        val lay = android.text.StaticLayout.Builder.obtain(hist?.title ?: Apps.label(context, pkg), 0, (hist?.title ?: Apps.label(context, pkg)).length, labelPaint, w)
+                            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
+                        c.save(); c.translate(box.centerX(), box.bottom + labelPaint.textSize * 0.6f); lay.draw(c); c.restore()
                     }
                     continue
                 }
