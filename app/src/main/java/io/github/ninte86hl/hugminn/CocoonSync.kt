@@ -625,7 +625,11 @@ object CocoonArt {
         val facts = (listOfNotNull(system) + factsOf(svc, rom)).distinct()
         val played = CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 && svc.prefs.cocoonShowTime }
         fun playedText(m: Int) = if (m < 60) t("Gespielt: $m Min.", "Played: $m min") else t("Gespielt: ${m / 60} Std. ${m % 60} Min.", "Played: ${m / 60} h ${m % 60} min")
-        val dm = svc.resources.displayMetrics
+        // the size of the screen the companion lies on (not the main screen's: the Thor's lower one is 1240 wide)
+        val dm = android.util.DisplayMetrics().also { m ->
+            val disp = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(display)
+            if (disp != null) @Suppress("DEPRECATION") disp.getRealMetrics(m) else m.setTo(svc.resources.displayMetrics)
+        }
         val side = svc.prefs.cocoonArtLayout == 1
         val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
         if (side) {
@@ -840,7 +844,11 @@ object CocoonArt {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            // exactly that screen's size (a window from the main screen's context took its width)
+            width = dm.widthPixels; height = dm.heightPixels
+        }
         addWindow(svc, ctx, root, lp, key)
     }
 
@@ -994,7 +1002,7 @@ object CocoonArt {
             Thread {
                 val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
                 // WatermelonDS (the dual-screen melonDS) always draws the DS's lower screen there
-                val both = if (pkg.contains("melondualds")) true else if (uid == null) false else {
+                val both = if (pkg.contains("melondualds") || pkg.contains("edenduo")) true else if (uid == null) false else {
                     // the session shows the app as u0a10123 on some systems, u0a123 on others
                     val app = uid % 100_000
                     // a window of the app on any screen other than the main one (the Thor's lower panel may not be #$display)
