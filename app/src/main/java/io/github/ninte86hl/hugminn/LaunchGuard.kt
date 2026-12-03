@@ -75,6 +75,10 @@ object LaunchGuard {
         // the old game not known yet (the switcher wasn't opened): RetroArch itself says – no game loaded means no question,
         // the same game again means nothing to change
         var known = GameTitle.titles[pkg]
+        // RetroArch without a game just before Cocoon's start: nothing to close (looking now is too late – the new one may be loading)
+        if (RetroArch.isRa(pkg) && GameTitle.raLoadedBefore(pkg, at) == false) {
+            GameTitle.forget(pkg); Glyphs.note("doppelstart: $pkg hatte vorher kein Spiel geladen – keine Frage"); return true
+        }
         if (known == null && RetroArch.isRa(pkg)) {
             if (!GameTitle.raCore(pkg)) { Glyphs.note("doppelstart: $pkg ohne geladenes Spiel – keine Frage"); return true }
             RetroArch.lastContent(pkg)?.let { p ->

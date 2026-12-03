@@ -130,7 +130,13 @@ object GameTitle {
     fun raCore(pkg: String): Boolean =
         // every process of RetroArch: the core sits in the game's one, not always the first
         Root.execLong("for p in \$(pidof ${Root.quote(pkg)}); do grep -q '_libretro' /proc/\$p/maps 2>/dev/null && echo CORE; done; echo END", 3_000)
-            ?.takeIf { it.contains("END") }?.let { out -> out.contains("CORE").also { Glyphs.note("retroarch: Spiel geladen=$it") } } ?: true
+            ?.takeIf { it.contains("END") }?.let { out -> out.contains("CORE").also { Glyphs.note("retroarch: Spiel geladen=$it"); seen(pkg, it) } } ?: true
+
+    /** What RetroArch had loaded when last looked (time, game loaded) – the state from before a new start counts. */
+    private val raSeen = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<Long, Boolean>>>()
+    private fun seen(pkg: String, v: Boolean) { val l = raSeen.getOrPut(pkg) { java.util.Collections.synchronizedList(mutableListOf()) }; l += System.currentTimeMillis() to v; while (l.size > 20) l.removeAt(0) }
+    /** Loaded or not at the last look before [at] (within 10 minutes); null: not looked. */
+    fun raLoadedBefore(pkg: String, at: Long): Boolean? = raSeen[pkg]?.toList()?.lastOrNull { it.first < at - 300 && it.first > at - 600_000 }?.second
 
     /** The file name of the game the emulator itself last started ("…_LastPlayed" times in its settings, as Eden keeps them). */
     private fun lastStarted(pkg: String): String? {
