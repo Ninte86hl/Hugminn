@@ -235,8 +235,11 @@ class OwnSwitcher(private val svc: HugminnService) {
         svc.ui.post { carousel?.idle = (carousel?.idle.orEmpty() + quitting) }
         thread {
             // closed apps stay in Android's list: those (and RetroArch without a game) lose the "running" mark – first, it's quick
-            val names = Root.exec("ps -A -o NAME", 3_000)?.lines()?.map { it.trim().substringBefore(':') }?.toSet()
-            val idle = if (names == null) quitting else quitting + res.map { it.pkg }.filter { p -> p !in names || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }
+            val pkgs = res.map { it.pkg }.distinct()
+            val alive = Root.execLong("for p in ${pkgs.joinToString(" ") { Root.quote(it) }}; do pidof \"\$p\" >/dev/null && echo \"\$p\"; done; echo END", 4_000)
+                ?.lines()?.map { it.trim() }?.takeIf { "END" in it }?.toSet()
+            val idle = if (alive == null) quitting else quitting + pkgs.filter { p -> p !in alive || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }
+            Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · inaktiv=${idle.joinToString()}")
             svc.ui.post { carousel?.idle = idle }
             runCatching { GameTitle.update(svc, data) }
             svc.ui.post { renderTitle(); renderLower(); carousel?.invalidate(); applyHero() } }
@@ -460,7 +463,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             return
         }
         if (Hotkeys.isPinned(svc, a.pkg)) {
-            Notice.show(svc, t("Angeheftet – lösen mit Y", "Pinned – unpin with Y"), corner = true)
+            Notice.show(svc, t("Angeheftet – lösen über Optionen", "Pinned – unpin in Options"), corner = true)
             return
         }
         if (!Root.available()) {
@@ -640,7 +643,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         val pinned = Hotkeys.isPinned(svc, a.pkg)
         items += (if (pinned) t("Lösen", "Unpin") else t("Anheften", "Pin")) to {
             Hotkeys.setPinned(svc, a.pkg, !pinned)
-            Notice.show(svc, if (!pinned) t("Angeheftet – X schließt die App nicht mehr", "Pinned – X no longer closes the app") else t("Gelöst", "Unpinned"), corner = true)
+            Notice.show(svc, if (!pinned) t("Angeheftet – wird nicht mehr geschlossen", "Pinned – no longer closed") else t("Gelöst", "Unpinned"), corner = true)
             renderBar()
         }
         items += tr("App-Info") to {
@@ -672,7 +675,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     private fun key(code: Int) {
         if (help != null) {
-            if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_A) hideHelp()
+            if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_A) hideHelp()
             return
         }
         val m = menu
@@ -688,7 +691,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     run?.invoke()
                     return
                 }
-                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_Y -> menu = null
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_X -> menu = null
             }
             renderBar()
             return
@@ -717,8 +720,9 @@ class OwnSwitcher(private val svc: HugminnService) {
             KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
             KeyEvent.KEYCODE_BUTTON_SELECT -> nextView()
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> openSelected()
-            KeyEvent.KEYCODE_BUTTON_X -> closeSelected()
-            KeyEvent.KEYCODE_BUTTON_Y -> openMenu()
+            // north closes/removes (pressed less often – no removing by mistake), west opens the options
+            KeyEvent.KEYCODE_BUTTON_Y -> closeSelected()
+            KeyEvent.KEYCODE_BUTTON_X -> openMenu()
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> close(back = true)
         }
     }
@@ -1181,8 +1185,8 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun mainButtons(b: LinearLayout, a: RecentApp, small: Boolean) {
         val acts = mutableListOf<Pair<Int?, Pair<String, () -> Unit>>>()
         acts += KeyEvent.KEYCODE_BUTTON_A to (resumeLabel(a) to resumeAct)
-        acts += KeyEvent.KEYCODE_BUTTON_X to ((if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) to { closeSelected() })
-        acts += KeyEvent.KEYCODE_BUTTON_Y to (t("Optionen", "Options") to { openMenu() })
+        acts += KeyEvent.KEYCODE_BUTTON_Y to ((if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) to { closeSelected() })
+        acts += KeyEvent.KEYCODE_BUTTON_X to (t("Optionen", "Options") to { openMenu() })
         acts += KeyEvent.KEYCODE_BUTTON_B to (tr("Zurück") to { close(back = true) })
         barActs = acts.map { it.second.second }
         if (barFocus > barActs.lastIndex) barFocus = barActs.lastIndex
@@ -1363,8 +1367,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (apps.size > 1 && svc.resources.displayMetrics.let { it.widthPixels / it.density } >= 630) b.addView(hint(KeyEvent.KEYCODE_DPAD_LEFT, tr("Wechseln")))
         b.addView(hint(KeyEvent.KEYCODE_BUTTON_A, resumeLabel(a)))
-        b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Schließen")))
-        b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Optionen")))
+        b.addView(hint(KeyEvent.KEYCODE_BUTTON_Y, tr("Schließen")))
+        b.addView(hint(KeyEvent.KEYCODE_BUTTON_X, tr("Optionen")))
         b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
     }
 
