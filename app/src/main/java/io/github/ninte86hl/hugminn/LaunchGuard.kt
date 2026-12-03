@@ -193,8 +193,25 @@ object LaunchGuard {
             setOnClickListener { act() }
         }
         // B: nothing changes, the switcher opens; Home: nothing changes, the launcher stays
-        fun cancel() { hide(); hideChange(); unpause(svc); svc.ui.postDelayed({ svc.perform(Action.SWITCHER) }, 150) }
-        fun toStart() { hide(); hideChange(); unpause(svc) }
+        // B: nothing changes – the old game back in front on its screen, the switcher on the other one
+        // (Cocoon had put itself in front when it started the new game; the switcher would take it for the app before)
+        fun cancel() {
+            hide(); hideChange(); unpause(svc)
+            val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+            Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher auf #${other ?: display}")
+            svc.ui.postDelayed({
+                if (other != null) svc.own.open(swipe = false, display = other) else svc.perform(Action.SWITCHER)
+            }, 450)
+        }
+        // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
+        fun toStart() {
+            hide(); hideChange(); unpause(svc)
+            if (other != null) Thread {
+                Thread.sleep(250)
+                Root.exec("input -d $other keyevent 4", 3_000); Glyphs.note("doppelstart: Startbildschirm – Zurück an den Launcher (#$other)")
+            }.start()
+        }
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(svc.dp(28), svc.dp(22), svc.dp(28), svc.dp(20))
@@ -209,8 +226,10 @@ object LaunchGuard {
                 val ind = label("", 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(14), 0, 0) }
                 addView(ind)
                 if (RetroArch.isRa(pkg) && core != null) Thread {
-                    val old = Root.exec("grep -o '[A-Za-z0-9_]*_libretro[A-Za-z0-9_]*\\.so' /proc/\$(pidof -s ${Root.quote(pkg)})/maps 2>/dev/null | head -n1", 3_000)
-                        ?.trim()?.substringBefore("_libretro")?.takeIf { it.isNotBlank() }
+                    // every process of RetroArch (the core sits in the game's one, not always the first)
+                    val raw = Root.execLong("for p in \$(pidof ${Root.quote(pkg)}); do grep -o '[A-Za-z0-9_]*_libretro[A-Za-z0-9_]*' /proc/\$p/maps 2>/dev/null; done | head -n1", 4_000)
+                    val old = raw?.trim()?.lines()?.firstOrNull()?.substringBefore("_libretro")?.takeIf { it.isNotBlank() }
+                    Glyphs.note("doppelstart: Core alt=${old ?: "?"} (${raw?.trim()?.take(60)}) neu=$core")
                     fun nice(c: String) = c.replace('_', ' ').split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
                     val neu = core.lowercase().replace(' ', '_').replace('-', '_')
                     val text = when {
