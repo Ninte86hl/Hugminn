@@ -10,6 +10,30 @@ package io.github.ninte86hl.hugminn
 object RetroArch {
     fun isRa(pkg: String?) = pkg?.startsWith("com.retroarch") == true
 
+    /**
+     * RetroArch's own history (content_history.lpl): the core it last ran [rom] with – the core's short name
+     * ("mesen"), or null. For games Hugminn has no core for (started elsewhere than Cocoon).
+     */
+    fun coreFromHistory(pkg: String, rom: String): String? = runCatching {
+        val out = Root.execLong("for f in /storage/emulated/0/Android/data/$pkg/files/playlists/builtin/content_history.lpl " +
+            "/storage/emulated/0/RetroArch/playlists/builtin/content_history.lpl /data/data/$pkg/playlists/builtin/content_history.lpl " +
+            "/storage/emulated/0/Android/data/$pkg/files/playlists/content_history.lpl /storage/emulated/0/RetroArch/playlists/content_history.lpl; " +
+            "do [ -f \"\$f\" ] && { cat \"\$f\"; break; }; done", 4_000) ?: return@runCatching null
+        val items = org.json.JSONObject(out).getJSONArray("items")
+        val name = rom.substringAfterLast('/')
+        for (i in 0 until items.length()) {
+            val o = items.getJSONObject(i)
+            val path = o.optString("path")
+            if (path.substringAfterLast('/').substringBefore('#') == name || path == rom) {
+                val core = o.optString("core_path").substringAfterLast('/').substringBefore("_libretro").takeIf { it.isNotBlank() && it != "DETECT" }
+                Glyphs.note("retroarch: Core für $name aus dem eigenen Verlauf → ${core ?: "?"}")
+                return@runCatching core
+            }
+        }
+        Glyphs.note("retroarch: $name nicht im eigenen Verlauf")
+        null
+    }.getOrNull()
+
     /** The installed RetroArch (64-bit first). */
     fun installed(ctx: android.content.Context) = listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
         .firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }

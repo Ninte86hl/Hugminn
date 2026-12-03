@@ -402,14 +402,33 @@ class OwnSwitcher(private val svc: HugminnService) {
         CocoonArt.undismiss(svc)
         close(back = false)
         // the app is already underneath: just uncover it
-        if (!same) bring(a) else PauseActivity.release(svc, "switcher", 0)
+        if (same) { PauseActivity.release(svc, "switcher", 0); return }
+        // a game's emulator that was closed meanwhile (Android still lists it): started again with its last game,
+        // the way it was started (to the front alone would open it without a game)
+        val last = if (Apps.typeOf(a.pkg) == AppType.APP) null
+            else History.all(svc).filter { it.pkg == a.pkg && it.isGame }.maxByOrNull { it.at }
+        if (last == null) { Glyphs.note("switcher: ${a.pkg} nach vorne"); bring(a); return }
+        thread {
+            val alive = !Root.exec("pidof ${Root.quote(a.pkg)}", 2_000).isNullOrBlank()
+            Glyphs.note("switcher: ${a.pkg} ${if (alive) "läuft – nach vorne" else "geschlossen – neu mit ${last.title}"}")
+            svc.ui.post { if (alive) bring(a) else startFromHistory(last, closeFirst = false) }
+        }
     }
 
     /** A card from the history: start the game (asked about if its emulator has another one open) or open the app. */
-    private fun startFromHistory(e: History.Entry) {
-        close(back = false)
-        if (!e.isGame) { svc.packageManager.getLaunchIntentForPackage(e.pkg)?.let { svc.startApp(it) }; return }
-        if (!History.canStart(e) || !Root.available()) { Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return }
+    private fun startFromHistory(e0: History.Entry, closeFirst: Boolean = true) {
+        if (closeFirst) close(back = false)
+        if (!e0.isGame) { svc.packageManager.getLaunchIntentForPackage(e0.pkg)?.let { svc.startApp(it) }; return }
+        // RetroArch without a known core: RetroArch's own history knows it
+        if (RetroArch.isRa(e0.pkg) && e0.core == null && e0.rom != null) {
+            thread { val c = RetroArch.coreFromHistory(e0.pkg, e0.rom); svc.ui.post { startFromHistory(e0.copy(core = c ?: "?"), closeFirst = false) } }
+            return
+        }
+        val e = if (e0.core == "?") e0.copy(core = null) else e0
+        if (!History.canStart(e) || !Root.available()) {
+            Glyphs.note("verlauf: ${e.title} nicht startbar (Core=${e.core}, Start=${e.component})")
+            Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return
+        }
         // the new game's picture and name until it's there
         if (!RetroArch.isRa(e.pkg) || Root.exec("pidof ${Root.quote(e.pkg)}", 1_000).isNullOrBlank())
             LaunchCover.showArt(svc, e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
