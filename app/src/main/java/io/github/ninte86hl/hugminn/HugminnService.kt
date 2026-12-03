@@ -797,7 +797,9 @@ class HugminnService : AccessibilityService() {
         }
         // in the switcher, L1/R1 are its own (categories) – the Control Center's pages turn while it has the focus
         if (e.action == KeyEvent.ACTION_DOWN) Glyphs.note("combo ${KeyEvent.keyCodeToString(e.keyCode)} → ${if (comboCc) "cc" else "switcher"}")
-        if (comboCc) controlCenter.onKey(e) else own.onKey(e)
+        // L1/R1 always turn the Control Center's pages (the switcher's categories are on Start)
+        val shoulder = e.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || e.keyCode == KeyEvent.KEYCODE_BUTTON_R1
+        if (comboCc || shoulder) controlCenter.onKey(e) else own.onKey(e)
         return true
     }
 

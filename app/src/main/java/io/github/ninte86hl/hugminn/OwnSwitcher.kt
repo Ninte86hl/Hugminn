@@ -748,8 +748,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             // grid: ◀ ▶ stay in the row (no jumping to the next row); elsewhere along the line
             KeyEvent.KEYCODE_DPAD_LEFT -> if (carousel?.isGrid == true) carousel?.sideways(-1, sel)?.let { jump(it) } else move(-1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (carousel?.isGrid == true) carousel?.sideways(1, sel)?.let { jump(it) } else move(1)
-            KeyEvent.KEYCODE_BUTTON_L1 -> category(-1)
-            KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
+            // the category: Start (L1/R1 belong to the Control Center's pages)
+            KeyEvent.KEYCODE_BUTTON_START -> category(1)
             KeyEvent.KEYCODE_BUTTON_SELECT -> nextView()
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> openSelected()
             // north closes/removes (pressed less often – no removing by mistake), west opens the options
@@ -1380,15 +1380,25 @@ class OwnSwitcher(private val svc: HugminnService) {
             return
         }
         if (svc.prefs.switcherConsole) {
-            // console style: the buttons centred; L1 at the left edge, Select (view) and R1 at the right, at the buttons' height
-            b.gravity = Gravity.CENTER_VERTICAL
-            val large = svc.resources.displayMetrics.let { it.widthPixels / it.density } >= 630
-            b.addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_L1, if (large) 28 else 24))
-            b.addView(View(svc), LinearLayout.LayoutParams(0, 1, 1f))
-            mainButtons(b, a, small = false)
-            b.addView(View(svc), LinearLayout.LayoutParams(0, 1, 1f))
-            b.addView(hint(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")).apply { (getChildAt(1) as? TextView)?.setPadding(svc.dp(6), 0, svc.dp(12), 0) })
-            b.addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_R1, if (large) 28 else 24))
+            // console style: the hints as in the Control Center's footer – small glyphs with their words, each one tappable
+            b.gravity = Gravity.CENTER
+            barActs = emptyList(); barFocus = -1
+            val narrow = svc.resources.displayMetrics.let { it.widthPixels / it.density } < 720
+            fun fh(k: Int, s: String, act: (() -> Unit)?) = b.addView(LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
+                addView(text(s, if (narrow) 11f else 13f, if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant).apply {
+                    maxLines = 1; setPadding(svc.dp(if (narrow) 4 else 6), 0, svc.dp(if (narrow) 9 else 16), 0)
+                })
+                if (act != null) { isClickable = true; setOnClickListener { act() } }
+            })
+            fh(KeyEvent.KEYCODE_BUTTON_START, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }) { category(1) }
+            fh(KeyEvent.KEYCODE_DPAD_LEFT, tr("Navigieren"), null)
+            fh(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")) { nextView() }
+            fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
+            fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
+            fh(KeyEvent.KEYCODE_BUTTON_A, resumeLabel(a)) { resumeAct() }
+            fh(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")) { close(back = true) }
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
