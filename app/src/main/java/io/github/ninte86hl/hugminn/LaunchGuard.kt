@@ -208,13 +208,26 @@ object LaunchGuard {
         // B: nothing changes, the switcher opens; Home: nothing changes, the launcher stays
         // B: nothing changes – the old game back in front on its screen, the switcher on the other one
         // (Cocoon had put itself in front when it started the new game; the switcher would take it for the app before)
+        // RetroArch has already dropped the old game when Cocoon's start reached it: load it again with its core
+        fun backToOld(): Boolean {
+            if (!RetroArch.isRa(pkg)) return false
+            val e = History.all(svc).firstOrNull { it.isGame && it.pkg == pkg && ((oldRom != null && it.rom == oldRom) || (oldGame != null && it.title.equals(oldGame, ignoreCase = true))) } ?: return false
+            val rom = e.rom ?: return false
+            val core = e.core ?: RetroArch.coreFromHistory(pkg, rom) ?: return false
+            Thread {
+                val r = startRa(svc, pkg, core, rom)
+                GameTitle.setKnown(pkg, rom, e.title ?: oldGame ?: "")
+                Glyphs.note("doppelstart: ${e.title} neu geladen mit $core → $r")
+            }.start()
+            return true
+        }
         fun cancel() {
             hide(); hideChange(); unpause(svc)
             // the cancelled game never ran: out of the history again (Cocoon's start had put it there)
             History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+            if (backToOld()) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
             Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher auf #${other ?: display}")
             svc.ui.postDelayed({
                 // two screens: old game on top, the switcher alone on the lower screen (no info pane there)
@@ -225,7 +238,7 @@ object LaunchGuard {
         // one screen: the old game back in front (Cocoon had come up when it started the new one)
         fun toGame() {
             hide(); hideChange(); unpause(svc)
-            svc.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } }
+            if (!backToOld()) svc.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } }
         }
         fun toStart() {
             hide(); hideChange(); unpause(svc)
@@ -272,7 +285,7 @@ object LaunchGuard {
                 addView(LinearLayout(svc).apply {
                     addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = svc.dp(10) })
-                    addView(col(stayBtn!!, t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
+                    addView(col(stayBtn!!, if (RetroArch.isRa(pkg)) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
                 addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
