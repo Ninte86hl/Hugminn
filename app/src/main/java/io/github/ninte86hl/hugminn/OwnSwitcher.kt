@@ -190,6 +190,8 @@ class OwnSwitcher(private val svc: HugminnService) {
     /** Reads Android's task list (root) in the background. */
     /** Android's list read again and shown at once (a closed game turns into its inactive card); the selection stays put. */
     private fun reloadShown() = refresh { rebuildShown() }
+    private var cardsTop = 0
+    private var cardsTopList = 0
 
     private fun rebuildShown() {
         if (!isOpen) return
@@ -743,8 +745,9 @@ class OwnSwitcher(private val svc: HugminnService) {
             renderBar(); return
         }
         when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> move(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> move(1)
+            // grid: ◀ ▶ stay in the row (no jumping to the next row); elsewhere along the line
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (carousel?.isGrid == true) carousel?.sideways(-1, sel)?.let { jump(it) } else move(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (carousel?.isGrid == true) carousel?.sideways(1, sel)?.let { jump(it) } else move(1)
             KeyEvent.KEYCODE_BUTTON_L1 -> category(-1)
             KeyEvent.KEYCODE_BUTTON_R1 -> category(1)
             KeyEvent.KEYCODE_BUTTON_SELECT -> nextView()
@@ -949,6 +952,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         r.addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
             topMargin = top + headH + titleH + subH
+            cardsTop = topMargin; cardsTopList = top + headH
             bottomMargin = barH
         })
         val b = LinearLayout(svc).apply {
@@ -1295,7 +1299,14 @@ class OwnSwitcher(private val svc: HugminnService) {
         // console style: apps show their own name as the title too
         val title = game ?: if (console && pkg != null) Apps.label(svc, pkg) else null
         tv.text = title ?: ""
-        tv.visibility = if (title == null || menu != null) View.INVISIBLE else View.VISIBLE
+        // the list shows the names in its rows: no title above it (nothing twice), the rows get the room
+        val listView = carousel?.let { it.console && it.view == 3 } == true
+        tv.visibility = if (title == null || menu != null || listView) View.INVISIBLE else View.VISIBLE
+        subView?.visibility = if (listView) View.INVISIBLE else View.VISIBLE
+        carousel?.let { c -> (c.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val want = if (listView) cardsTopList else cardsTop
+            if (lp.topMargin != want && want > 0) { lp.topMargin = want; c.layoutParams = lp }
+        } }
         val st = subView ?: return
         if (pkg == null || menu != null) { st.text = ""; return }
         val parts = mutableListOf<String>()
@@ -1492,7 +1503,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                 return
             }
             anim = android.animation.ValueAnimator.ofFloat(pos, selected.toFloat()).apply {
-                duration = 220
+                // the console views glide calmer (a cover flow that rushes is hard to follow)
+                duration = if (console) 380 else 220
                 interpolator = android.view.animation.DecelerateInterpolator(2f)
                 addUpdateListener { pos = it.animatedValue as Float; invalidate() }
                 start()
@@ -1680,7 +1692,9 @@ class OwnSwitcher(private val svc: HugminnService) {
             val out = ArrayList<RectF>(apps.size)
             val m = context.dp(24).toFloat()
             if (view == 3) {
-                val rh = context.dp(if (height > context.dp(420)) 84 else 68).toFloat(); val g = context.dp(10).toFloat()
+                // four rows fill the height (more scroll)
+                val g = context.dp(10).toFloat()
+                val rh = ((height - m - g * 3) / 4f).coerceAtLeast(context.dp(64).toFloat())
                 val w = min(width - 2 * m, context.dp(900).toFloat())
                 val x = (width - w) / 2f
                 for (i in apps.indices) out += RectF(x, m / 2 + i * (rh + g), x + w, m / 2 + i * (rh + g) + rh)
@@ -1705,6 +1719,14 @@ class OwnSwitcher(private val svc: HugminnService) {
             }
             flush()
             return out
+        }
+
+        val isGrid get() = console && view == 2
+
+        /** Grid: the card left (-1) or right (1) in the same row; null at the row's end (the frame stays). */
+        fun sideways(dir: Int, cur: Int): Int? {
+            val t = tiles(); val me = t.getOrNull(cur) ?: return null
+            return t.indices.filter { t[it].top == me.top && (t[it].centerX() - me.centerX()) * dir > 0 }.minByOrNull { abs(t[it].centerX() - me.centerX()) }
         }
 
         /** The card above (-1) or below (1) the selected one, nearest in the row; null at the edge. */
@@ -1791,6 +1813,10 @@ class OwnSwitcher(private val svc: HugminnService) {
                 if (view == 3) {
                     c.drawRoundRect(r, rad, rad, rowFill)
                     val th = r.height() - context.dp(10)
+                    // bigger rows, bigger writing
+                    val k = (r.height() / context.dp(84)).coerceIn(1f, 1.6f)
+                    listName.textSize = context.resources.displayMetrics.scaledDensity * 18f * k
+                    listSub.textSize = context.resources.displayMetrics.scaledDensity * 13f * k
                     val tr = RectF(r.left + context.dp(5), r.top + context.dp(5), r.left + context.dp(5) + th, r.bottom - context.dp(5))
                     drawPicture(c, i, tr, rad * 0.6f)
                     val tx = tr.right + context.dp(14)
