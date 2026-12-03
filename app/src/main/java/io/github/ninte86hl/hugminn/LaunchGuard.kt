@@ -114,8 +114,9 @@ object LaunchGuard {
         var stayBtn: View? = null
         var sel = 0
         fun mark() {
-            quitBtn?.foreground = if (sel == 0) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
-            stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.primary) else null
+            // the frame takes the chosen button's colour: the accent for A, the text colour for B
+            quitBtn?.foreground = if (sel == 0) rounded(0, 999f, svc.dp(3), pal.primary) else null
+            stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
         }
         fun quit() {
             if (!RetroArch.isRa(pkg)) {
@@ -205,6 +206,11 @@ object LaunchGuard {
             }, 450)
         }
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
+        // one screen: the old game back in front (Cocoon had come up when it started the new one)
+        fun toGame() {
+            hide(); hideChange(); unpause(svc)
+            svc.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } }
+        }
         fun toStart() {
             hide(); hideChange(); unpause(svc)
             if (other != null) Thread {
@@ -275,11 +281,17 @@ object LaunchGuard {
                 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(10), 0, svc.dp(18)); maxWidth = svc.dp(460) })
             val row = LinearLayout(svc).apply { gravity = Gravity.CENTER }
             quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Spiel wechseln", "Change game"), true) { quit() }
-            // B (shown as the Back sign): no change – back to the launcher, the old game stays as it was
-            stayBtn = button(KeyEvent.KEYCODE_BACK, t("Zurück zum Launcher", "Back to the launcher"), false) { hide(); hideChange(); unpause(svc) }
+            // B: back into the old game; Home (below): back to the launcher, the old game stays in the background
+            stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
             row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
             row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
             addView(row)
+            addView(LinearLayout(svc).apply {
+                gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
+                addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
+                addView(label(t("Zurück zum Launcher", "Back to the launcher"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(8), 0, 0, 0) })
+                isClickable = true; setOnClickListener { toStart() }
+            })
         }
         // D-pad as a hat / the stick: a short buzz when the choice moves
         val hat = HatInput(svc.ui) { code -> if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
@@ -296,8 +308,8 @@ object LaunchGuard {
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { if (sel != 0 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 0; mark() }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { if (sel != 1 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 1; mark() }
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (other != null) cancel() else { hide(); hideChange(); unpause(svc) }
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (other != null) cancel() else { hide(); hideChange(); unpause(svc) }
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (other != null) cancel() else toGame()
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (other != null) cancel() else toGame()
                     KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
                 }
         }
