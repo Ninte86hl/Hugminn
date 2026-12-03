@@ -664,7 +664,7 @@ class ControlCenter(private val svc: HugminnService) {
 
     private fun renderFooter() {
         // footer glyphs a bit larger, the dot matrix most
-        val footGlyph = if (pal.dots) 30 else 26
+        val footGlyph = if (pal.dots) (if (narrowFooter) 26 else 30) else (if (narrowFooter) 22 else 26)
         val footer = footerView ?: return
         footer.removeAllViews()
         // every hint can be tapped: it does what its button does (touch: "Y Bearbeiten" opens editing)
