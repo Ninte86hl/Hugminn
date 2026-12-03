@@ -1407,7 +1407,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             val narrow = svc.resources.displayMetrics.let { it.widthPixels / it.density } < 1000 || Look.pixel(svc)
             fun fh(k: Int, s: String, act: (() -> Unit)?) = b.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
+                // a bit larger, the dot matrix most (its dotted glyphs read small)
+                addView(Glyphs.chip(svc, svc.prefs, pal, k, if (pal.dots) 30 else 26))
                 addView(text(s, if (narrow) 11f else 13f, if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant).apply {
                     maxLines = 1; setPadding(svc.dp(if (narrow) 4 else 6), 0, svc.dp(if (narrow) 9 else 16), 0)
                 })

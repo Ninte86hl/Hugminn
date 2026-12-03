@@ -663,13 +663,15 @@ class ControlCenter(private val svc: HugminnService) {
         .apply { setPadding(if (narrowFooter) 4 * d else 6 * d, 0, if (narrowFooter) 9 * d else 16 * d, 0); maxLines = 1 }
 
     private fun renderFooter() {
+        // footer glyphs a bit larger, the dot matrix most
+        val footGlyph = if (pal.dots) 30 else 26
         val footer = footerView ?: return
         footer.removeAllViews()
         // every hint can be tapped: it does what its button does (touch: "Y Bearbeiten" opens editing)
         fun hint(k: Int, s: String) {
             footer.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
+                addView(Glyphs.chip(svc, svc.prefs, pal, k, footGlyph))
                 addView(hintText(s))
                 setOnClickListener {
                     val now = android.os.SystemClock.uptimeMillis()
@@ -682,9 +684,9 @@ class ControlCenter(private val svc: HugminnService) {
         fun hint2(k1: Int, k2: Int, s: String) {
             footer.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(Glyphs.chip(svc, svc.prefs, pal, k1, 22))
+                addView(Glyphs.chip(svc, svc.prefs, pal, k1, footGlyph))
                 addView(View(svc), lp(4 * d, 1))
-                addView(Glyphs.chip(svc, svc.prefs, pal, k2, 22))
+                addView(Glyphs.chip(svc, svc.prefs, pal, k2, footGlyph))
                 addView(hintText(s))
                 setOnClickListener {
                     val now = android.os.SystemClock.uptimeMillis()
@@ -704,7 +706,7 @@ class ControlCenter(private val svc: HugminnService) {
                   northAlways: String? = null, westAlways: String? = null) {
             footer.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_DPAD_LEFT, 22))
+                addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_DPAD_LEFT, footGlyph))
                 addView(hintText(dpad))
             })
             hint(KeyEvent.KEYCODE_BUTTON_A, a)
