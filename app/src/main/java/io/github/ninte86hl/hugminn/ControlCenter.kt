@@ -697,57 +697,52 @@ class ControlCenter(private val svc: HugminnService) {
          * The fixed part, always the same and in the same order: D-pad, north, west, confirm, back.
          * A button with nothing to do here stays, dimmed and without a word.
          */
-        fun fixed(dpad: String, north: String?, west: String?, a: String, b: String) {
+        // one fixed order everywhere (also in the switcher): ✚ · A · B · north · west · Start · Select · L1/R1 · L2/R2.
+        // A hint that has nothing to do right now is left out – unless [northAlways]/[westAlways] keep its place
+        // (the tiles: the same glyphs whether the focused tile has options or not)
+        fun fixed(dpad: String, north: String?, west: String?, a: String, b: String, page: String? = null,
+                  northAlways: String? = null, westAlways: String? = null) {
             footer.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_DPAD_LEFT, 22))
                 addView(hintText(dpad))
             })
-            fun opt(k: Int, label: String?) {
-                if (label != null) { hint(k, label); return }
-                footer.addView(LinearLayout(svc).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    alpha = 0.3f
-                    addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
-                    addView(View(svc), lp(if (narrowFooter) 8 * d else 16 * d, 1))
-                })
-            }
-            opt(KeyEvent.KEYCODE_BUTTON_Y, north)
-            opt(KeyEvent.KEYCODE_BUTTON_X, west)
             hint(KeyEvent.KEYCODE_BUTTON_A, a)
             hint(KeyEvent.KEYCODE_BUTTON_B, b)
+            (north ?: northAlways)?.let { hint(KeyEvent.KEYCODE_BUTTON_Y, it) }
+            (west ?: westAlways)?.let { hint(KeyEvent.KEYCODE_BUTTON_X, it) }
+            page?.let { hint2(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, it) }
         }
         // LED window: its own hints (the north button sets what the light shows)
         if (ledCells != null && (menuView as? View)?.tag == "led") {
-            hint2(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, "Tab")
             fixed(if (ledEditing != null) tr("Ändern") else tr("Navigieren"),
                 if (ledFocus == "st" && ledTab == 0 && Device.elState(svc, ledShown()) > 0) tr("Einstellen") else null,
                 if (ledTab == 0 || ledTab == 1 || (ledTab == 2 && !ledWheelView && ledFocus.startsWith("c") && ledFocus != "c15")) tr("Auf alle") else null,
                 if (ledEditing != null) tr("Fertig") else tr("Auswählen"),
-                if (ledTab != 0) tr("Zurück") else tr("Schließen"))
+                if (ledTab != 0) tr("Zurück") else tr("Schließen"), page = "Tab")
             return
         }
         if (editing) {
             footer.addView(text(if (holding) tr("Verschieben: Steuerkreuz") else tr("Bearbeiten"), 13f, pal.primary, bold = true).apply { setPadding(0, 0, 16 * d, 0) },
                 if (footer.layoutParams?.width == WRAP) lp(WRAP, WRAP) else lp(0, WRAP, 1f))
-            if (!holding) hint2(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, tr("Seite"))
             val onEl = elementAt(cursorX, cursorY) >= 0
             fixed(if (holding) tr("Verschieben") else tr("Navigieren"),
                 if (holding) null else if (onEl) tr("Optionen") else tr("Hinzufügen"),
                 if (!holding && onEl) tr("Entfernen") else null,
                 if (holding) tr("Ablegen") else tr("Fertig"),
-                if (holding) tr("Zurück") else tr("Abbrechen"))
+                if (holding) tr("Zurück") else tr("Abbrechen"), page = if (!holding) tr("Seite") else null)
         } else if (gridPage == -1) {
-            hint2(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, tr("Seite"))
             fixed(tr("Navigieren"), if (items.getOrNull(focus)?.onY != null) t("Entfernen", "Dismiss") else null,
-                if (items.isNotEmpty()) t("Alle löschen", "Clear all") else null, t("Öffnen", "Open"), tr("Zurück"))
+                if (items.isNotEmpty()) t("Alle löschen", "Clear all") else null, t("Öffnen", "Open"), tr("Zurück"), page = tr("Seite"))
         } else {
-            if (pages() > 1 || notifPageOn()) hint2(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, tr("Seite"))
+            val pg = if (pages() > 1 || notifPageOn()) tr("Seite") else null
             val menuHere = focusVisible && items.getOrNull(focus)?.onY != null
             if (inside != null) fixed(tr("Navigieren"), if (menuHere) tr("Optionen") else null, null,
-                t("Verbinden/Trennen", "Connect/disconnect"), t("Liste verlassen", "Leave list"))
+                t("Verbinden/Trennen", "Connect/disconnect"), t("Liste verlassen", "Leave list"), page = pg)
             else fixed(if (adjusting) tr("Ändern") else tr("Navigieren"), if (menuHere) tr("Optionen") else null, tr("Bearbeiten"),
-                if (adjusting) tr("Fertig") else tr("Auswählen"), tr("Zurück"))
+                if (adjusting) tr("Fertig") else tr("Auswählen"), tr("Zurück"), page = pg,
+                // the tiles: Options keeps its place even on a tile without any
+                northAlways = tr("Optionen"))
         }
     }
 

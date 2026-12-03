@@ -1392,13 +1392,14 @@ class OwnSwitcher(private val svc: HugminnService) {
                 })
                 if (act != null) { isClickable = true; setOnClickListener { act() } }
             })
-            fh(KeyEvent.KEYCODE_BUTTON_START, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }) { category(1) }
+            // the same fixed order as the Control Center: ✚ · A · B · north · west · Start · Select
             fh(KeyEvent.KEYCODE_DPAD_LEFT, tr("Navigieren"), null)
-            fh(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")) { nextView() }
-            fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
-            fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
             fh(KeyEvent.KEYCODE_BUTTON_A, resumeLabel(a)) { resumeAct() }
             fh(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")) { close(back = true) }
+            fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
+            fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
+            fh(KeyEvent.KEYCODE_BUTTON_START, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }) { category(1) }
+            fh(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")) { nextView() }
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
