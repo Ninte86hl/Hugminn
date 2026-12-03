@@ -39,7 +39,7 @@ object History {
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             fun s(k: String) = o.optString(k, "").ifEmpty { null }
-            Entry(o.getString("pkg"), s("rom"), s("title"), s("core"), s("action"), s("data"), s("component"), s("extras"), s("romUri"), o.optLong("at"))
+            Entry(o.getString("pkg"), s("rom"), s("title")?.let { GameTitle.article(it) }, s("core"), s("action"), s("data"), s("component"), s("extras"), s("romUri"), o.optLong("at"))
         }
     }.getOrDefault(emptyList())
 
