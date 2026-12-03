@@ -757,8 +757,8 @@ object CocoonArt {
         panel.addView(label(t("Begleiter", "Companion"), 17f, pal.onSurface, true).apply { setPadding(svc.dp(6), 0, 0, svc.dp(6)) })
         val kinds = listOf(t("Szene", "Scene"), t("Cover", "Cover"), t("Logo", "Logo"))
         val lvlNames = listOf(t("Hell", "Bright"), t("Mittel", "Medium"), t("Dunkel", "Dark"))
-        val afters = listOf(0, 5, 10, 30, 60, 300)
-        fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 60 -> "1 min"; 300 -> "5 min"; else -> "$s s" }
+        val afters = listOf(5, 10, 15, 30, 60, 0)
+        fun afterName(s: Int) = if (s == 0) t("Nie", "Never") else "$s s"
         fun redraw() { svc.ui.post { shownKey = null; tick(svc) } }
         panel.addView(option(t("Anordnung", "Layout"), t("Bild und Infos untereinander oder nebeneinander", "Picture and facts stacked or side by side"), { if (svc.prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) {
             svc.prefs.cocoonArtLayout = 1 - svc.prefs.cocoonArtLayout; redraw()
@@ -775,8 +775,8 @@ object CocoonArt {
         panel.addView(option(t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"), { afterName(svc.prefs.cocoonShadeAfter) }) {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
-        panel.minimumWidth = (dm.widthPixels * 0.62f).toInt()
-        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(20) })
+        // the same size as the game info and the buttons
+        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), svc.dp(70)) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
