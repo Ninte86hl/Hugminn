@@ -2,6 +2,86 @@
 
 Each release on GitHub shows its section of this file. / Jede Version auf GitHub zeigt ihren Abschnitt aus dieser Datei.
 
+## 1.15.0
+
+### 🇬🇧 English
+**Game Switcher (Muninn)**
+- Four views, switched with Select: carousel, 3D cover flow, grid (tile shape follows the artwork) and list. The view you chose is remembered.
+- Categories with Start: All · Games · Apps (remembered).
+- Running games and apps carry a play mark and a thin accent frame; closed ones stay as inactive cards in the history (up to 10 games and 10 apps) and start again with one press – the right game and, for RetroArch, the right core.
+- An emulator without a game counts as an app; its last game shows as its own card.
+- North closes a running game or removes an inactive card, west opens the options; swiping up removes.
+- Starting from the switcher now hands each emulator its game the way Cocoon does (Dolphin, DuckStation, ARMSX3 included).
+- Button hints in one fixed order, the same as in the Control Center.
+
+**Unified emulator shortcuts ("Hugminn in game")**
+- The same eight shortcuts in every supported emulator: save, load, quit, pause, reset, menu, FPS, fast forward (Select + button). Hugminn writes them into RetroArch, Dolphin, DuckStation, NetherSX2, ARMSX1/2/3, PPSSPP, M64Plus AE, Flycast, melonDS, Azahar and Eden, keeps a backup and turns the emulators' own messages off.
+- Pause for emulators without their own (DuckStation, NetherSX2, ARMSX, melonDS) through their menu, hidden behind a still picture.
+- "Restore emulator settings" brings the backed-up files back.
+
+**RetroArch**
+- Quits cleanly (saves first); without a loaded game it closes at once.
+- Optional "Quit RetroArch fast" (at your own risk).
+- Starting another game in Cocoon while one runs asks first and then changes the game itself.
+
+**Control Center (Huginn)**
+- New elements: last played, battery play time, night light, audio output, FPS + CPU · GPU · RAM, status in Nothing style.
+- Notifications page left of the first page.
+- Sliders in 5 % steps; volume: sound / vibrate / silent with Y.
+- Fan curve with ten points, Hugminn's own default curve.
+- Button hints in a fixed order, nothing greyed out.
+
+**Settings**
+- New layout with seven areas; on wide screens a side list with names, on 4:3 symbols only.
+- Button glyphs: Xbox, PlayStation and Retro with colour sets (SNES, Game Boy, GameCube, Classic); Start, Select, Home and Back as symbols.
+
+**External display**
+- Monitor/TV detected on every device (not the Pocket Classic): resolution and refresh rate (incl. 50 Hz) to choose.
+
+**Other**
+- Stick LEDs: new effect "Game colour".
+- Select + Start leaves the game back to the launcher's game list.
+- Anbernic support removed – Hugminn stays with AYN and Retroid.
+
+### 🇩🇪 Deutsch
+**Game Switcher (Muninn)**
+- Vier Ansichten, umschalten mit Select: Karussell, 3D-Coverflow, Raster (Kachelform nach Artwork) und Liste. Die gewählte Ansicht bleibt gespeichert.
+- Kategorien mit Start: Alle · Spiele · Apps (bleibt gespeichert).
+- Laufende Spiele und Apps tragen ein Play-Zeichen und einen dünnen Rahmen in der Akzentfarbe; geschlossene bleiben als inaktive Karten im Verlauf (bis zu 10 Spiele und 10 Apps) und starten mit einem Druck wieder – mit dem richtigen Spiel und bei RetroArch dem richtigen Core.
+- Ein Emulator ohne Spiel zählt als App; sein letztes Spiel erscheint als eigene Karte.
+- Nord beendet ein laufendes Spiel oder entfernt eine inaktive Karte, West öffnet die Optionen; Hochwischen entfernt.
+- Starten aus dem Switcher übergibt jedem Emulator sein Spiel so wie Cocoon (auch Dolphin, DuckStation, ARMSX3).
+- Tastenhinweise in fester Reihenfolge, wie im Control Center.
+
+**Einheitliche Emulator-Kürzel („Hugminn im Spiel“)**
+- Dieselben acht Kürzel in jedem unterstützten Emulator: Speichern, Laden, Beenden, Pause, Neustart, Menü, FPS, Vorspulen (Select + Taste). Hugminn trägt sie in RetroArch, Dolphin, DuckStation, NetherSX2, ARMSX1/2/3, PPSSPP, M64Plus AE, Flycast, melonDS, Azahar und Eden ein, legt eine Sicherung an und schaltet die eigenen Meldungen der Emulatoren ab.
+- Pause für Emulatoren ohne eigene (DuckStation, NetherSX2, ARMSX, melonDS) über ihr Menü, verdeckt von einem Standbild.
+- „Emulator-Einstellungen zurückholen“ stellt die gesicherten Dateien wieder her.
+
+**RetroArch**
+- Wird sauber beendet (speichert vorher); ohne geladenes Spiel sofort geschlossen.
+- Optional „RetroArch schnell beenden“ (auf eigenes Risiko).
+- Startet man in Cocoon ein anderes Spiel, während eins läuft, fragt Hugminn nach und wechselt das Spiel selbst.
+
+**Control Center (Huginn)**
+- Neue Elemente: Zuletzt gespielt, Akku-Spielzeit, Nachtlicht, Audio-Ausgang, FPS + CPU · GPU · RAM, Status im Nothing-Stil.
+- Benachrichtigungsseite links der ersten Seite.
+- Regler in 5-%-Schritten; Lautstärke: Ton / Vibration / Lautlos mit Y.
+- Lüfterkurve mit zehn Punkten, Hugminns eigene Standardkurve.
+- Tastenhinweise in fester Reihenfolge, nichts mehr ausgegraut.
+
+**Einstellungen**
+- Neue Gliederung in sieben Bereiche; auf breiten Bildschirmen Seitenliste mit Namen, auf 4:3 nur Symbole.
+- Tastensymbole: Xbox, PlayStation und Retro mit Farbsets (SNES, Game Boy, GameCube, Classic); Start, Select, Home und Zurück als Symbole.
+
+**Externer Monitor**
+- Monitor/TV auf jedem Gerät erkannt (außer Pocket Classic): Auflösung und Bildwiederholrate (auch 50 Hz) wählbar.
+
+**Sonstiges**
+- Stick-LEDs: neuer Effekt „Spielfarbe“.
+- Select + Start verlässt das Spiel zurück in die Spieleliste des Launchers.
+- Anbernic-Unterstützung entfernt – Hugminn bleibt bei AYN und Retroid.
+
 ## 1.14.1
 
 ### 🇬🇧 English
