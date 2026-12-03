@@ -543,15 +543,19 @@ class OwnSwitcher(private val svc: HugminnService) {
         // a normal app wiped away: out of the history too (else it came back as a "recent" card)
         if (a.hist?.isGame != true && Apps.typeOf(a.pkg) == AppType.APP)
             History.all(svc).filter { !it.isGame && it.pkg == a.pkg }.forEach { History.remove(svc, it) }
-        if (cat != 0) allApps = allApps.filter { it.pkg != a.pkg }
+        // only this card: the emulator's games in the history stay (all of RetroArch's games share its package)
+        val live = a.hist == null
+        if (cat != 0) allApps = allApps.filter { if (live) !(it.pkg == a.pkg && it.hist == null) else it !== a }
         removeTask(a)
         Snapshots.remove(svc, a.pkg)
         synchronized(this) { known.removeAll { it.pkg == a.pkg } }
         if (a.pkg == fromPkg) fromPkg = null
-        apps = apps.filter { it.pkg != a.pkg }
+        apps = apps.filter { if (live) !(it.pkg == a.pkg && it.hist == null) else it !== a }
         sel = sel.coerceAtMost((apps.size - 1).coerceAtLeast(0))
         carousel?.set(apps, sel, animate = true)
         renderBar()
+        // a game closed: it comes back as an inactive card (from the history) a moment later
+        if (live && Apps.typeOf(a.pkg) != AppType.APP) svc.ui.postDelayed({ if (isOpen) refresh() }, 900)
     }
 
     /**
@@ -1650,13 +1654,15 @@ class OwnSwitcher(private val svc: HugminnService) {
             val out = ArrayList<RectF>(apps.size)
             val m = context.dp(24).toFloat()
             if (view == 3) {
-                val rh = context.dp(64).toFloat(); val g = context.dp(8).toFloat()
-                val w = min(width - 2 * m, context.dp(640).toFloat())
+                val rh = context.dp(if (height > context.dp(420)) 84 else 68).toFloat(); val g = context.dp(10).toFloat()
+                val w = min(width - 2 * m, context.dp(900).toFloat())
                 val x = (width - w) / 2f
                 for (i in apps.indices) out += RectF(x, m / 2 + i * (rh + g), x + w, m / 2 + i * (rh + g) + rh)
                 return out
             }
-            val rh = min(height * 0.42f, context.dp(150).toFloat()); val g = context.dp(14).toFloat()
+            // two rows fill the height (as the Control Center's tiles); how many fit in a row follows the pictures' shapes
+            val g = context.dp(16).toFloat()
+            val rh = (height - m - g) / 2f
             var row = ArrayList<Pair<Int, Float>>(); var y = m / 2; var used = 0f
             fun flush() {
                 if (row.isEmpty()) return
@@ -1708,10 +1714,10 @@ class OwnSwitcher(private val svc: HugminnService) {
         private fun tileRect(i: Int): RectF? = tiles().getOrNull(i)?.let { RectF(it).apply { offset(0f, -scrollY) } }
 
         private val listName = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.onSurface; textSize = ctx.resources.displayMetrics.scaledDensity * 16f; typeface = Look.font(ctx, pixel, true)
+            color = pal.onSurface; textSize = ctx.resources.displayMetrics.scaledDensity * 18f; typeface = Look.font(ctx, pixel, true)
         }
         private val listSub = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.onSurfaceVariant; textSize = ctx.resources.displayMetrics.scaledDensity * 12f; typeface = Look.font(ctx, pixel, false)
+            color = pal.onSurfaceVariant; textSize = ctx.resources.displayMetrics.scaledDensity * 13f; typeface = Look.font(ctx, pixel, false)
         }
         private val rowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (pal.tile and 0x00FFFFFF) or 0xCC000000.toInt() }
 
