@@ -259,10 +259,12 @@ class OwnSwitcher(private val svc: HugminnService) {
             val pkgs = res.map { it.pkg }.distinct()
             val alive = Root.execLong("for p in ${pkgs.joinToString(" ") { Root.quote(it) }}; do pidof \"\$p\" >/dev/null && echo \"\$p\"; done; echo END", 4_000)
                 ?.lines()?.map { it.trim() }?.takeIf { "END" in it }?.toSet()
-            val idle = if (alive == null) quitting else quitting + pkgs.filter { p -> p !in alive || (RetroArch.isRa(p) && !GameTitle.raCore(p)) }
-            Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · inaktiv=${idle.joinToString()}")
+            // closed: no "running" mark; RetroArch without a game still runs (mark stays) but counts as emulator, not game
+            val closed = if (alive == null) quitting else quitting + pkgs.filter { p -> p !in alive }
+            val idle = closed + pkgs.filter { p -> alive != null && p in alive && RetroArch.isRa(p) && !GameTitle.raCore(p) }
+            Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · geschlossen=${closed.joinToString()} · ohne Spiel=${(idle - closed).joinToString()}")
             svc.ui.post {
-                carousel?.idle = idle
+                carousel?.idle = closed
                 // something stopped or started meanwhile: the game cards and categories follow at once
                 if (idle != idlePkgs) { idlePkgs = idle; if (isOpen) rebuildShown() }
             }
