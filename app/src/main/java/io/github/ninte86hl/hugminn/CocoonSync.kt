@@ -572,117 +572,116 @@ object CocoonArt {
         var keyHandler: ((android.view.KeyEvent) -> Boolean)? = null
         val root = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = keyHandler?.invoke(event) ?: super.dispatchKeyEvent(event)
-        }.apply { setBackgroundColor(0xFF000000.toInt()) }
-        var pic: ImageView? = null
-        // the picture: the big hero picture, or the cover centred
-        val kind = svc.prefs.cocoonArtKind.coerceIn(0, 2)
-        val cover = kind == 1
-        val logoOnly = kind == 2 && bmp("logo") != null
-        if (logoOnly) bmp("logo")?.let { b ->
-            // the logo (marquee) alone, big in the middle, on the colour of the game's big picture
-            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = level(); pic = this },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(56), svc.dp(40), svc.dp(56), svc.dp(160)) })
-        }
-        if (!logoOnly) (if (cover || kind == 2) bmp("icon") ?: bmp("hero") else bmp("hero") ?: bmp("icon"))?.let { b ->
-            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = if (cover) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; alpha = level(); pic = this },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { if (cover) { val m = svc.dp(24); setMargins(m, svc.dp(18), m, svc.dp(140)) } })
-        }
-        // no game (the emulator's own menus) or no picture: the app's icon and name in the middle
-        if (pic == null && (cover || bmp("logo") == null)) {
-            val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-            runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
-                col.addView(ImageView(svc).apply { setImageDrawable(ic) }, android.widget.LinearLayout.LayoutParams(svc.dp(112), svc.dp(112)))
-            }
-            col.addView(android.widget.TextView(svc).apply {
-                text = if (rom == null) Apps.label(svc, pkg) else (GameTitle.titles[pkg] ?: Apps.label(svc, pkg))
-                textSize = 22f; setTextColor(pal.onSurface); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-                setPadding(0, svc.dp(14), 0, 0)
-            })
-            root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { bottomMargin = svc.dp(90) })
-        }
-        // cover and logo stand on the design's own background (no colours from the picture)
-        val onPicture = kind == 0 && pic != null
-        if (!onPicture) root.setBackgroundColor(pal.surface)
-        // the big picture: the logo small in the corner, the picture stays free
-        if (kind == 0) bmp("logo")?.let { b ->
-            root.addView(ImageView(svc).apply { setImageBitmap(b); scaleType = ImageView.ScaleType.FIT_START },
-                FrameLayout.LayoutParams(svc.dp(200), svc.dp(72), Gravity.TOP or Gravity.START).apply { setMargins(svc.dp(18), svc.dp(16), 0, 0) })
-        }
+        }.apply { background = Look.ground(svc, pal) }
         val style = svc.prefs.uiStyle
         val pixel = style == UiStyle.PIXEL
-        val glass = style == UiStyle.GLASS
         val face = Look.font(svc, pixel, false)
         val bold = Look.font(svc, pixel, true)
         fun label(t: String, sp: Float, c: Int, isBold: Boolean = false, lines: Int = 1) = android.widget.TextView(svc).apply {
             text = t; textSize = sp; setTextColor(c); maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = if (isBold) bold else face
-            if (onPicture && c != pal.onSurface && c != pal.onSurfaceVariant) setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
         }
-        val ink = if (onPicture) 0xFFFFFFFF.toInt() else pal.onSurface
-        val ink2 = if (onPicture) 0xFFD0D5DC.toInt() else pal.onSurfaceVariant
-        // a soft shade at the bottom, so the writing stays readable on the big picture
-        if (onPicture) root.addView(View(svc).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE0000000.toInt(), 0x00000000))
-        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(190), Gravity.BOTTOM))
-        // the game: name and facts on the left, emulator and system on the right
-        val strip = android.widget.LinearLayout(svc).apply { gravity = Gravity.BOTTOM }
-        val facts = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL }
-        facts.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 17f, ink, true))
-        factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { facts.addView(label(it.joinToString(" · "), 12f, ink2)) }
-        strip.addView(facts, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        strip.addView(label(listOfNotNull(Apps.label(svc, pkg), Apps.platform(pkg)).distinct().joinToString(" · "), 12f, ink2).apply { setPadding(svc.dp(12), 0, 0, svc.dp(2)) })
-        root.addView(strip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(22), 0, svc.dp(22), svc.dp(76)) })
-        // the game info (above the buttons, scrolls with the gamelist's description) and the buttons (in the middle): one at a time
+        val onGround = if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant
+        // in the game switcher's look: its header, the picture as a card with a thin frame, the hints below
+        val head = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(24), svc.dp(12), svc.dp(24), 0) }
+        head.addView(label("Muninn", 18f, 0xFF2F7DF0.toInt(), true))
+        head.addView(label("  ·  " + t("Begleiter", "Companion"), 14f, onGround), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        svc.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it >= 0 }?.let {
+            head.addView(label("$it %", 13f, onGround).apply { setPadding(0, 0, svc.dp(12), 0) })
+        }
+        head.addView(android.widget.TextClock(svc).apply { format24Hour = "HH:mm"; format12Hour = "h:mm"; textSize = 15f; setTextColor(pal.onSurface); typeface = bold })
+        root.addView(head, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        // the picture: scene (big picture), cover or logo – as a card
+        val kind = svc.prefs.cocoonArtKind.coerceIn(0, 2)
+        val picBmp = when (kind) { 1 -> bmp("icon") ?: bmp("hero"); 2 -> bmp("logo") ?: bmp("icon"); else -> bmp("hero") ?: bmp("icon") }
+        val r = svc.dp(20).toFloat()
+        val pic = ImageView(svc).apply {
+            if (picBmp != null) setImageBitmap(picBmp) else runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { setImageDrawable(it) }
+            scaleType = if (picBmp == null || kind == 2) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+            if (picBmp == null || kind == 2) setPadding(svc.dp(24), svc.dp(24), svc.dp(24), svc.dp(24))
+            background = Look.shape(svc, pixel, pal.tile, r)
+            clipToOutline = true
+            foreground = rounded(0, r, svc.dp(2), pal.primary)
+            alpha = level()
+        }
+        val title = GameTitle.titles[pkg] ?: Apps.label(svc, pkg)
+        val facts = (listOfNotNull(Apps.platform(pkg)) + factsOf(svc, rom)).distinct()
+        val played = CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 && svc.prefs.cocoonShowTime }
+        fun playedText(m: Int) = if (m < 60) t("Gespielt: $m Min.", "Played: $m min") else t("Gespielt: ${m / 60} Std. ${m % 60} Min.", "Played: ${m / 60} h ${m % 60} min")
+        val dm = svc.resources.displayMetrics
+        val side = svc.prefs.cocoonArtLayout == 1
+        val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
+        if (side) {
+            // picture left, the facts right of it
+            val ps = (minOf(dm.widthPixels * 0.44f, dm.heightPixels * 0.58f)).toInt()
+            body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
+            val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(26), 0, 0, 0) }
+            col.addView(label(title, 21f, pal.onSurface, true, lines = 3))
+            if (facts.isNotEmpty()) col.addView(android.widget.LinearLayout(svc).apply {
+                setPadding(0, svc.dp(12), 0, 0)
+                facts.take(4).forEach { f -> addView(label(f, 12f, pal.onSurface).apply {
+                    background = rounded(pal.tile, 999f, svc.dp(1), pal.outline); setPadding(svc.dp(10), svc.dp(3), svc.dp(10), svc.dp(3))
+                }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(6) }) }
+            })
+            played?.let { col.addView(label(playedText(it), 13f, onGround).apply { setPadding(0, svc.dp(14), 0, 0) }) }
+            body.addView(col, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        } else {
+            // centred: name, facts, the picture, the time played
+            body.addView(label(title, 20f, pal.onSurface, true, lines = 2).apply { gravity = Gravity.CENTER })
+            if (facts.isNotEmpty()) body.addView(label(facts.joinToString(" · "), 12f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, svc.dp(12)) })
+            val ps = (minOf(dm.widthPixels * 0.5f, dm.heightPixels * 0.46f)).toInt()
+            body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
+            played?.let { body.addView(label(playedText(it), 13f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0) }) }
+        }
+        root.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(28), svc.dp(54), svc.dp(28), svc.dp(70)) })
+        // the game info, the buttons and the settings: one at a time, as a card over the picture
         fun card() = Look.shape(svc, pixel, pal.surfaceHigh, svc.dp(16).toFloat(), svc.dp(1), pal.outline)
         val infoBox = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(18), svc.dp(14), svc.dp(18), svc.dp(14)) }
         val info = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; isVerticalScrollBarEnabled = true; addView(infoBox) }
-        root.addView(info, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(14), svc.dp(14), svc.dp(76)) })
+        root.addView(info, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), svc.dp(70)) })
         val keys = android.widget.LinearLayout(svc).apply {
             orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
             setPadding(svc.dp(26), svc.dp(18), svc.dp(26), svc.dp(18)); background = card(); isClickable = true
         }
-        root.addView(keys, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(60) })
+        root.addView(keys, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(30) })
+        val panel = android.widget.LinearLayout(svc).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE; isClickable = true
+            setPadding(svc.dp(20), svc.dp(14), svc.dp(20), svc.dp(14)); background = card()
+        }
         var open = ""
         fun showSheet(which: String, fill: () -> Unit) {
             infoBox.removeAllViews(); keys.removeAllViews()
-            info.visibility = View.GONE; keys.visibility = View.GONE; strip.visibility = View.VISIBLE
+            info.visibility = View.GONE; keys.visibility = View.GONE; panel.visibility = View.GONE; body.visibility = View.VISIBLE
             if (open == which) { open = ""; return }
             open = which; fill()
-            if (which == "info") { info.scrollTo(0, 0); info.visibility = View.VISIBLE; strip.visibility = View.INVISIBLE } else keys.visibility = View.VISIBLE
+            when (which) {
+                "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+                "keys" -> keys.visibility = View.VISIBLE
+                "set" -> { panel.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+            }
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
             setPadding(0, svc.dp(3), 0, svc.dp(3))
             addView(label(k, 12f, pal.onSurfaceVariant, lines = 2), android.widget.LinearLayout.LayoutParams(svc.dp(if (pixel || pal.dots) 200 else 170), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(label(v, 13f, pal.onSurface, true, lines = 2), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        // three buttons like the 3DS's Select · Home · Start, in the chosen style
-        val bar = android.widget.LinearLayout(svc)
-        // the buttons look like the Control Center's tiles in the chosen design (Home "switched on")
-        val tileR = svc.dp(22).toFloat()
-        fun tileBg(on: Boolean, r: Float): android.graphics.drawable.Drawable {
-            val fill = if (on) (svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary) else pal.tile
-            return when {
-                pal.dots && !on -> DotOutline(pal.tile, r, svc.dp(2).toFloat(), pal.outline)
-                pixel && !on -> Look.shape(svc, true, pal.tile, r, svc.dp(2), pal.outline)
-                else -> {
-                    val edge = if (on) 0 else pal.tileEdge
-                    if (r >= 999f) rounded(fill, 999f, if (edge != 0) svc.dp(1) else 0, edge)
-                    else Look.shape(svc, pixel, fill, r, if (edge != 0) svc.dp(1) else 0, edge)
-                }
-            }
-        }
-        fun tileFg(on: Boolean) = if (!on) pal.onSurface else onColor(svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary)
-        fun button(icon: String, text: String, main: Boolean, act: () -> Unit) = android.widget.TextView(svc).apply {
-            this.text = "$icon  $text"; textSize = if (pixel) 12f else 14f; gravity = Gravity.CENTER
-            typeface = if (main) bold else face
-            setTextColor(tileFg(main))
-            background = tileBg(main, tileR)
+        // the hints below: big, plain symbols with a word – tappable, and picked with the D-pad
+        val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER }
+        val tileR = 999f
+        fun button(icon: String, text: String, act: () -> Unit) = android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(6), svc.dp(4), svc.dp(14), svc.dp(4))
+            addView(android.widget.TextView(svc).apply {
+                this.text = icon; textSize = 17f; gravity = Gravity.CENTER; setTextColor(0xFF222222.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = rounded(0xFFF1F1F1.toInt(), 999f)
+            }, android.widget.LinearLayout.LayoutParams(svc.dp(34), svc.dp(34)))
+            addView(label(text, 14f, pal.onSurface).apply { setPadding(svc.dp(8), 0, 0, 0) })
+            isClickable = true
             setOnClickListener { act(); wake(svc) }
         }
-        fun blp() = android.widget.LinearLayout.LayoutParams(0, svc.dp(52), 1f).apply { setMargins(svc.dp(4), 0, svc.dp(4), 0) }
-        bar.addView(button("ⓘ", t("Spielinfo", "Game info"), false) {
+        fun blp() = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(46)).apply { setMargins(svc.dp(6), 0, svc.dp(6), 0) }
+        bar.addView(button("i", t("Spielinfo", "Game info")) {
             showSheet("info") {
-                infoBox.addView(label(GameTitle.titles[pkg] ?: Apps.label(svc, pkg), 18f, pal.onSurface, true, lines = 2).apply { setPadding(0, 0, 0, svc.dp(6)) })
+                infoBox.addView(label(title, 18f, pal.onSurface, true, lines = 2).apply { setPadding(0, 0, 0, svc.dp(6)) })
                 factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { infoBox.addView(row(t("Jahr · Publisher · Genre", "Year · Publisher · Genre"), it.joinToString(" · "))) }
                 infoBox.addView(row(t("Emulator · System", "Emulator · System"), listOfNotNull(Apps.label(svc, pkg), Apps.platform(pkg)).distinct().joinToString(" · ")))
                 CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 }?.let { infoBox.addView(row(t("Gespielt", "Played"), t("$it min", "$it min"))) }
@@ -691,54 +690,52 @@ object CocoonArt {
                 }
             }
         }, blp())
-        bar.addView(button("⌂", t("Home", "Home"), true) { dismissedKey = key; hideArt(); tick(svc) }, blp())
-        bar.addView(button("✚", t("Tasten", "Buttons"), false) {
+        bar.addView(button("⌂", t("Home", "Home")) { dismissedKey = key; hideArt(); tick(svc) }, blp())
+        bar.addView(button("✚", t("Tasten", "Buttons")) {
             showSheet("keys") {
                 keys.addView(label(t("Tasten im Spiel", "In-game buttons"), 17f, pal.onSurface, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, svc.dp(10)) })
                 val grid = android.widget.GridLayout(svc).apply { columnCount = 2 }
                 var any = false
                 Hotkeys.list(svc, pkg).forEach { (act, c) ->
-                    run {
-                        any = true
-                        grid.addView(label(Hotkeys.text(c), 14f, pal.onSurface, true).apply { gravity = Gravity.END; setPadding(0, svc.dp(4), svc.dp(18), svc.dp(4)) })
-                        grid.addView(label(act.label, 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, svc.dp(4)) })
-                    }
+                    any = true
+                    grid.addView(label(Hotkeys.text(c), 14f, pal.onSurface, true).apply { gravity = Gravity.END; setPadding(0, svc.dp(4), svc.dp(18), svc.dp(4)) })
+                    grid.addView(label(act.label, 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, svc.dp(4)) })
                 }
                 if (any) keys.addView(grid) else keys.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, pal.onSurfaceVariant, lines = 2))
             }
         }, blp())
-        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(52), Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(14)) })
-        // settings: what the view shows and how it dims
-        val panel = android.widget.LinearLayout(svc).apply {
-            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE
-            setPadding(svc.dp(14), svc.dp(10), svc.dp(14), svc.dp(10))
-            background = Look.shape(svc, pixel, 0xF0121619.toInt(), svc.dp(18).toFloat(), svc.dp(1), pal.primary)
+        bar.addView(button("⚙", t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(50), Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(12)) })
+        fun option(name: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(44); setPadding(svc.dp(6), 0, svc.dp(6), 0)
+            addView(label(name, 14f, pal.onSurface), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val v = label("", 14f, pal.primary, true).apply { setPadding(svc.dp(24), 0, 0, 0) }
+            addView(v)
+            fun upd() { v.text = "‹  ${value()}  ›" }
+            upd(); isClickable = true; setOnClickListener { next(); upd(); wake(svc) }
         }
-        fun option(name: String, value: () -> String, next: () -> Unit) = android.widget.TextView(svc).apply {
-            textSize = 14f; typeface = face; setTextColor(0xFFFFFFFF.toInt()); minHeight = svc.dp(44); gravity = Gravity.CENTER_VERTICAL
-            fun upd() { text = "$name:  ${value()}" }
-            upd(); setOnClickListener { next(); upd(); wake(svc) }
-        }
-        val kinds = listOf(t("Großes Bild", "Big picture"), t("Cover", "Cover"), t("Logo", "Logo"))
+        panel.addView(label(t("Begleiter", "Companion"), 17f, pal.onSurface, true).apply { setPadding(svc.dp(6), 0, 0, svc.dp(6)) })
+        val kinds = listOf(t("Szene", "Scene"), t("Cover", "Cover"), t("Logo", "Logo"))
         val lvlNames = listOf(t("Hell", "Bright"), t("Mittel", "Medium"), t("Dunkel", "Dark"))
         val afters = listOf(0, 5, 10, 30, 60, 300)
         fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 60 -> "1 min"; 300 -> "5 min"; else -> "$s s" }
+        fun redraw() { svc.ui.post { shownKey = null; tick(svc) } }
+        panel.addView(option(t("Anordnung", "Layout"), { if (svc.prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) {
+            svc.prefs.cocoonArtLayout = 1 - svc.prefs.cocoonArtLayout; redraw()
+        })
         panel.addView(option(t("Artwork", "Artwork"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 2)] }) {
-            svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; svc.ui.post { shownKey = null; tick(svc) }
+            svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; redraw()
+        })
+        panel.addView(option(t("Spielzeit", "Time played"), { if (svc.prefs.cocoonShowTime) tr("An") else tr("Aus") }) {
+            svc.prefs.cocoonShowTime = !svc.prefs.cocoonShowTime; redraw()
         })
         panel.addView(option(t("Helligkeit", "Brightness"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
-            svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic?.animate()?.alpha(level())?.setDuration(200)?.start()
+            svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic.animate().alpha(level()).setDuration(200).start()
         })
         panel.addView(option(t("Dunkel nach", "Dark after"), { afterName(svc.prefs.cocoonShadeAfter) }) {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
-        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, svc.dp(64), m, m) })
-        root.addView(android.widget.TextView(svc).apply {
-            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(pal.onSurface); tag = "gear"
-            background = tileBg(false, 999f)
-            contentDescription = t("Einstellungen", "Settings")
-            setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE; wake(svc) }
-        }, FrameLayout.LayoutParams(svc.dp(44), svc.dp(44), Gravity.TOP or Gravity.END).apply { val m = svc.dp(12); setMargins(m, m, m, m) })
+        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(20) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -756,16 +753,16 @@ object CocoonArt {
         sh.isClickable = false
         // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back
         // (B with nothing open hands the controller back to the game)
-        val gearView = root.findViewWithTag<View>("gear")
-        val targets = listOfNotNull(bar.getChildAt(0), bar.getChildAt(1), bar.getChildAt(2), gearView)
+        val targets = (0 until bar.childCount).map { bar.getChildAt(it) }
         var sel = 1
         var panelSel = 0
         var focused = false
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
-            targets.forEachIndexed { i, v -> v.foreground = ring(focused && panel.visibility != View.VISIBLE && i == sel, if (v === gearView) 999f else tileR, if (i == 1) pal.onSurface else pal.primary) }
-            for (i in 0 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel, svc.dp(10).toFloat(), pal.primary)
+            targets.forEachIndexed { i, v -> v.foreground = ring(focused && panel.visibility != View.VISIBLE && i == sel, tileR, pal.primary) }
+            // the settings' rows (the first child is the heading)
+            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
         keyHandler = handler@{ ev ->
@@ -776,22 +773,20 @@ object CocoonArt {
             if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
             val inPanel = panel.visibility == View.VISIBLE
             when (code) {
-                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = if (sel == 3) 2 else (sel - 1).coerceAtLeast(0)
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(2)
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0)
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(targets.size - 1)
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
                     inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
-                    gearView != null -> sel = 3
                 }
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when {
-                    inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 1)
+                    inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 2)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, svc.dp(90))
-                    sel == 3 -> sel = 1
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
-                    if (inPanel) panel.getChildAt(panelSel)?.performClick() else { targets.getOrNull(sel)?.performClick(); panelSel = 0 }
+                    if (inPanel) panel.getChildAt(panelSel + 1)?.performClick() else { targets.getOrNull(sel)?.performClick(); panelSel = 0 }
                 android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK -> when {
-                    inPanel -> panel.visibility = View.GONE
+                    inPanel -> showSheet("set") {}
                     open.isNotEmpty() -> showSheet(open) {}
                     else -> Thread { Displays.focusTo(gameDisplay) }.start()
                 }

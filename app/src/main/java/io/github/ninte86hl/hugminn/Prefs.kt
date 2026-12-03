@@ -435,6 +435,13 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putInt("cocoonArtKind", v).apply()
 
     /** Artwork view: 0 bright, 1 medium, 2 dark. */
+    /** Companion screen: 0 centred, 1 side by side (picture left, facts right). */
+    var cocoonArtLayout: Int
+        get() = p.getInt("cocoonArtLayout", 1)
+        set(v) = p.edit().putInt("cocoonArtLayout", v).apply()
+    var cocoonShowTime: Boolean
+        get() = p.getBoolean("cocoonShowTime", true)
+        set(v) = p.edit().putBoolean("cocoonShowTime", v).apply()
     var cocoonArtLevel: Int
         get() = p.getInt("cocoonArtLevel", 1)
         set(v) = p.edit().putInt("cocoonArtLevel", v).apply()
