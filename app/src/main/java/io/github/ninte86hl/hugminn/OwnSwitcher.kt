@@ -791,16 +791,16 @@ class OwnSwitcher(private val svc: HugminnService) {
     private fun catName() = when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Emulatoren", "Emulators"); 3 -> t("Apps", "Apps"); else -> t("Alle", "All") }
 
     private fun category(d: Int) {
-        if (apps.isNotEmpty() || allApps.isNotEmpty()) {
-            if (cat == 0 || allApps.isEmpty()) allApps = apps
-            cat = ((cat + d) % 4 + 4) % 4
-            svc.getSharedPreferences("switcher", 0).edit().putInt("cat", cat).apply()
-            val cur = apps.getOrNull(sel)
-            apps = filtered(allApps)
-            sel = apps.indexOf(cur).takeIf { it >= 0 } ?: 0
-            carousel?.set(apps, sel, animate = true)
-            applyHero(); renderBar()
-        }
+        // always from the full list (Android's tasks + history) – a filtered list as the base lost the other kinds
+        val all = withHistory(synchronized(this) { known.toList() })
+        allApps = all
+        cat = ((cat + d) % 4 + 4) % 4
+        svc.getSharedPreferences("switcher", 0).edit().putInt("cat", cat).apply()
+        val cur = apps.getOrNull(sel)
+        apps = filtered(all)
+        sel = apps.indexOfFirst { it.pkg == cur?.pkg && it.hist?.rom == cur.hist?.rom }.takeIf { it >= 0 } ?: 0
+        carousel?.set(apps, sel, animate = true)
+        applyHero(); renderBar()
         // the category only while switching: shown a moment, then gone
         Notice.show(svc, catName(), ms = 900)
     }
@@ -1390,9 +1390,11 @@ class OwnSwitcher(private val svc: HugminnService) {
         if (a == null) {
             b.addView(LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(tr("Keine offenen Apps"), 17f, pal.onSurface, bold = true))
+                // an empty category says which one it is – and Start still leads on to the next
+                addView(text(if (cat != 0) t("Nichts unter „${catName()}“", "Nothing under “${catName()}”") else tr("Keine offenen Apps"), 17f, pal.onSurface, bold = true))
                 addView(text(tr("Starte ein Spiel, dann taucht es hier auf"), 12f, pal.onSurfaceVariant))
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            b.addView(hint(KeyEvent.KEYCODE_BUTTON_START, catName()).apply { isClickable = true; setOnClickListener { category(1) } })
             b.addView(hint(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")))
             return
         }
