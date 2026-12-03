@@ -202,7 +202,8 @@ object LaunchGuard {
             if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
             Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher auf #${other ?: display}")
             svc.ui.postDelayed({
-                if (other != null) svc.own.open(swipe = false, display = other) else svc.perform(Action.SWITCHER)
+                // Duo: the switcher alone on the lower screen; Thor: its own two-part switcher (cards on top, info below)
+                if (other != null && !Device.isThor) svc.own.open(swipe = false, display = other) else svc.perform(Action.SWITCHER)
             }, 450)
         }
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
