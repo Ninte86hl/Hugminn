@@ -355,7 +355,8 @@ object CocoonArt {
             else -> return hide()
         }
         // the emulator's own menus (by its screen in front): icon and name at once, no game
-        val menu = inMenu(svc, pkg) == true
+        // RetroArch: menu and game are one screen – a game only while a core is loaded (looked up in the background)
+        val menu = inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false)
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
         if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) return hide()
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
@@ -990,6 +991,22 @@ object CocoonArt {
     private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo")
     private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) }
     private val rechecked = HashMap<String, Long>()
+    private val raState = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
+
+    /** RetroArch has a game loaded (cached, refreshed every 2 s off the main thread); null until first known. */
+    private fun raLoaded(svc: HugminnService, pkg: String): Boolean? {
+        val c = raState[pkg]
+        if (c == null || System.currentTimeMillis() - c.first > 2_000) {
+            raState[pkg] = System.currentTimeMillis() to (c?.second ?: false)
+            Thread {
+                val now = runCatching { GameTitle.raCore(pkg) }.getOrDefault(true)
+                val before = c?.second
+                raState[pkg] = System.currentTimeMillis() to now
+                if (before != now) svc.ui.post { runCatching { tick(svc) } }
+            }.start()
+        }
+        return c?.second
+    }
 
     /**
      * Does [pkg] have a window of its own on [display] (e.g. the DS lower screen as a presentation under
