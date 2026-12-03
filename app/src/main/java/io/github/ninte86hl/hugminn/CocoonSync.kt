@@ -318,6 +318,21 @@ object CocoonArt {
     /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
     fun refresh(svc: HugminnService) { shownKey = null; dismissedKey = null; runCatching { tick(svc) } }
 
+    /** A short word on what a shortcut does (companion's button list). */
+    private fun actHelp(a: Hotkeys.Act): String? = when (a) {
+        Hotkeys.Act.MENU -> t("Öffnet das Menü des Emulators", "Opens the emulator's menu")
+        Hotkeys.Act.EXIT -> t("Beendet das Spiel und geht zurück zum Launcher", "Closes the game, back to the launcher")
+        Hotkeys.Act.SAVE -> t("Speichert genau diesen Moment", "Saves this very moment")
+        Hotkeys.Act.LOAD -> t("Lädt den gespeicherten Moment", "Loads the saved moment")
+        Hotkeys.Act.FAST -> t("Spielt schneller, noch einmal: normal", "Plays faster; again: normal")
+        Hotkeys.Act.PAUSE -> t("Hält das Spiel an und lässt es weiterlaufen", "Pauses and resumes the game")
+        Hotkeys.Act.RESET -> t("Startet das Spiel von vorne", "Starts the game over")
+        Hotkeys.Act.FPS -> t("Zeigt die Bilder pro Sekunde", "Shows the frames per second")
+        else -> null
+    }
+
+    /** The companion was sent away with Home (a held Back brings it back). */
+    val dismissed get() = dismissedKey != null
     fun undismiss(svc: HugminnService) { if (dismissedKey != null) { dismissedKey = null; svc.ui.postDelayed({ runCatching { tick(svc) } }, 600) } }
     private val loading = HashSet<String>()
     private val waitingSince = HashMap<String, Long>()
@@ -667,7 +682,7 @@ object CocoonArt {
             open = which; fill()
             when (which) {
                 "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
-                "keys" -> keys.visibility = View.VISIBLE
+                "keys" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
                 "set" -> { panel.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
             }
         }
@@ -703,35 +718,37 @@ object CocoonArt {
         }, blp())
         bar.addView(button("⌂", t("Home", "Home")) { dismissedKey = key; hideArt(); tick(svc) }, blp())
         bar.addView(button("✚", t("Tasten", "Buttons")) {
+            // like the game info: a card over everything, each shortcut with its glyphs, its name and a word on what it does
             showSheet("keys") {
-                keys.addView(label(t("Tasten im Spiel", "In-game buttons"), 17f, pal.onSurface, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, svc.dp(10)) })
-                // as in the switcher: the controller's glyphs, two columns when there are many
+                infoBox.addView(label(t("Tasten im Spiel", "In-game buttons"), 18f, pal.onSurface, true).apply { setPadding(0, 0, 0, svc.dp(8)) })
                 val list = Hotkeys.list(svc, pkg)
-                val two = list.size > 5
-                val cols = android.widget.LinearLayout(svc)
-                (if (two) list.chunked((list.size + 1) / 2) else listOf(list)).forEach { part ->
-                    val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(0, 0, svc.dp(14), 0) }
-                    part.forEach { (act, combo) ->
-                        val row = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, svc.dp(3), 0, svc.dp(3)) }
-                        val chips = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
-                        combo.forEachIndexed { i, k ->
-                            if (i > 0) chips.addView(label("+", 12f, pal.onSurfaceVariant).apply { setPadding(svc.dp(3), 0, svc.dp(3), 0) })
-                            chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
-                        }
-                        row.addView(chips, android.widget.LinearLayout.LayoutParams(svc.dp(92), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
-                        row.addView(label(act.label, 13f, pal.onSurface))
-                        col.addView(row)
+                if (list.isEmpty()) infoBox.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, pal.onSurfaceVariant, lines = 2))
+                list.forEach { (act, combo) ->
+                    val row = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, svc.dp(5), 0, svc.dp(5)) }
+                    val chips = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+                    combo.forEachIndexed { i, k ->
+                        if (i > 0) chips.addView(label("+", 12f, pal.onSurfaceVariant).apply { setPadding(svc.dp(3), 0, svc.dp(3), 0) })
+                        chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, 24))
                     }
-                    cols.addView(col)
+                    row.addView(chips, android.widget.LinearLayout.LayoutParams(svc.dp(100), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+                    row.addView(android.widget.LinearLayout(svc).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        addView(label(act.label, 14f, pal.onSurface, true))
+                        actHelp(act)?.let { addView(label(it, 12f, pal.onSurfaceVariant, lines = 2)) }
+                    }, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    infoBox.addView(row)
                 }
-                if (list.isNotEmpty()) keys.addView(cols) else keys.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, pal.onSurfaceVariant, lines = 2))
             }
         }, blp())
         bar.addView(button("⚙", t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(50), Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(12)) })
-        fun option(name: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
-            gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(44); setPadding(svc.dp(6), 0, svc.dp(6), 0)
-            addView(label(name, 14f, pal.onSurface), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
+            addView(android.widget.LinearLayout(svc).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(label(name, 14f, pal.onSurface))
+                addView(label(help, 11f, pal.onSurfaceVariant, lines = 2))
+            }, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val v = label("", 14f, pal.primary, true).apply { setPadding(svc.dp(24), 0, 0, 0) }
             addView(v)
             fun upd() { v.text = "‹  ${value()}  ›" }
@@ -743,21 +760,22 @@ object CocoonArt {
         val afters = listOf(0, 5, 10, 30, 60, 300)
         fun afterName(s: Int) = when (s) { 0 -> t("Nie", "Never"); 60 -> "1 min"; 300 -> "5 min"; else -> "$s s" }
         fun redraw() { svc.ui.post { shownKey = null; tick(svc) } }
-        panel.addView(option(t("Anordnung", "Layout"), { if (svc.prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) {
+        panel.addView(option(t("Anordnung", "Layout"), t("Bild und Infos untereinander oder nebeneinander", "Picture and facts stacked or side by side"), { if (svc.prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) {
             svc.prefs.cocoonArtLayout = 1 - svc.prefs.cocoonArtLayout; redraw()
         })
-        panel.addView(option(t("Artwork", "Artwork"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 2)] }) {
+        panel.addView(option(t("Artwork", "Artwork"), t("Welches Bild des Spiels gezeigt wird", "Which of the game's pictures is shown"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 2)] }) {
             svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; redraw()
         })
-        panel.addView(option(t("Spielzeit", "Time played"), { if (svc.prefs.cocoonShowTime) tr("An") else tr("Aus") }) {
+        panel.addView(option(t("Spielzeit", "Time played"), t("Wie lange du gerade spielst", "How long you've been playing"), { if (svc.prefs.cocoonShowTime) tr("An") else tr("Aus") }) {
             svc.prefs.cocoonShowTime = !svc.prefs.cocoonShowTime; redraw()
         })
-        panel.addView(option(t("Helligkeit", "Brightness"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
+        panel.addView(option(t("Helligkeit", "Brightness"), t("Wie hell das Bild leuchtet", "How bright the picture is"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
             svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic.animate().alpha(level()).setDuration(200).start()
         })
-        panel.addView(option(t("Dunkel nach", "Dark after"), { afterName(svc.prefs.cocoonShadeAfter) }) {
+        panel.addView(option(t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"), { afterName(svc.prefs.cocoonShadeAfter) }) {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
+        panel.minimumWidth = (dm.widthPixels * 0.62f).toInt()
         root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(20) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
