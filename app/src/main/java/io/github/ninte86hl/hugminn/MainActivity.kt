@@ -1046,6 +1046,14 @@ class MainActivity : Activity() {
 
         // ===== System =====
         val sys = section("System")
+        // test builds: try release 1 (no dual-screen features) on a dual-screen device too
+        if (Prefs.dualReady(this)) row(sys, t("Dual-Screen-Funktionen (Release 2)", "Dual-screen features (release 2)"),
+            t("Aus: Hugminn verhält sich wie Release 1 – Switcher, Control Center, Spielwechsel und Begleiter nur auf dem oberen Bildschirm. Danach Hugminn einmal schließen und neu öffnen.",
+                "Off: Hugminn behaves like release 1 – switcher, Control Center, game change and companion on the top screen only. Close and reopen Hugminn afterwards."),
+            { if (getSharedPreferences("hugminn", MODE_PRIVATE).getBoolean("dualOn", true)) tr("An") else tr("Aus") }) {
+            val sp = getSharedPreferences("hugminn", MODE_PRIVATE); sp.edit().putBoolean("dualOn", !sp.getBoolean("dualOn", true)).apply()
+            HugminnService.instance?.let { s -> s.ui.post { runCatching { s.closeOverlays() } } }
+        }
         // test builds: look for a newer test build (the class is only in those)
         if (testUpdate != null) link(sys, t("Nach Testversion suchen", "Look for a test build"),
             t("Sucht die neueste Testversion. Ist sie neuer, wird sie mit Fortschritt geladen; installiert wird erst nach deiner Bestätigung. Beim Öffnen von Hugminn wird automatisch gesucht.",

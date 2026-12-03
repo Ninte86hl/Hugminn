@@ -117,6 +117,18 @@ class Prefs(private val ctx: Context) {
         fun dualReady(ctx: Context): Boolean = dual ?: runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName?.contains("test") == true
         }.getOrDefault(false).also { dual = it }
+
+        /**
+         * Everything for two screens (switcher + Control Center together, companion, split game change, the
+         * lower screen's Home/brightness/volume) – release 2. Release builds: off; test builds: a switch in
+         * System (on by default), so release 1 can be tried on the Duo/Thor as well.
+         */
+        fun dualOn(ctx: Context): Boolean = dualReady(ctx) && ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("dualOn", true)
+
+        /** Test build, without a context at hand (the app's own one through Android). */
+        fun testBuild(): Boolean = dual ?: runCatching {
+            dualReady(Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Context)
+        }.getOrDefault(false)
     }
 
     private val p: SharedPreferences = ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE)
