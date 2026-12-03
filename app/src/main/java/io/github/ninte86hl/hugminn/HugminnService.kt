@@ -460,6 +460,8 @@ class HugminnService : AccessibilityService() {
         // arrives as Back, a double click as one Home (the Backs are swallowed), held as a long Back.
         // Back is on the face buttons and touch anyway, so the button becomes a full Home button.
         if (Device.noSticks && event.keyCode == KeyEvent.KEYCODE_BACK && event.device?.name?.contains("Retroid", true) == true) return onClassicKey(event, false)
+        // the "close game?" question takes Home on every device (also the Classic's own Home handling)
+        if (LaunchGuard.asking && (event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_MOVE_HOME)) return onHome(event)
         if (Device.noSticks && (event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_MOVE_HOME)) return onClassicKey(event, true)
         if (event.keyCode == KeyEvent.KEYCODE_MOVE_HOME || event.keyCode == KeyEvent.KEYCODE_HOME) return onHome(event)
         // extra buttons (paddles, M1/M2) – only once the person gave them something to do
