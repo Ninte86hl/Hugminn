@@ -1497,7 +1497,9 @@ class OwnSwitcher(private val svc: HugminnService) {
         fun set(list: List<RecentApp>, selected: Int, animate: Boolean) {
             apps = list
             anim?.cancel()
-            if (!animate) {
+            // grid and list: the frame goes straight to the new card (gliding through the numbers in between
+            // made it hop over the cards on the way)
+            if (!animate || vertical) {
                 pos = selected.toFloat()
                 invalidate()
                 return
