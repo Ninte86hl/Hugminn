@@ -805,8 +805,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         sel = apps.indexOfFirst { it.pkg == cur?.pkg && it.hist?.rom == cur.hist?.rom }.takeIf { it >= 0 } ?: 0
         carousel?.set(apps, sel, animate = true)
         applyHero(); renderBar()
-        // the category only while switching: shown a moment, then gone
-        Notice.show(svc, catName(), ms = 900)
     }
 
     // ---------- views (Select): 2D carousel · 3D cover flow · grid · list ----------
@@ -817,7 +815,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         c.view = (c.view + 1) % 4
         svc.getSharedPreferences("switcher", 0).edit().putInt("view", c.view).apply()
         c.set(apps, sel, animate = false)
-        Notice.show(svc, when (c.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }, ms = 900)
         renderBar()
     }
 
@@ -1423,7 +1420,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
             fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
             fh(KeyEvent.KEYCODE_BUTTON_START, catName()) { category(1) }
-            fh(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")) { nextView() }
+            // the hints name what is chosen now (no extra notice): category on Start, view on Select
+            fh(KeyEvent.KEYCODE_BUTTON_SELECT, when (carousel?.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }) { nextView() }
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
