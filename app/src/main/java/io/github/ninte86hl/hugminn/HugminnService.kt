@@ -460,7 +460,7 @@ class HugminnService : AccessibilityService() {
         // extra buttons (paddles, M1/M2) – only once the person gave them something to do
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_C || event.keyCode == KeyEvent.KEYCODE_BUTTON_Z) onExtraKey(event)?.let { return it }
         // Retroid's Back button held: an action of its own (switcher on the Duo); a short press stays Back
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && !Device.noSticks && prefs.backLong != Action.NONE &&
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && !Device.noSticks && (prefs.backLong != Action.NONE || CocoonArt.dismissed) &&
             event.device?.name?.contains("Retroid", true) == true && !controlCenter.isOpen && !anySwitcherOpen) return onBackKey(event)
         // an external controller (e.g. 8BitDo over Bluetooth): its Home/Guide button counts as Home
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && prefs.padHome && event.device?.isExternal == true) return onHome(event, forced = true)
@@ -627,7 +627,11 @@ class HugminnService : AccessibilityService() {
     private fun extraToken(code: Int) = "extra$code"
 
     private var backHeld = false
-    private val backLongPress = Runnable { backHeld = true; perform(prefs.backLong) }
+    // held Back: the companion screen comes back if it was sent away with Home; otherwise the chosen action
+    private val backLongPress = Runnable {
+        backHeld = true
+        if (CocoonArt.dismissed) { Glyphs.note("zurück lang → Begleiter wieder da"); CocoonArt.undismiss(this) } else perform(prefs.backLong)
+    }
 
     private fun onBackKey(e: KeyEvent): Boolean {
         when (e.action) {
