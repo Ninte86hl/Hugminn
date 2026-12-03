@@ -463,12 +463,19 @@ class OwnSwitcher(private val svc: HugminnService) {
         thread {
             val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
             if (alive && RetroArch.isRa(e.pkg)) { svc.ui.post { LaunchGuard.askSwitch(svc, e.pkg, e) }; return@thread }
+            // another emulator still open (in its menu, or a rest of the last game): closed first –
+            // a running one takes no new game file (Dolphin opened its old state and went back)
+            if (alive) {
+                Glyphs.note("verlauf: ${e.pkg} läuft noch – erst schließen, dann ${e.title}")
+                Root.execLong("am force-stop ${Root.quote(e.pkg)}", 5_000)
+                Thread.sleep(400)
+            }
             val r = History.start(svc, e)
             Glyphs.note("verlauf: starte ${e.title} in ${e.pkg} → $r")
             svc.ui.post {
                 if (r == "OK") {
                     GameTitle.setKnown(e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
-                    if (alive) CocoonSync.switched(svc, e.pkg, e.rom)
+                    if (alive && RetroArch.isRa(e.pkg)) CocoonSync.switched(svc, e.pkg, e.rom)
                     History.addGame(svc, e.copy(at = System.currentTimeMillis()))
                     CocoonArt.launching(svc, e.pkg)
                 } else Notice.show(svc, t("Spiel konnte nicht gestartet werden", "Could not start the game"))
