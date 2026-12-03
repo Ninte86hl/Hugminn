@@ -109,8 +109,9 @@ object History {
         if ("bootPath" in ex) parts += "--es bootPath ${Root.quote(e.romUri ?: rom)}" // DuckStation
         if ("resumeState" in ex) parts += "--ez resumeState true"
         if ("android.intent.extra.STREAM" in ex) parts += "--eu android.intent.extra.STREAM ${Root.quote(e.romUri ?: "file://$rom")}" // ARMSX3
-        Glyphs.note("verlauf: Startbefehl ${e.pkg} · Zusätze=${ex.joinToString().ifEmpty { "keine" }} · Adresse=${if (e.data != null && e.data != "null") "ja" else "nein"}")
-        parts += "-f 0x10000000"
+        Glyphs.note("verlauf: Startbefehl ${e.pkg} · Zusätze=${ex.joinToString().ifEmpty { "keine" }} · Adresse=${if (e.data != null && e.data != "null") "ja" else "nein"} · Datei=${e.romUri ?: rom}\n  ${parts.joinToString(" ")}")
+        // the game file as content:// – handed on with read permission (as Cocoon grants it), started as root
+        parts += "-f 0x10000041"
         // long commands into a small script (the firmware's root service drops long ones)
         val cmd = Root.script("histstart", parts.joinToString(" ") + " >/dev/null 2>&1 && echo OK || echo FAIL\n") ?: return "NOROOT"
         return Root.execLong(cmd, 6_000)?.trim()?.lines()?.lastOrNull() ?: "?"

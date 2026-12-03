@@ -939,7 +939,8 @@ object CocoonArt {
     private val menuScreen = Regex("(?i)main|gallery|library|home|launcher|defaulticon|setting|browser|splash|menu|picker")
 
     /** true: the emulator shows its own menus; false: a game; null: unknown (its screen names tell nothing). */
-    fun inMenu(svc: HugminnService, pkg: String): Boolean? = svc.activityOf[pkg]?.let { kindOf(it) }
+    // ARMSX1/2/3 show menu and game in the same screen ("Main"): its name tells nothing there (the open game file does)
+    fun inMenu(svc: HugminnService, pkg: String): Boolean? = if (pkg.contains("armsx")) null else svc.activityOf[pkg]?.let { kindOf(it) }
 
     /** true: a menu screen, false: a game screen, null: the name tells nothing. */
     fun kindOf(cls: String): Boolean? {
