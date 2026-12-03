@@ -592,8 +592,12 @@ object CocoonArt {
         val pixel = style == UiStyle.PIXEL
         val face = Look.font(svc, pixel, false)
         val bold = Look.font(svc, pixel, true)
+        // a narrow lower screen (Thor 1240 px): everything a little smaller, so less is cut short
+        val scr = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(display)
+            ?.let { d -> android.util.DisplayMetrics().also { @Suppress("DEPRECATION") d.getRealMetrics(it) } }
+        val ts = if (scr != null && scr.widthPixels / scr.density < 600) 0.82f else 1f
         fun label(t: String, sp: Float, c: Int, isBold: Boolean = false, lines: Int = 1) = android.widget.TextView(svc).apply {
-            text = t; textSize = sp; setTextColor(c); maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END
+            text = t; textSize = sp * ts; setTextColor(c); maxLines = lines; ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = if (isBold) bold else face
         }
         val onGround = if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant
@@ -983,7 +987,7 @@ object CocoonArt {
     private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
 
     /** Only DS/3DS emulators draw on both screens themselves: the others need no window check (faster start). */
-    private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic")
+    private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo")
     private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) }
     private val rechecked = HashMap<String, Long>()
 
@@ -1006,7 +1010,7 @@ object CocoonArt {
                     // the session shows the app as u0a10123 on some systems, u0a123 on others
                     val app = uid % 100_000
                     // a window of the app on any screen other than the main one (the Thor's lower panel may not be #$display)
-                    val cmd = Root.script("dualuse2", "dumpsys window windows | grep -cE \"mDisplayId=[1-9][0-9]* mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
+                    val cmd = Root.script("dualuse3", "dumpsys window windows | grep -cE \"mDisplayId=[1-9][0-9]* .*mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
                     (cmd?.let { Root.exec("$it $display $app ${app - 10_000}") }?.trim()?.toIntOrNull() ?: 0) > 0
                 }
                 val before = dualUse[pkg]?.second
