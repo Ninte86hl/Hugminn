@@ -24,7 +24,13 @@ object GameTitle {
         private set
 
     /** Hugminn itself started [rom] in [pkg] (game change): known at once, without looking it up. */
+    /** The game file Hugminn itself started last per emulator (beats the emulator's own "last played"). */
+    private val startedName = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** The start intent's game file per emulator, while the lookup runs. */
+    private var datName: String? = null
+
     fun setKnown(pkg: String, rom: String, title: String) {
+        startedName[pkg] = java.net.URLDecoder.decode(rom, "UTF-8").substringAfterLast('/').substringAfterLast("%2F")
         romPaths = romPaths + (pkg to rom)
         titles = titles + (pkg to title)
     }
@@ -52,6 +58,7 @@ object GameTitle {
             d.append(pkg).append(": dat=").append(dat?.take(160)).append('\n')
             // what the emulator has open now beats the start intent (a reused task keeps its first one)
             lastRom = null
+            datName = dat?.let { java.net.URLDecoder.decode(it, "UTF-8").substringAfterLast('/') }
             val open = fromOpenFiles(pkg, d)
             // an emulator that keeps its game open and has none open now: in its menus, no game
             // its own menus on screen (game list, start screen): no game – whatever it played before
@@ -108,7 +115,11 @@ object GameTitle {
             .ifEmpty { paths.filter { ext(it) == "zip" || ext(it) == "7z" } }
         d?.append("  offene Spieldateien: ")?.append(paths.take(4).joinToString(" | "))?.append('\n')
         if (games.isNotEmpty()) learnedOpen.add(pkg)
-        // several games open at once (Eden keeps its whole library open): the one it last started
+        // several games open at once (Eden keeps its whole library open): the one Hugminn started, else the
+        // start intent's, else the one the emulator itself last started
+        if (games.size > 1) listOfNotNull(startedName[pkg], datName).firstNotNullOfOrNull { n -> games.firstOrNull { it.substringAfterLast('/') == n } }?.let {
+            d?.append("  gestartet: ")?.append(it.substringAfterLast('/'))?.append('\n'); lastRom = it; return fromPath(it)
+        }
         if (games.size > 1) lastStarted(pkg)?.let { name ->
             games.firstOrNull { it.substringAfterLast('/') == name }?.let { d?.append("  zuletzt gestartet: ")?.append(name)?.append('\n'); lastRom = it; return fromPath(it) }
         }
