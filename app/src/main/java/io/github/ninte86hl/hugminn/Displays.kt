@@ -61,7 +61,8 @@ object Displays {
     }
 
     /** A built-in second screen, if there is one (not the main one, not a private/virtual one). */
-    fun second(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && !it.external }
+    // release 1 has no dual-screen features: there Hugminn sees no second screen at all (see Prefs.dualOn)
+    fun second(ctx: Context): Info? = if (!Prefs.dualOn(ctx)) null else list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && !it.external }
 
     /** A monitor or TV, if one is connected. */
     fun external(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && it.external }
