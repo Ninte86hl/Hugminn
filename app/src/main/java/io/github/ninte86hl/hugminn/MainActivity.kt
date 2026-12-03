@@ -899,6 +899,15 @@ class MainActivity : Activity() {
 
         // ===== Switcher & Control Center =====
         val sw = section("Game Switcher")
+        // the ROM folder: games from the switcher's history get read access to it, as Cocoon grants it
+        row(sw, t("ROM-Ordner freigeben", "Grant the ROM folder"),
+            t("Den Ordner mit deinen Spielen wählen (wie bei Cocoon, z. B. „ROMs“ auf der SD-Karte). Damit startet Hugminn Spiele aus dem Switcher direkt im Emulator.",
+                "Choose the folder with your games (as in Cocoon, e.g. “ROMs” on the SD card). Then Hugminn starts games from the switcher straight in the emulator."),
+            { prefs.romTree?.let { android.net.Uri.parse(it).lastPathSegment?.substringAfterLast(':')?.ifEmpty { null } ?: t("Erteilt", "Granted") } ?: t("Wählen", "Choose") }) {
+            runCatching {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), REQ_ROMS)
+            }
+        }
         val kinds = listOf(0, 1, 2) // console, cards, Android's overview
         fun kind() = if (!prefs.ownSwitcher) 2 else if (prefs.switcherConsole) 0 else 1
         row(sw, t("Switcher-Art", "Switcher type"),
@@ -1590,6 +1599,14 @@ class MainActivity : Activity() {
         }
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
+        if (requestCode == REQ_ROMS) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                .recoverCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            prefs.romTree = uri.toString()
+            Toast.makeText(this, t("ROM-Ordner freigegeben", "ROM folder granted"), Toast.LENGTH_SHORT).show()
+            refresh()
+            return
+        }
         if (requestCode == REQ_COCOON) {
             runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             prefs.cocoonTree = uri.toString()
@@ -1633,6 +1650,7 @@ class MainActivity : Activity() {
         internal const val REQ_IMPORT = 42
         internal const val REQ_BACKDROP = 43
         internal const val REQ_COCOON = 44
+        internal const val REQ_ROMS = 45
         const val EXTRA_PICK_BACKDROP = "pickBackdrop"
         private const val RAIL_NARROW = 76
         private const val RAIL_WIDE = 250

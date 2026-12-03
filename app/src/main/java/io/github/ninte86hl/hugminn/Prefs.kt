@@ -418,6 +418,10 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putBoolean("focusFollowsGame", v).apply()
 
     /** The Cocoon folder the user granted (Storage Access Framework), for the artwork without root. */
+    /** The ROM folder the person granted Hugminn (as Cocoon has it): games from the switcher get read access to it. */
+    var romTree: String?
+        get() = p.getString("romTree", null)
+        set(v) = p.edit().putString("romTree", v).apply()
     var cocoonTree: String?
         get() = p.getString("cocoonTree", null)
         set(v) = p.edit().putString("cocoonTree", v).apply()

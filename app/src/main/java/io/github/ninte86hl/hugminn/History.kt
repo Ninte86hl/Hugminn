@@ -95,10 +95,48 @@ object History {
      * Starts a game from the history (root): RetroArch with the core, other emulators the way Cocoon
      * started them (action, data, its ROM uri extra). "OK" when started.
      */
+    /** The tree a SAF document address lies in (…/tree/<id>/document/… → …/tree/<id>). */
+    private fun treeOf(u: String): String? = Regex("^(content://[^/]+/tree/[^/]+)").find(u)?.groupValues?.get(1)
+
+    /** The granted ROM folder covers this game file: same tree, or a folder above it. */
+    fun covered(ctx: Context, u: String): Boolean {
+        val mine = ctx.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { java.net.URLDecoder.decode(it.uri.toString(), "UTF-8") }
+        val want = treeOf(u)?.let { java.net.URLDecoder.decode(it, "UTF-8") } ?: return false
+        return mine.any { m -> want == m || want.startsWith(m.trimEnd('/') + "%2F") || want.startsWith(m.trimEnd('/') + "/") || (m.endsWith(":") && want.startsWith(m)) }
+    }
+
+    private fun startGranted(svc: HugminnService, e: Entry, comp: String, rom: String): String {
+        val u = e.romUri ?: e.data!!
+        if (!covered(svc, u)) { Glyphs.note("verlauf: ROM-Ordner nicht freigegeben – ${treeOf(u)}"); return "NOGRANT" }
+        val ex = e.extras.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "none" }
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        val pkg = comp.substringBefore('/')
+        // the whole tree for the emulator, as Cocoon grants it ("Granting tree URI permissions")
+        treeOf(u)?.let { t -> runCatching { svc.grantUriPermission(pkg, android.net.Uri.parse(t), flags) }.onFailure { Glyphs.note("verlauf: Freigabe für $pkg: $it") } }
+        runCatching { svc.grantUriPermission(pkg, android.net.Uri.parse(u), flags) }
+        val i = android.content.Intent(e.action ?: android.content.Intent.ACTION_VIEW).apply {
+            component = android.content.ComponentName.unflattenFromString(comp)
+            e.data?.takeIf { it != "null" }?.let { data = android.net.Uri.parse(it) }
+            if ("uri" in ex && e.romUri != null) putExtra("uri", e.romUri)
+            if ("AutoStartFile" in ex) putExtra("AutoStartFile", e.romUri ?: rom)
+            if ("bootPath" in ex) putExtra("bootPath", e.romUri ?: rom)
+            if ("resumeState" in ex) putExtra("resumeState", true)
+            if ("android.intent.extra.STREAM" in ex) putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(e.romUri ?: "file://$rom"))
+            addFlags(flags or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        Glyphs.note("verlauf: Start mit Freigabe ${e.pkg} · Zusätze=${ex.joinToString().ifEmpty { "keine" }} · Datei=$u")
+        return runCatching { svc.startActivity(i, Displays.onTop(svc)); "OK" }.getOrElse { Glyphs.note("verlauf: Start ✗ $it"); "FAIL" }
+    }
+
     fun start(svc: HugminnService, e: Entry): String {
         val rom = e.rom ?: return "NOROM"
         if (RetroArch.isRa(e.pkg) && e.core != null) return LaunchGuard.startRa(svc, e.pkg, e.core, rom)
         val comp = e.component ?: return "NOSTART"
+        // content:// game files: started by Hugminn itself with read access for the emulator, as Cocoon does it –
+        // possible once the ROM folder is granted to Hugminn too (a start as root can't hand that access on)
+        val uris = listOfNotNull(e.data?.takeIf { it.startsWith("content://") }, e.romUri?.takeIf { it.startsWith("content://") })
+        if (uris.isNotEmpty()) return startGranted(svc, e, comp, rom)
         val parts = mutableListOf("am start -n ${Root.quote(comp)}")
         e.action?.let { parts += "-a ${Root.quote(it)}" }
         e.data?.takeIf { it != "null" }?.let { parts += "-d ${Root.quote(it)}" }

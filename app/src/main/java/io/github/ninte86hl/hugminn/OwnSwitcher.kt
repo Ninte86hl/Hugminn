@@ -478,7 +478,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     if (alive && RetroArch.isRa(e.pkg)) CocoonSync.switched(svc, e.pkg, e.rom)
                     History.addGame(svc, e.copy(at = System.currentTimeMillis()))
                     CocoonArt.launching(svc, e.pkg)
-                } else Notice.show(svc, t("Spiel konnte nicht gestartet werden", "Could not start the game"))
+                } else if (r == "NOGRANT") Notice.show(svc, t("Bitte den ROM-Ordner freigeben: Einstellungen → Game Switcher", "Please grant the ROM folder: Settings → Game Switcher"))
+                else Notice.show(svc, t("Spiel konnte nicht gestartet werden", "Could not start the game"))
             }
         }
     }
