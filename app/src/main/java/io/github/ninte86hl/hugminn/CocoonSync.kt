@@ -605,7 +605,9 @@ object CocoonArt {
             alpha = level()
         }
         val title = GameTitle.titles[pkg] ?: Apps.label(svc, pkg)
-        val facts = (listOfNotNull(Apps.platform(pkg)) + factsOf(svc, rom)).distinct()
+        // the system (from the game's folder: snes → SNES), then year, publisher, genre – no emulator
+        val system = rom?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it.length <= 12 }?.uppercase()
+        val facts = (listOfNotNull(system) + factsOf(svc, rom)).distinct()
         val played = CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 && svc.prefs.cocoonShowTime }
         fun playedText(m: Int) = if (m < 60) t("Gespielt: $m Min.", "Played: $m min") else t("Gespielt: ${m / 60} Std. ${m % 60} Min.", "Played: ${m / 60} h ${m % 60} min")
         val dm = svc.resources.displayMetrics
@@ -617,25 +619,34 @@ object CocoonArt {
             body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
             val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(26), 0, 0, 0) }
             col.addView(label(title, 21f, pal.onSurface, true, lines = 3))
-            if (facts.isNotEmpty()) col.addView(android.widget.LinearLayout(svc).apply {
-                setPadding(0, svc.dp(12), 0, 0)
-                facts.take(4).forEach { f -> addView(label(f, 12f, pal.onSurface).apply {
+            // the facts as capsules, two to a row (nothing cut off)
+            facts.take(4).chunked(2).forEachIndexed { n, pair -> col.addView(android.widget.LinearLayout(svc).apply {
+                setPadding(0, svc.dp(if (n == 0) 12 else 6), 0, 0)
+                pair.forEach { f -> addView(label(f, 12f, pal.onSurface).apply {
                     background = rounded(pal.tile, 999f, svc.dp(1), pal.outline); setPadding(svc.dp(10), svc.dp(3), svc.dp(10), svc.dp(3))
                 }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(6) }) }
-            })
+            }) }
             played?.let { col.addView(label(playedText(it), 13f, onGround).apply { setPadding(0, svc.dp(14), 0, 0) }) }
             body.addView(col, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         } else {
             // centred: name, facts, the picture, the time played
             body.addView(label(title, 20f, pal.onSurface, true, lines = 2).apply { gravity = Gravity.CENTER })
             if (facts.isNotEmpty()) body.addView(label(facts.joinToString(" · "), 12f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, svc.dp(12)) })
-            val ps = (minOf(dm.widthPixels * 0.5f, dm.heightPixels * 0.46f)).toInt()
-            body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
+            // the scene (a wide picture) in the screen's own shape; cover and logo square
+            if (kind == 0 && picBmp != null) {
+                val h = (dm.heightPixels * 0.46f)
+                val w = minOf(dm.widthPixels * 0.78f, h * dm.widthPixels / dm.heightPixels.toFloat())
+                body.addView(pic, android.widget.LinearLayout.LayoutParams(w.toInt(), (w * dm.heightPixels / dm.widthPixels).toInt().coerceAtMost(h.toInt())))
+            } else {
+                val ps = (minOf(dm.widthPixels * 0.5f, dm.heightPixels * 0.46f)).toInt()
+                body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
+            }
             played?.let { body.addView(label(playedText(it), 13f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0) }) }
         }
         root.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(28), svc.dp(54), svc.dp(28), svc.dp(70)) })
         // the game info, the buttons and the settings: one at a time, as a card over the picture
-        fun card() = Look.shape(svc, pixel, pal.surfaceHigh, svc.dp(16).toFloat(), svc.dp(1), pal.outline)
+        // the cards like the Control Center's tiles in the chosen design
+        fun card() = Look.shape(svc, pixel, pal.tile, svc.dp(22).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else svc.dp(1), if (pal.tileEdge != 0) pal.tileEdge else pal.outline)
         val infoBox = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(18), svc.dp(14), svc.dp(18), svc.dp(14)) }
         val info = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; isVerticalScrollBarEnabled = true; addView(infoBox) }
         root.addView(info, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), svc.dp(70)) })
@@ -694,14 +705,26 @@ object CocoonArt {
         bar.addView(button("✚", t("Tasten", "Buttons")) {
             showSheet("keys") {
                 keys.addView(label(t("Tasten im Spiel", "In-game buttons"), 17f, pal.onSurface, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, svc.dp(10)) })
-                val grid = android.widget.GridLayout(svc).apply { columnCount = 2 }
-                var any = false
-                Hotkeys.list(svc, pkg).forEach { (act, c) ->
-                    any = true
-                    grid.addView(label(Hotkeys.text(c), 14f, pal.onSurface, true).apply { gravity = Gravity.END; setPadding(0, svc.dp(4), svc.dp(18), svc.dp(4)) })
-                    grid.addView(label(act.label, 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, svc.dp(4)) })
+                // as in the switcher: the controller's glyphs, two columns when there are many
+                val list = Hotkeys.list(svc, pkg)
+                val two = list.size > 5
+                val cols = android.widget.LinearLayout(svc)
+                (if (two) list.chunked((list.size + 1) / 2) else listOf(list)).forEach { part ->
+                    val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(0, 0, svc.dp(14), 0) }
+                    part.forEach { (act, combo) ->
+                        val row = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, svc.dp(3), 0, svc.dp(3)) }
+                        val chips = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+                        combo.forEachIndexed { i, k ->
+                            if (i > 0) chips.addView(label("+", 12f, pal.onSurfaceVariant).apply { setPadding(svc.dp(3), 0, svc.dp(3), 0) })
+                            chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, 22))
+                        }
+                        row.addView(chips, android.widget.LinearLayout.LayoutParams(svc.dp(92), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+                        row.addView(label(act.label, 13f, pal.onSurface))
+                        col.addView(row)
+                    }
+                    cols.addView(col)
                 }
-                if (any) keys.addView(grid) else keys.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, pal.onSurfaceVariant, lines = 2))
+                if (list.isNotEmpty()) keys.addView(cols) else keys.addView(label(t("Für diesen Emulator sind keine Tasten hinterlegt.", "No buttons known for this emulator."), 13f, pal.onSurfaceVariant, lines = 2))
             }
         }, blp())
         bar.addView(button("⚙", t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
