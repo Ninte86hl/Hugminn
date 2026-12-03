@@ -993,10 +993,12 @@ object CocoonArt {
             dualUse[pkg] = now to (c?.second ?: true)
             Thread {
                 val uid = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
-                val both = if (uid == null) false else {
+                // WatermelonDS (the dual-screen melonDS) always draws the DS's lower screen there
+                val both = if (pkg.contains("melondualds")) true else if (uid == null) false else {
                     // the session shows the app as u0a10123 on some systems, u0a123 on others
                     val app = uid % 100_000
-                    val cmd = Root.script("dualuse", "dumpsys window windows | grep -cE \"mDisplayId=\$1 mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
+                    // a window of the app on any screen other than the main one (the Thor's lower panel may not be #$display)
+                    val cmd = Root.script("dualuse2", "dumpsys window windows | grep -cE \"mDisplayId=[1-9][0-9]* mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
                     (cmd?.let { Root.exec("$it $display $app ${app - 10_000}") }?.trim()?.toIntOrNull() ?: 0) > 0
                 }
                 val before = dualUse[pkg]?.second
