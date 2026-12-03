@@ -147,7 +147,7 @@ object LaunchGuard {
                     Thread.sleep(250)
                 }
                 Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg})")
-                RetroArch.quit(svc, pkg, display = display) { ok ->
+                RetroArch.quit(svc, pkg, display = display, inBackground = true) { ok ->
                     if (ok && newRom != null && core != null) Thread {
                         // RetroArch is gone: until the new game is up the cover takes the keys (Cocoon behind it gets none)
                         svc.ui.post { keysToCover(true) }
@@ -176,7 +176,7 @@ object LaunchGuard {
                     else {
                         Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
-                        Notice.show(svc, if (ok) t("Spiel beendet", "Game closed") else t("Spiel konnte nicht gewechselt werden", "Could not change the game"))
+                        svc.ui.post { Notice.show(svc, if (ok) t("Spiel beendet", "Game closed") else t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }
                 }
             }.start()

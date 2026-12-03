@@ -164,7 +164,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
     @Volatile var quitting = false
     private var nodeOf: Pair<String, String>? = null
 
-    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, display: Int = android.view.Display.DEFAULT_DISPLAY, then: (Boolean) -> Unit) {
+    fun quit(svc: HugminnService, pkg: String, waitMs: Long = 9_000, display: Int = android.view.Display.DEFAULT_DISPLAY, inBackground: Boolean = false, then: (Boolean) -> Unit) {
         Thread {
             quitting = true
             try {
@@ -216,7 +216,8 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     }
                 }
                 Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
-                svc.ui.post { then(gone) }
+                // [inBackground]: at once on this thread – a busy main thread would hold up the next game by seconds
+                if (inBackground) then(gone) else svc.ui.post { then(gone) }
             } finally { quitting = false; injecting = false }
         }.start()
     }
