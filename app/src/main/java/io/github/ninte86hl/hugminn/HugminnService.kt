@@ -353,8 +353,13 @@ class HugminnService : AccessibilityService() {
             // dialogs and pop-ups lie over the screen below them: they change nothing (unknown names keep the known state)
             if (pkg != null && pkg != packageName && cls != null && cls.contains('.') && !cls.startsWith("android.") && activityOf[pkg] != cls
                 && !Regex("(?i)dialog|popup|bottomsheet|toast").containsMatchIn(cls.substringAfterLast('.'))
-                && (CocoonArt.kindOf(cls) != null || activityOf[pkg] == null)) {
+                && (CocoonArt.kindOf(cls) != null || activityOf[pkg] == null)
+                // a menu screen reported right after the game screen (Dolphin: MainActivity starts EmulationActivity,
+                // the events come in the wrong order): the game stays
+                && !(CocoonArt.kindOf(cls) == true && activityOf[pkg]?.let { CocoonArt.kindOf(it) } == false &&
+                    android.os.SystemClock.uptimeMillis() - (gameShownAt[pkg] ?: 0L) < 1_500)) {
                 activityOf[pkg] = cls
+                if (CocoonArt.kindOf(cls) == false) gameShownAt[pkg] = android.os.SystemClock.uptimeMillis()
                 CocoonArt.activityChanged(this, pkg)
             }
             if (pkg != null && pkg != packageName) {
@@ -834,6 +839,9 @@ class HugminnService : AccessibilityService() {
 
     /** Roots of all windows on screen (the recents view lives in the launcher's window). */
     fun roots(): List<AccessibilityNodeInfo> = runCatching { windows.mapNotNull { it.root } }.getOrDefault(emptyList())
+
+    /** When an app last showed its game screen (to tell a late menu event from a real return to the menu). */
+    private val gameShownAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun startApp(i: Intent) {
         try {
