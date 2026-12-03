@@ -246,6 +246,8 @@ object LaunchGuard {
                 Thread.sleep(250)
                 Root.exec("input -d $other keyevent 4", 3_000); Glyphs.note("doppelstart: Startbildschirm – Zurück an den Launcher (#$other)")
             }.start()
+            // one screen: straight to the launcher (the old game stays in the background)
+            else svc.ui.postDelayed({ svc.perform(Action.HOME); Glyphs.note("doppelstart: zurück zum Launcher") }, 150)
         }
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
