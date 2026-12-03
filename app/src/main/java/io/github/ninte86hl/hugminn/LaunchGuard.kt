@@ -210,6 +210,9 @@ object LaunchGuard {
         // (Cocoon had put itself in front when it started the new game; the switcher would take it for the app before)
         fun cancel() {
             hide(); hideChange(); unpause(svc)
+            // the cancelled game never ran: out of the history again (Cocoon's start had put it there)
+            History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
+                .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
             if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
             Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher auf #${other ?: display}")
