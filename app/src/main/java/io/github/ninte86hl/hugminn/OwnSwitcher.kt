@@ -1420,9 +1420,11 @@ class OwnSwitcher(private val svc: HugminnService) {
             fh(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")) { close(back = true) }
             fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
             fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
-            fh(KeyEvent.KEYCODE_BUTTON_START, catName()) { category(1) }
+            // Thor and Pocket Classic: the line is full – category and view work without their hints
+            val slim = Device.isThor || Device.noSticks
+            if (!slim) fh(KeyEvent.KEYCODE_BUTTON_START, catName()) { category(1) }
             // the hints name what is chosen now (no extra notice): category on Start, view on Select
-            fh(KeyEvent.KEYCODE_BUTTON_SELECT, when (carousel?.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }) { nextView() }
+            if (!slim) fh(KeyEvent.KEYCODE_BUTTON_SELECT, when (carousel?.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }) { nextView() }
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
