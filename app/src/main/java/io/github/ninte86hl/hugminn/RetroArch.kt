@@ -14,6 +14,15 @@ object RetroArch {
      * RetroArch's own history (content_history.lpl): the core it last ran [rom] with – the core's short name
      * ("mesen"), or null. For games Hugminn has no core for (started elsewhere than Cocoon).
      */
+    /** The game file RetroArch started last (top of its own history) – the one it has loaded, if any. */
+    fun lastContent(pkg: String): String? = runCatching {
+        val out = Root.execLong("for f in /storage/emulated/0/Android/data/$pkg/files/playlists/builtin/content_history.lpl " +
+            "/storage/emulated/0/RetroArch/playlists/builtin/content_history.lpl /data/data/$pkg/playlists/builtin/content_history.lpl " +
+            "/storage/emulated/0/Android/data/$pkg/files/playlists/content_history.lpl /storage/emulated/0/RetroArch/playlists/content_history.lpl; " +
+            "do [ -f \"\$f\" ] && { cat \"\$f\"; break; }; done", 4_000) ?: return@runCatching null
+        org.json.JSONObject(out).getJSONArray("items").optJSONObject(0)?.optString("path")?.substringBefore('#')?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     fun coreFromHistory(pkg: String, rom: String): String? = runCatching {
         val out = Root.execLong("for f in /storage/emulated/0/Android/data/$pkg/files/playlists/builtin/content_history.lpl " +
             "/storage/emulated/0/RetroArch/playlists/builtin/content_history.lpl /data/data/$pkg/playlists/builtin/content_history.lpl " +

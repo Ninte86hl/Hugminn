@@ -71,8 +71,20 @@ object LaunchGuard {
         if (running < ago + 3_000) { Glyphs.note("doppelstart: $pkg frisch gestartet – keine Frage"); return true }
         val newGame = lines.lastOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
             ?: launch.substringAfter("Launch: ").trim('═', ' ')
-        val oldGame = GameTitle.titles[pkg]?.takeIf { !it.equals(newGame, ignoreCase = true) }
-        if (oldGame == null && GameTitle.titles[pkg] != null) { Glyphs.note("doppelstart: $pkg zeigt schon $newGame"); return true }
+        val newFile = lines.lastOrNull { it.contains("Resolved file: ") }?.substringAfter("Resolved file: ")?.substringBefore(" (exists")?.substringAfterLast('/')
+        // the old game not known yet (the switcher wasn't opened): RetroArch itself says – no game loaded means no question,
+        // the same game again means nothing to change
+        var known = GameTitle.titles[pkg]
+        if (known == null && RetroArch.isRa(pkg)) {
+            if (!GameTitle.raCore(pkg)) { Glyphs.note("doppelstart: $pkg ohne geladenes Spiel – keine Frage"); return true }
+            RetroArch.lastContent(pkg)?.let { p ->
+                if (newFile != null && p.substringAfterLast('/') == newFile) { Glyphs.note("doppelstart: $pkg hat $newGame schon geladen – keine Frage"); return true }
+                known = GameTitle.fromPath(p) ?: p.substringAfterLast('/')
+                GameTitle.setKnown(pkg, p, known!!)
+            }
+        }
+        val oldGame = known?.takeIf { !it.equals(newGame, ignoreCase = true) }
+        if (oldGame == null && known != null) { Glyphs.note("doppelstart: $pkg zeigt schon $newGame"); return true }
         Glyphs.note("doppelstart: $pkg hatte ${oldGame ?: "?"} offen, Cocoon startet $newGame")
         val newRom = lines.lastOrNull { it.contains("Resolved file: ") }?.substringAfter("Resolved file: ")?.substringBefore(" (exists")
         val oldRom = GameTitle.romPaths[pkg]?.takeIf { it != newRom }
