@@ -289,7 +289,17 @@ object GameTitle {
             .replace('_', ' ')
             .replace(Regex("""\s+"""), " ")
             .trim()
-        return fixCaps(s).takeIf { it.length >= 2 }
+        return article(fixCaps(s)).takeIf { it.length >= 2 }
+    }
+
+    /**
+     * The article back to the front, as the game is called: "Legend of Zelda, The - A Link to the Past"
+     * → "The Legend of Zelda - A Link to the Past" (also Der/Die/Das, Le/La/Les, El/Los/Las, Il …).
+     */
+    fun article(name: String): String {
+        val m = Regex("""^(.+?), (The|A|An|Der|Die|Das|Le|La|Les|L'|El|Los|Las|Il|Lo|Gli|I)(\s*[-:–].*)?$""").find(name) ?: return name
+        val (base, art, rest) = m.destructured
+        return (if (art.endsWith("'")) "$art$base" else "$art $base") + rest
     }
 
     private val smallWords = setOf("OF", "A", "AN", "TO", "IN", "ON", "AT", "BY", "OR", "THE", "AND", "FOR")
