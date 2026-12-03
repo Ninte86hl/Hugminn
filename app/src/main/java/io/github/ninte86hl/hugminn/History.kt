@@ -96,7 +96,13 @@ object History {
         e.action?.let { parts += "-a ${Root.quote(it)}" }
         e.data?.takeIf { it != "null" }?.let { parts += "-d ${Root.quote(it)}" }
         val ex = e.extras.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "none" }
+        // the game file the way each emulator wants it (the extras' names as Cocoon's start log lists them)
         if ("uri" in ex && e.romUri != null) parts += "--es uri ${Root.quote(e.romUri)}"
+        if ("AutoStartFile" in ex) parts += "--es AutoStartFile ${Root.quote(e.romUri ?: rom)}" // Dolphin
+        if ("bootPath" in ex) parts += "--es bootPath ${Root.quote(e.romUri ?: rom)}" // DuckStation
+        if ("resumeState" in ex) parts += "--ez resumeState true"
+        if ("android.intent.extra.STREAM" in ex) parts += "--eu android.intent.extra.STREAM ${Root.quote(e.romUri ?: "file://$rom")}" // ARMSX3
+        Glyphs.note("verlauf: Startbefehl ${e.pkg} · Zusätze=${ex.joinToString().ifEmpty { "keine" }} · Adresse=${if (e.data != null && e.data != "null") "ja" else "nein"}")
         parts += "-f 0x10000000"
         // long commands into a small script (the firmware's root service drops long ones)
         val cmd = Root.script("histstart", parts.joinToString(" ") + " >/dev/null 2>&1 && echo OK || echo FAIL\n") ?: return "NOROOT"
