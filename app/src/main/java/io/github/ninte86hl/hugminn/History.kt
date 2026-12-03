@@ -70,6 +70,12 @@ object History {
         save(ctx, capped(listOf(e) + list))
     }
 
+    /** An emulator whose game card was removed: it stays as an inactive emulator card (category Emulators). */
+    @Synchronized fun addEmulator(ctx: Context, pkg: String) {
+        val list = all(ctx).filter { it.isGame || it.pkg != pkg }
+        save(ctx, capped(listOf(Entry(pkg)) + list))
+    }
+
     /** An app came to the front (not emulators: their games are the entries). */
     @Synchronized fun addApp(ctx: Context, pkg: String) {
         if (Apps.typeOf(pkg) != AppType.APP) return
