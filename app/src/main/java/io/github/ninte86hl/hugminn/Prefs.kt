@@ -125,6 +125,11 @@ class Prefs(private val ctx: Context) {
          */
         fun dualOn(ctx: Context): Boolean = dualReady(ctx) && ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("dualOn", true)
 
+        /** [dualOn] without a context at hand (the app's own one through Android). */
+        fun dualOnAnywhere(): Boolean = runCatching {
+            dualOn(Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Context)
+        }.getOrDefault(false)
+
         /** Test build, without a context at hand (the app's own one through Android). */
         fun testBuild(): Boolean = dual ?: runCatching {
             dualReady(Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Context)

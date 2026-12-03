@@ -836,7 +836,7 @@ class ControlCenter(private val svc: HugminnService) {
     private fun screensPopup(bright: Boolean) {
         val r = root ?: return
         closeMenu()
-        val dual = Device.isDual && Root.available()
+        val dual = Device.dualFeatures && Root.available()
         val box = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
             background = shape(pal.surfaceHigh, 28f * d, 1 * d, pal.outline)
@@ -1071,7 +1071,7 @@ class ControlCenter(private val svc: HugminnService) {
         if (GridLayout.isSlider(id)) {
             val vertical = e.h > e.w
             // Pocket Duo: brightness and volume work on both screens; Y opens one slider per screen
-            val both = Device.isDual && Root.available()
+            val both = Device.dualFeatures && Root.available()
             val v = if (id == "brightness" || id == "brightnessAll") BigSlider(svc, pal, IconView.Kind.SUN, tr("Helligkeit"), 255, Device.brightness(svc), pixel, vertical) {
                 Device.setBrightness(svc, it)
                 // the lower screen follows and keeps its difference to the top one
@@ -2129,7 +2129,7 @@ class ControlCenter(private val svc: HugminnService) {
         }, { (Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") != "0" }) {
             profileMenu(t("Bildschirm-Fokus", "Screen focus"), "screen_focus_lock", Device.focusModes) { v -> Device.setSys("screen_focus_lock", v) { refreshAll() } }
         } else null
-        "bottomscreen" -> if (rootOk && Device.isDual) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN, {
+        "bottomscreen" -> if (rootOk && Device.dualFeatures) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN, {
             if (Device.bottomScreenOn(svc)) tr("An") else tr("Aus")
         }, { Device.bottomScreenOn(svc) }) { Device.setBottomScreen(!Device.bottomScreenOn(svc)) { refreshAll() } } else null
         // Retroid's equalizer (its Handheld Settings page)

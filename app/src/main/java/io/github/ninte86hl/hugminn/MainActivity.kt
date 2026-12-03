@@ -522,7 +522,7 @@ class MainActivity : Activity() {
 
         // ===== Tasten =====
         val g = section(tr("Home-Taste"))
-        val actions = Action.values().filter { (it != Action.BOTH || two) && it != Action.RETROID && (it != Action.BOTTOM_SCREEN || Device.isDual) }
+        val actions = Action.values().filter { (it != Action.BOTH || two) && it != Action.RETROID && (it != Action.BOTTOM_SCREEN || Device.dualFeatures) }
         if (Device.noSticks) note(g, t("Pocket Classic: Die Taste unter dem Bildschirm ist hier die Home-Taste. Zurück geht über die B-Taste oder per Touch. Den Doppelklick erkennt die Firmware selbst.",
             "Pocket Classic: the button below the screen is the Home button here. Back is on the B button or touch. The firmware detects the double click itself."))
         row(g, tr("Einmal drücken"), t("Was ein kurzer Druck auf die Home-Taste tut. Empfohlen: Startbildschirm – so verhält sich die Taste wie gewohnt.",
