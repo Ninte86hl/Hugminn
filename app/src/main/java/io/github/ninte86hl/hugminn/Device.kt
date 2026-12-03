@@ -13,6 +13,8 @@ object Device {
     val isThor get() = isAyn && android.os.Build.MODEL.contains("Thor", ignoreCase = true)
     /** Two built-in screens whose lower panel Hugminn drives (panel1-backlight): Pocket Duo and AYN Thor. */
     val isDual get() = isDuo || isThor
+    /** The lower screen's own controls (brightness, on/off …) – release 2, like everything for two screens. */
+    val dualFeatures get() = isDual && Prefs.dualOnAnywhere()
 
     fun performance(ctx: Context) = (sys(ctx, perfKey) ?: "0") != "0"
 
