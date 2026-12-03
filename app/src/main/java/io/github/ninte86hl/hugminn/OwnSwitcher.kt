@@ -489,6 +489,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         // a history card: out of the history
         a.hist?.let { e ->
             History.remove(svc, e)
+            // a game card gone: its emulator stays as an inactive card under Emulators (unless it is open anyway)
+            if (e.isGame && apps.none { it.pkg == e.pkg && it.hist == null }) History.addEmulator(svc, e.pkg)
             apps = apps.filter { it !== a }
             sel = sel.coerceAtMost((apps.size - 1).coerceAtLeast(0))
             carousel?.set(apps, sel, animate = true)
@@ -775,16 +777,23 @@ class OwnSwitcher(private val svc: HugminnService) {
     // an emulator without a game counts as an app
     private fun isGameCard(a: RecentApp) = a.hist?.isGame == true || (a.hist == null && Apps.typeOf(a.pkg) != AppType.APP && a.pkg !in idlePkgs)
 
+    /** An emulator without a game: running in its menu, or an inactive emulator card. */
+    private fun isEmuCard(a: RecentApp) = !isGameCard(a) && Apps.typeOf(a.pkg) != AppType.APP
+
+    // categories: 0 all · 1 games · 2 emulators · 3 apps
     private fun filtered(list: List<RecentApp>): List<RecentApp> = when (cat) {
         1 -> list.filter { isGameCard(it) }
-        2 -> list.filter { !isGameCard(it) }
+        2 -> list.filter { isEmuCard(it) }
+        3 -> list.filter { !isGameCard(it) && !isEmuCard(it) }
         else -> list
     }
+
+    private fun catName() = when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Emulatoren", "Emulators"); 3 -> t("Apps", "Apps"); else -> t("Alle", "All") }
 
     private fun category(d: Int) {
         if (apps.isNotEmpty() || allApps.isNotEmpty()) {
             if (cat == 0 || allApps.isEmpty()) allApps = apps
-            cat = ((cat + d) % 3 + 3) % 3
+            cat = ((cat + d) % 4 + 4) % 4
             svc.getSharedPreferences("switcher", 0).edit().putInt("cat", cat).apply()
             val cur = apps.getOrNull(sel)
             apps = filtered(allApps)
@@ -793,7 +802,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             applyHero(); renderBar()
         }
         // the category only while switching: shown a moment, then gone
-        Notice.show(svc, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }, ms = 900)
+        Notice.show(svc, catName(), ms = 900)
     }
 
     // ---------- views (Select): 2D carousel · 3D cover flow · grid · list ----------
@@ -1407,7 +1416,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             fh(KeyEvent.KEYCODE_BUTTON_B, tr("Zurück")) { close(back = true) }
             fh(KeyEvent.KEYCODE_BUTTON_Y, if (a.hist != null) t("Entfernen", "Remove") else t("Beenden", "Quit")) { closeSelected() }
             fh(KeyEvent.KEYCODE_BUTTON_X, t("Optionen", "Options")) { openMenu() }
-            fh(KeyEvent.KEYCODE_BUTTON_START, when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Apps", "Apps"); else -> t("Alle", "All") }) { category(1) }
+            fh(KeyEvent.KEYCODE_BUTTON_START, catName()) { category(1) }
             fh(KeyEvent.KEYCODE_BUTTON_SELECT, t("Ansicht", "View")) { nextView() }
             return
         }
