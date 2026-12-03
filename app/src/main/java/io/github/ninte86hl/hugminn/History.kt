@@ -57,10 +57,17 @@ object History {
         prefs(ctx).edit().putString("list", arr.toString()).apply()
     }
 
+    /** At most 10 games and 10 apps (the newest of each kind; the order stays). */
+    private fun capped(list: List<Entry>): List<Entry> {
+        val games = list.filter { it.isGame }.take(10).toSet()
+        val apps = list.filter { !it.isGame }.take(10).toSet()
+        return list.filter { it in games || it in apps }
+    }
+
     /** A game was started (Cocoon's log): to the top; an older entry of the same file goes. */
     @Synchronized fun addGame(ctx: Context, e: Entry) {
         val list = all(ctx).filter { it.key() != e.key() }
-        save(ctx, (listOf(e) + list).take(MAX))
+        save(ctx, capped(listOf(e) + list))
     }
 
     /** An app came to the front (not emulators: their games are the entries). */
@@ -68,7 +75,7 @@ object History {
         if (Apps.typeOf(pkg) != AppType.APP) return
         val list = all(ctx)
         if (list.firstOrNull()?.let { !it.isGame && it.pkg == pkg } == true) return
-        save(ctx, (listOf(Entry(pkg)) + list.filter { it.isGame || it.pkg != pkg }).take(MAX))
+        save(ctx, capped(listOf(Entry(pkg)) + list.filter { it.isGame || it.pkg != pkg }))
     }
 
     /** The game in [pkg] seen again (it is played): to the top, the rest of its entry kept. */
