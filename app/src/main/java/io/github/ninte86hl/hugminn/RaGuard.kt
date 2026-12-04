@@ -27,13 +27,13 @@ object RaGuard {
         val apk = ctx.applicationInfo.sourceDir
         Thread {
             val r = Root.exec(
-                "pkill -f io.github.ninte86hl.hugminn.RaGuard; sleep 0.3; " +
+                "pkill -f 'hugminn[.]RaGuard'; sleep 0.3; " +
                     "(CLASSPATH=${Root.quote(apk)} nohup app_process /system/bin io.github.ninte86hl.hugminn.RaGuard >>$LOG 2>&1 &); echo ok", 6_000)
             Glyphs.note("aufpasser: gestartet → ${r?.trim()}")
         }.start()
     }
 
-    fun stop() { Thread { Root.exec("pkill -f io.github.ninte86hl.hugminn.RaGuard", 3_000) }.start() }
+    fun stop() { Thread { Root.exec("pkill -f 'hugminn[.]RaGuard'", 3_000) }.start() }
 
     /** Last lines of the helper's log, for the feedback report. */
     fun tail(): String = Root.exec("tail -n 40 $LOG 2>/dev/null", 3_000) ?: "(kein Log)"
