@@ -345,10 +345,6 @@ class SetupActivity : Activity() {
                     if (prefs.pauseInSwitcher) t("Spiel und Ton halten an, solange der Switcher offen ist", "Game and sound stop while the switcher is open")
                     else t("Das Spiel läuft hinter dem Switcher weiter", "The game keeps running behind the switcher")
                 }, { onOff(prefs.pauseInSwitcher) }) { prefs.pauseInSwitcher = !prefs.pauseInSwitcher }
-                option(c, t("Wischgeste", "Swipe gesture"), {
-                    if (prefs.autoSwitcher) t("Auch Wischen von unten öffnet Hugminns Switcher", "Swiping up also opens Hugminn's switcher")
-                    else t("Wischen von unten öffnet Androids eigene Übersicht", "Swiping up opens Android's own overview")
-                }, { onOff(prefs.autoSwitcher) }) { prefs.autoSwitcher = !prefs.autoSwitcher }
             }
         }) { c ->
             c.addView(text("Muninn · Game Switcher", 24f, pal.onSurface, bold = true))

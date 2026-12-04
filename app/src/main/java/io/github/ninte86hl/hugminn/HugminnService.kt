@@ -31,12 +31,11 @@ class HugminnService : AccessibilityService() {
     val ui = Handler(Looper.getMainLooper())
     lateinit var prefs: Prefs
         private set
-    private lateinit var switcher: Switcher
     lateinit var own: OwnSwitcher
     /** Last time the app in front showed any window activity (tells a swipe from an app apart). */
     @Volatile private var appEventAt = 0L
     fun appRecentlyInFront() = SystemClock.uptimeMillis() - appEventAt < 2500
-    val anySwitcherOpen get() = (::switcher.isInitialized && switcher.isOpen) || (::own.isInitialized && own.isOpen)
+    val anySwitcherOpen get() = ::own.isInitialized && own.isOpen
 
     /** Opens Hugminn's own switcher for the swipe gesture (Android's recents view is underneath). */
     fun openOwnFromSwipe() {
@@ -79,7 +78,7 @@ class HugminnService : AccessibilityService() {
             ui.postDelayed(this, 15_000)
             val other = Displays.second(this@HugminnService) ?: return
             fun why(s: String) { if (s != snapWhy) { snapWhy = s; Glyphs.note("bildtakt: $s") } }
-            if (anySwitcherOpen) return why("Switcher gilt als offen (alt=${::switcher.isInitialized && switcher.isOpen} eigen=${own.isOpen})")
+            if (anySwitcherOpen) return why("Switcher gilt als offen")
             if (::controlCenter.isInitialized && controlCenter.isOpen) return why("Control Center gilt als offen")
             if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return why("Bildschirm aus")
             val id = if (snapTurn++ % 2 == 0) android.view.Display.DEFAULT_DISPLAY else other.id
@@ -179,7 +178,7 @@ class HugminnService : AccessibilityService() {
         if (prefs.backdrop == BackdropSource.WALLPAPER) ui.postDelayed({ if (Root.available()) Backdrop.fetchWallpaper(this) { } }, 8_000)
         Lang.init(this)
         watchScreenshots()
-        ui.postDelayed(dualSnaps, 20_000)
+        // (pictures of both screens no longer taken)
         ui.postDelayed(cocoonTick, 6_000)
         // Hugminn's own root helper (parallel, full answers); then the controller for RetroArch's quit
         Thread { if (Root.available()) { RootHelper.ensure(this); RetroArch.warmUp(); runCatching { EmuConfig.autoImport(this) } } }.start()
@@ -187,10 +186,9 @@ class HugminnService : AccessibilityService() {
         LaunchWatch.start(this)
         CocoonMute.reset(this)
         ui.postDelayed(helperWatch, 60_000)
-        switcher = Switcher(this)
         own = OwnSwitcher(this)
         own.refresh()
-        ui.postDelayed(snapshotTick, 7000)
+        // (no more pictures of the apps: the switcher shows artwork and icons)
         controlCenter = ControlCenter(this)
         dualMedia = DualMedia(this).also { it.start() }
         landscape = Landscape(this)
@@ -416,11 +414,6 @@ class HugminnService : AccessibilityService() {
             ui.postDelayed(landscapeCheck, 150)
         }
         if (event.packageName?.toString() == foregroundPkg) appEventAt = SystemClock.uptimeMillis()
-        if (::switcher.isInitialized) try {
-            switcher.onEvent(event)
-        } catch (t: Throwable) {
-            Crash.note(this, t)
-        }
     }
 
     private var shotsAt = 0L
@@ -500,7 +493,6 @@ class HugminnService : AccessibilityService() {
                 comboMode -> comboKey(ev)
                 controlCenter.isOpen -> controlCenter.onKey(ev)
                 own.isOpen -> own.onKey(ev)
-                switcher.isOpen -> switcher.onKey(ev)
                 // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored);
                 // otherwise a used emulator shortcut only shows its sign
                 else -> (StartTiming.key(this, event) == Unit && M64Layer.onKey(this, event) || ShortcutFeedback.take(this, event)).also { if (!it) ShortcutFeedback.onKey(this, event) }
@@ -741,10 +733,9 @@ class HugminnService : AccessibilityService() {
             }
             Action.SWITCHER -> when {
                 own.isOpen -> own.close(back = true)
-                switcher.isOpen -> switcher.close(goBack = true)
                 else -> {
                     controlCenter.close()
-                    if (prefs.ownSwitcher) own.open(swipe = false) else switcher.open()
+                    own.open(swipe = false)
                 }
             }
             // Hugminn holds the Home button, so Retroid's firmware never saw the double press: send it two Homes it may keep
@@ -842,7 +833,6 @@ class HugminnService : AccessibilityService() {
     fun closeOverlays() {
         comboMode = false
         if (::controlCenter.isInitialized) controlCenter.close()
-        if (::switcher.isInitialized && switcher.isOpen) switcher.close(goBack = false)
         if (::own.isInitialized && own.isOpen) own.close(back = false)
     }
 
