@@ -384,7 +384,7 @@ object LaunchGuard {
         if (view != null) return
         val old = GameTitle.titles[pkg] ?: RetroArch.lastContent(pkg)?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
         val newGame = title ?: rom.substringAfterLast('/').substringBeforeLast('.')
-        Glyphs.note("aufpasser: frage – ${old ?: "?"} läuft, Cocoon will $newGame")
+        Glyphs.note("aufpasser: frage – ${old ?: "?"} läuft, Cocoon will $newGame · RetroArch meldet: ${RetroArch.status() ?: "keine Antwort"}")
         svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, GameTitle.romPaths[pkg] ?: RetroArch.lastContent(pkg), rom, core) }
     }
 
