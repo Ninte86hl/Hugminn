@@ -175,6 +175,16 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             val ctrl = Class.forName("android.app.IActivityController\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, keep)
             am.javaClass.getMethod("setActivityController", ctrlCls, Boolean::class.javaPrimitiveType).invoke(am, ctrl, false)
             log("angemeldet – wartet auf Starts")
+            // only one such watcher can exist: another app (e.g. a launcher) may take the place – take it back every 3 s
+            val h = android.os.Handler(Looper.getMainLooper())
+            var n = 0
+            val again = object : Runnable { override fun run() {
+                runCatching { am.javaClass.getMethod("setActivityController", ctrlCls, Boolean::class.javaPrimitiveType).invoke(am, ctrl, false) }
+                    .onFailure { log("erneut anmelden fehlgeschlagen: ${it.cause ?: it}") }
+                if (++n % 200 == 0) log("lebt noch (${n * 3} s)")
+                h.postDelayed(this, 3_000)
+            } }
+            h.postDelayed(again, 3_000)
             Looper.loop()
         } catch (t: Throwable) {
             log("Anmeldung fehlgeschlagen: ${t.cause ?: t}")
