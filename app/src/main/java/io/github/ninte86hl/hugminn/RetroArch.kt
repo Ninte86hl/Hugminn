@@ -23,6 +23,15 @@ object RetroArch {
         org.json.JSONObject(out).getJSONArray("items").optJSONObject(0)?.optString("path")?.substringBefore('#')?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
+    /**
+     * RetroArch's own answer over its command interface (Settings → Network → Network Commands, port 55355):
+     * e.g. "GET_STATUS PAUSED snes,F-Zero,crc32=…", "GET_STATUS PLAYING …" or "GET_STATUS CONTENTLESS"; null: no answer.
+     * Sent by root's shell (Hugminn itself has no network permission).
+     */
+    fun status(): String? = runCatching {
+        Root.execLong("printf 'GET_STATUS\\n' | nc -u -w 1 127.0.0.1 55355 2>&1 | head -n 1", 3_000)?.trim()?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     fun coreFromHistory(pkg: String, rom: String): String? = runCatching {
         val out = Root.execLong("for f in /storage/emulated/0/Android/data/$pkg/files/playlists/builtin/content_history.lpl " +
             "/storage/emulated/0/RetroArch/playlists/builtin/content_history.lpl /data/data/$pkg/playlists/builtin/content_history.lpl " +
