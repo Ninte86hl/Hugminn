@@ -29,7 +29,8 @@ object RetroArch {
      * Sent by root's shell (Hugminn itself has no network permission).
      */
     fun status(): String? = runCatching {
-        Root.execLong("printf 'GET_STATUS\\n' | nc -u -w 1 127.0.0.1 55355 2>&1 | head -n 1", 3_000)?.trim()?.takeIf { it.isNotBlank() }
+        // (timeout: nc keeps waiting on UDP when RetroArch doesn't answer – those waiting ones piled up and slowed the device)
+        Root.execLong("timeout 1 sh -c \"printf 'GET_STATUS\\n' | nc -u -w 1 127.0.0.1 55355\" 2>/dev/null | head -n 1", 3_000)?.trim()?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
     fun coreFromHistory(pkg: String, rom: String): String? = runCatching {

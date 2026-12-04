@@ -30,6 +30,8 @@ object RaGuard {
             repeat(30) { if (!RootHelper.ready()) Thread.sleep(500) }
             // as a script file: the firmware service only takes short commands
             val sh = Root.script("aufpasser", START.replace("@PKG@", ctx.packageName))
+            // leftovers of the RetroArch status test (test.634–638): waiting nc processes
+            Root.exec("pkill -f '127.0.0.1 55355'", 3_000)
             val r = sh?.let { Root.execLong(it, 8_000) ?: Root.exec(it, 8_000) }
             Glyphs.note("aufpasser: gestartet → ${r?.trim()?.replace("\n", " | ") ?: "keine Antwort"}")
         }.start()
