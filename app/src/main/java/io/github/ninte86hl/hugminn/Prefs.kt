@@ -195,8 +195,9 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("shortcutFeedback", true)
         set(v) = p.edit().putBoolean("shortcutFeedback", v).apply()
 
+    /** The swipe gesture no longer opens Hugminn: Android's own overview stays as the way out. */
     var autoSwitcher: Boolean
-        get() = p.getBoolean("autoSwitcher", true)
+        get() = false
         set(v) = p.edit().putBoolean("autoSwitcher", v).apply()
 
     /** Control Center covers the status bar (true) or leaves Android's status bar visible. */
