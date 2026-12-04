@@ -414,7 +414,7 @@ class Prefs(private val ctx: Context) {
 
     /** Two screens: a game started on one screen while the launcher stays on the other gets the controller's focus. */
     var focusFollowsGame: Boolean
-        get() = p.getBoolean("focusFollowsGame", true)
+        get() = true // always on (the focus tile for anything else)
         set(v) = p.edit().putBoolean("focusFollowsGame", v).apply()
 
     /** The Cocoon folder the user granted (Storage Access Framework), for the artwork without root. */
@@ -428,7 +428,7 @@ class Prefs(private val ctx: Context) {
 
     /** Game switcher in console style: the selected game's cover and artwork, the others only hinted. */
     var switcherConsole: Boolean
-        get() = p.getBoolean("switcherConsole", true)
+        get() = true
         set(v) = p.edit().putBoolean("switcherConsole", v).apply()
 
     /** Console switcher: the picture of a game – 0 cover, 1 big picture (hero), 2 logo. */
@@ -442,7 +442,7 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("raFastQuit", false)
         set(v) = p.edit().putBoolean("raFastQuit", v).apply()
     var switcherLastShot: Boolean
-        get() = p.getBoolean("switcherLastShot", false)
+        get() = false // removed: no more screenshots
         set(v) = p.edit().putBoolean("switcherLastShot", v).apply()
 
     /** Artwork view: 0 the big hero picture, 1 the cover. */
@@ -562,8 +562,9 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("pauseInSwitcher", true)
         set(v) = p.edit().putBoolean("pauseInSwitcher", v).apply()
 
+    /** Only Hugminn's own switcher (console style) is left; the old ones were removed. */
     var ownSwitcher: Boolean
-        get() = p.getBoolean("ownSwitcher", true)
+        get() = true
         set(v) = p.edit().putBoolean("ownSwitcher", v).apply()
 
     var ledSpeed: Float

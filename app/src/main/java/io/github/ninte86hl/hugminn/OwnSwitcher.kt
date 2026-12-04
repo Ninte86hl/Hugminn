@@ -38,79 +38,18 @@ import kotlin.math.min
 data class RecentApp(val pkg: String, val taskId: Int, val hist: History.Entry? = null)
 
 /**
- * Pictures of the apps as they looked when last seen, taken by Hugminn itself (Android does not hand
- * out its own task snapshots). Kept in memory and as small JPEGs in the cache folder.
+ * Pictures of the apps as they looked when last seen – no longer taken: games show their artwork, apps their
+ * icon (taking screenshots cost time when opening the switcher). Kept as a no-op so the callers stay simple;
+ * old pictures in the cache folder are removed once.
  */
 object Snapshots {
-    private val mem = HashMap<String, Bitmap>()
-    @Volatile private var lastShot = 0L
-
-    private fun file(ctx: Context, pkg: String) = File(File(ctx.cacheDir, "snaps").apply { mkdirs() }, "$pkg.jpg")
-
-    /** Apps without a stored picture: not looked for again on every frame (that slowed the switcher down). */
-    private val missing = HashSet<String>()
-
-    /** The game each picture shows (emulators): after a game change the old picture is not shown any more. */
-    private val gameOf = HashMap<String, String>()
-    private fun gameFile(ctx: Context, pkg: String) = File(File(ctx.cacheDir, "snaps").apply { mkdirs() }, "$pkg.game")
-
-    private fun stale(ctx: Context, pkg: String): Boolean {
-        val now = GameTitle.titles[pkg] ?: return false
-        val was = gameOf.getOrPut(pkg) { runCatching { gameFile(ctx, pkg).readText() }.getOrDefault("") }
-        // pictures from before games were noted (or of another game) are not trusted
-        return was != now
+    @Volatile private var cleaned = false
+    fun get(ctx: Context, pkg: String): Bitmap? {
+        if (!cleaned) { cleaned = true; Thread { runCatching { File(ctx.cacheDir, "snaps").deleteRecursively() } }.start() }
+        return null
     }
-
-    fun get(ctx: Context, pkg: String): Bitmap? = synchronized(mem) {
-        if (stale(ctx, pkg)) return@synchronized null
-        mem[pkg] ?: if (pkg in missing) null else {
-            val f = file(ctx, pkg)
-            (if (f.exists()) runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() else null)?.also { mem[pkg] = it } ?: run { missing += pkg; null }
-        }
-    }
-
-    fun remove(ctx: Context, pkg: String) {
-        synchronized(mem) { mem.remove(pkg) }
-        runCatching { file(ctx, pkg).delete() }
-    }
-
-    /** Screenshot of the screen as it is now, stored for [pkg]; [then] runs on the main thread in any case. */
-    fun capture(svc: HugminnService, pkg: String, display: Int = Display.DEFAULT_DISPLAY, then: (() -> Unit)? = null) {
-        val now = SystemClock.uptimeMillis()
-        // Android allows about one screenshot per second
-        if (now - lastShot < 1050) { Glyphs.note("bild $pkg #$display übersprungen (zu kurz nach dem letzten)"); then?.invoke(); return }
-        lastShot = now
-        var done = false
-        val finish = { if (!done) { done = true; then?.invoke() } }
-        // never keep the user waiting for long
-        svc.ui.postDelayed({ finish() }, 260)
-        try {
-            svc.takeScreenshot(display, svc.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
-                override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                    val hw = runCatching { Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace) }.getOrNull()
-                    val small = hw?.let { b ->
-                        val w = 640
-                        val h = (b.height * w / b.width.toFloat()).toInt().coerceAtLeast(1)
-                        runCatching { Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), w, h, true) }.getOrNull()
-                    }
-                    result.hardwareBuffer.close()
-                    Glyphs.note("bild $pkg #$display " + if (small != null) "ok ${small.width}x${small.height}" else "leer (hw=${hw != null})")
-                    if (small != null) {
-                        val game = GameTitle.titles[pkg] ?: ""
-                        synchronized(mem) { mem[pkg] = small; missing -= pkg; gameOf[pkg] = game }
-                        thread { runCatching { gameFile(svc, pkg).writeText(game) } }
-                        thread { runCatching { file(svc, pkg).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) } } }
-                    }
-                    finish()
-                }
-
-                override fun onFailure(errorCode: Int) { Glyphs.note("bild $pkg #$display fehlgeschlagen: Code $errorCode"); finish() }
-            })
-        } catch (t: Throwable) {
-            Glyphs.note("bild $pkg #$display Fehler: $t")
-            finish()
-        }
-    }
+    fun remove(ctx: Context, pkg: String) {}
+    fun capture(svc: HugminnService, pkg: String, display: Int = Display.DEFAULT_DISPLAY, then: (() -> Unit)? = null) { then?.invoke() }
 }
 
 /**

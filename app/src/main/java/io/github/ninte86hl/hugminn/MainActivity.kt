@@ -167,7 +167,7 @@ class MainActivity : Activity() {
     private class Page(val id: String, val icon: IconView.Kind, val de: String, val en: String, val parent: String? = null)
 
     /** The five areas (L1/R1 go through these). */
-    private val pages = listOf(
+    private val pages = listOfNotNull(
         Page("keys", IconView.Kind.GAMEPAD, "Tasten", "Buttons"),
         Page("look", IconView.Kind.PALETTE, "Design", "Design"),
         Page("switcher", IconView.Kind.REFRESH, "Game Switcher", "Game Switcher"),
@@ -175,6 +175,8 @@ class MainActivity : Activity() {
         Page("perf", IconView.Kind.FAN, "Leistung & Lüfter", "Performance & fan"),
         Page("play", IconView.Kind.SCREEN, "Companion & Medien", "Companion & media"),
         Page("system", IconView.Kind.GEAR, "System", "System"),
+        // test builds only: the tools for testing and evaluating
+        if (Prefs.testBuild()) Page("debug", IconView.Kind.LIST, "Debugging", "Debugging") else null,
     )
 
     /** Pages behind a › row of an area; B goes back to the area. */
@@ -197,6 +199,7 @@ class MainActivity : Activity() {
         "Control Center" -> "cc"
         t("Profile pro App", "Profiles per app"), t("Im Launcher", "In the launcher") -> "perf"
         t("Zweiter Bildschirm (Companion)", "Second screen (companion)"), "Cocoon" -> "play"
+        "Debugging", "Feedback an Claude" -> "debug"
         else -> "system"
     }
 
@@ -520,6 +523,9 @@ class MainActivity : Activity() {
         pages.forEach { contentOf(it.id) }
         val two = Displays.second(this) != null
 
+        // test builds: the tools for testing and evaluating get their own area (none in releases)
+        val dbg: LinearLayout? = if (Prefs.testBuild()) section("Debugging") else null
+
         // ===== Tasten =====
         val g = section(tr("Home-Taste"))
         val actions = Action.values().filter { (it != Action.BOTH || two) && it != Action.RETROID && (it != Action.BOTTOM_SCREEN || Device.dualFeatures) }
@@ -565,7 +571,7 @@ class MainActivity : Activity() {
         if (two) row(ga, t("Startbildschirm bei zwei Bildschirmen", "Home with two screens"),
             t("Wohin „Startbildschirm“ führt, wenn oben und unten Apps laufen", "Where “Home” goes when apps run on both screens"),
             { if (prefs.homeOnTop) t("Immer oben", "Always top") else t("Bildschirm mit Fokus", "Screen with focus") }) { prefs.homeOnTop = !prefs.homeOnTop }
-        if (Device.noSticks) row(ga, t("Doppelklick testen", "Test the double click"),
+        if (Device.noSticks && dbg != null) row(dbg, t("Doppelklick testen", "Test the double click"),
             t("Zeigt, was die Taste beim Doppelklick wirklich sendet, und schickt es als Bericht", "Shows what the button really sends on a double click, and sends it as a report"),
             { t("Starten", "Start") }) { startActivity(Intent(this, DeviceTestActivity::class.java).putExtra("double", true)) }
         val padSec = ga
@@ -646,7 +652,7 @@ class MainActivity : Activity() {
         }
         // test builds: the emulators' settings files to the report folder (for looking into them)
         val dumpUp = runCatching { Class.forName("io.github.ninte86hl.hugminn.Feedback").let { c -> c.getMethod("uploadBytes", android.content.Context::class.java, String::class.java, ByteArray::class.java) to c.getField("INSTANCE").get(null) } }.getOrNull()
-        if (dumpUp != null) link(hk, t("Emulator-Einstellungen senden", "Send emulator settings"),
+        if (dumpUp != null && dbg != null) link(dbg, t("Emulator-Einstellungen senden", "Send emulator settings"),
             t("Packt die Einstellungsdateien aller Emulatoren in eine ZIP und lädt sie zu den Berichten hoch. Passwörter und Anmeldedaten werden vorher entfernt.",
                 "Packs every emulator's settings files into a zip and uploads it with the reports. Passwords and sign-ins are removed first."),
             value = t("Senden", "Send")) {
@@ -657,7 +663,7 @@ class MainActivity : Activity() {
                 else runCatching { dumpUp.first.invoke(dumpUp.second, this, "Emulatoren", z) }
             }
         }
-        link(hk, t("Alles automatisch testen", "Test everything automatically"),
+        if (dbg != null) link(dbg, t("Alles automatisch testen", "Test everything automatically"),
             t("Richtet Hugminns Kürzel in allen Emulatoren ein, startet dann jeden Emulator mit dem Spiel, das du zuletzt darin gespielt hast, testet die Kürzel, schließt ihn, sendet das Protokoll und nimmt den nächsten. Emulatoren ohne bekanntes Spiel (nie aus Cocoon gestartet) werden ausgelassen.",
                 "Sets Hugminn's shortcuts in every emulator, then starts each with the game last played in it, tests the shortcuts, closes it, sends the report and goes on with the next. Emulators without a known game are left out."),
             value = t("Starten", "Start")) {
@@ -672,7 +678,7 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
         }
-        link(hk, t("Kürzel testen", "Test shortcuts"),
+        if (dbg != null) link(dbg, t("Kürzel testen", "Test shortcuts"),
             t("Hugminn drückt im laufenden Spiel jedes Kürzel selbst und schaut, was passiert: Spielstand geschrieben, Bild steht, schneller, Menü, Neustart, beendet. Danach steht das Ergebnis im Protokoll. Der Test speichert und lädt wirklich – am besten mit einem Spiel, bei dem nichts verloren gehen kann.",
                 "Hugminn presses every shortcut itself in the running game and looks what happens: save written, picture standing, faster, menu, reset, closed. The result goes into the report. The test really saves and loads – best with a game where nothing can be lost."),
             value = t("Starten", "Start")) {
@@ -908,17 +914,6 @@ class MainActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), REQ_ROMS)
             }
         }
-        val kinds = listOf(0, 1, 2) // console, cards, Android's overview
-        fun kind() = if (!prefs.ownSwitcher) 2 else if (prefs.switcherConsole) 0 else 1
-        row(sw, t("Switcher-Art", "Switcher type"),
-            t("Konsole: das Spiel groß mit Cover. Karten: alle Apps mit Vorschaubild. Android: Androids eigene Übersicht mit Hugminn-Rahmen.", "Console: the game big with its cover. Cards: all apps with a preview. Android: Android's own overview with Hugminn's frame."),
-            { when (kind()) { 0 -> t("Konsole", "Console"); 1 -> t("Karten", "Cards"); else -> "Android" } }) {
-            when (cycle(kinds, kind())) {
-                0 -> { prefs.ownSwitcher = true; prefs.switcherConsole = true }
-                1 -> { prefs.ownSwitcher = true; prefs.switcherConsole = false }
-                else -> prefs.ownSwitcher = false
-            }
-        }
         row(sw, t("Bild im Switcher", "Picture in the switcher"), t("Welches Artwork aus dem Medien-Ordner (Cocoon, ES-DE …) die Spiele zeigen.", "Which artwork from the media folder (Cocoon, ES-DE …) the games show."),
             { when (prefs.switcherArt) { 1 -> t("Großes Bild", "Big picture"); 2 -> "Logo"; else -> "Cover" } }) { prefs.switcherArt = cycle(listOf(0, 1, 2), prefs.switcherArt) }
             .showIf { kind() == 0 }
@@ -944,8 +939,6 @@ class MainActivity : Activity() {
             t("Öffnen beide zusammen: wo das Control Center hinkommt. Der Switcher nimmt den anderen Bildschirm.", "When both open together: where the Control Center goes. The switcher takes the other screen."),
             { if (prefs.ccLower) t("Control Center unten", "Control Center below") else t("Control Center oben", "Control Center on top") }) { prefs.ccLower = !prefs.ccLower }
         val swa = sw
-        row(swa, t("Letzten Stand zeigen", "Show the last picture"), t("Das Bildschirmfoto vom letzten Stand klein in der Ecke des gewählten Spiels (Konsolen-Ansicht).", "The screenshot of where you left off, small in the corner of the selected game (console view)."),
-            { if (prefs.switcherLastShot) tr("An") else tr("Aus") }) { prefs.switcherLastShot = !prefs.switcherLastShot }
         row(swa, t("RetroArch schnell beenden", "Quit RetroArch fast"),
             t("Auf eigenes Risiko: RetroArch wird sofort geschlossen, ohne zu warten, bis es gespeichert hat – im Switcher und mit Select + Start. Der Spielstand im Spiel seit dem letzten Speichern kann verloren gehen; Savestates nicht.",
                 "At your own risk: RetroArch closes at once, without waiting for it to save – in the switcher and with Select + Start. The in-game save since the last save can be lost; save states are not."),
@@ -966,7 +959,7 @@ class MainActivity : Activity() {
 
         // ===== Spielen =====
         val cp = section(t("Zweiter Bildschirm (Companion)", "Second screen (companion)"))
-        if (two) row(cp, t("Freier Bildschirm", "Free screen"),
+        if (two) row(cp, t("Spiele-Companion", "Game companion"),
             t("Läuft ein Spiel nur auf einem Bildschirm, zeigt der andere das Artwork, die Spielinfo und die Tasten – unabhängig vom Launcher. Antippen macht ihn schwarz.",
                 "When a game runs on one screen only, the other shows its artwork, game info and buttons – whatever the launcher. A tap turns it black."),
             { when (prefs.cocoonDim) { 1 -> t("Mit Artwork", "With artwork"); 2 -> t("Nur dunkel", "Dark only"); else -> tr("Aus") } }) {
@@ -979,7 +972,7 @@ class MainActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_COCOON)
             }
         }
-        if (two && Prefs.dualReady(this)) row(cp, t("Player auf dem zweiten Bildschirm", "Player on the second screen"),
+        if (two && Prefs.dualReady(this)) row(cp, t("Medien-Companion", "Media companion"),
             t("Läuft oben Musik oder ein Video, zeigt der untere Bildschirm Cover, Titel und Tasten.", "While music or a video plays up top, the lower screen shows cover, title and buttons."),
             { if (prefs.dualMedia) tr("An") else tr("Aus") }) { prefs.dualMedia = !prefs.dualMedia }
         if (CocoonSync.installed(this)) {
@@ -987,10 +980,7 @@ class MainActivity : Activity() {
             if (Root.available()) row(co, t("Spielzeit an Cocoon geben", "Hand play time to Cocoon"),
                 t("Trägt deine Spielzeit in Cocoons Log-Pod ein, auch bei zwei Spielen gleichzeitig. Cocoons eigene Game Session dafür ausschalten, sonst zählt es doppelt.", "Adds your play time to Cocoon's Log pod, also for two games at once. Turn Cocoon's own Game Session off for this, or it counts twice."),
                 { if (prefs.cocoonSessions) tr("An") else tr("Aus") }) { prefs.cocoonSessions = !prefs.cocoonSessions }
-            if (two) row(co, t("Fokus folgt dem Spiel", "Focus follows the game"),
-                t("Startet Cocoon ein Spiel auf dem anderen Bildschirm, bekommt es sofort den Controller – sonst landen die Tasten im Launcher.",
-                    "When Cocoon starts a game on the other screen, it gets the controller right away – otherwise the buttons end up in the launcher."),
-                { if (prefs.focusFollowsGame) tr("An") else tr("Aus") }) { prefs.focusFollowsGame = !prefs.focusFollowsGame }
+            // "Focus follows the game" is always on now (the focus tile in the Control Center for anything else)
         }
 
         // Performance and fan per app (own page)
@@ -1056,7 +1046,7 @@ class MainActivity : Activity() {
         // ===== System =====
         val sys = section("System")
         // test builds: try release 1 (no dual-screen features) on a dual-screen device too
-        if (Prefs.dualReady(this)) row(sys, t("Dual-Screen-Funktionen (Release 2)", "Dual-screen features (release 2)"),
+        if (dbg != null) row(dbg, t("Dual-Screen-Funktionen (Release 2)", "Dual-screen features (release 2)"),
             t("Aus: Hugminn verhält sich wie Release 1 – Switcher, Control Center, Spielwechsel und Begleiter nur auf dem oberen Bildschirm. Danach Hugminn einmal schließen und neu öffnen.",
                 "Off: Hugminn behaves like release 1 – switcher, Control Center, game change and companion on the top screen only. Close and reopen Hugminn afterwards."),
             { if (getSharedPreferences("hugminn", MODE_PRIVATE).getBoolean("dualOn", true)) tr("An") else tr("Aus") }) {
@@ -1141,6 +1131,14 @@ class MainActivity : Activity() {
         ib.addView(View(this), LinearLayout.LayoutParams(d(12), 1))
         ib.addView(button(t("Gerätetest", "Device test")) { startActivity(Intent(this, DeviceTestActivity::class.java)) })
         a.addView(ib)
+        // test builds: the update also here, where one looks for the version
+        if (testUpdate != null) link(a, t("Nach Testversion suchen", "Look for a test build"), t("Sucht die neueste Testversion.", "Looks for the newest test build."),
+            value = t("Suchen", "Look")) { testUpdate?.check(this, manual = true) }
+        // test builds: the technical analysis of the device (for supporting new devices)
+        if (dbg != null) link(dbg, t("Geräteanalyse", "Device analysis"),
+            t("Prüft alles, was Hugminn auf diesem Gerät braucht (Root-Dienst, Bildschirme, LEDs, Lüfter, Tasten), und erstellt einen Bericht für die Unterstützung neuer Geräte.",
+                "Checks everything Hugminn needs on this device (root service, screens, LEDs, fan, buttons) and makes a report for supporting new devices."),
+            value = t("Starten", "Start")) { startActivity(Intent(this, DeviceTestActivity::class.java)) }
         note(a, tr("In der nordischen Sage hat Odin zwei Raben: Huginn (Gedanke) und Muninn (Erinnerung). ") +
             tr("Hugminn vereint beide: das Control Center denkt für dich mit, der Game Switcher merkt sich deine Spiele."))
 
