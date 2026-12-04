@@ -45,19 +45,19 @@ sleep 1.5
 echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') log=${'$'}(tail -n 2 ${'$'}L | tr '\n' ' ')"
 """.trimIndent() + "\n"
 
-    /** Hugminn's side, after a no: the game Cocoon wanted (its launch log), RetroArch closed, then started by Hugminn. */
-    fun takeOver(svc: HugminnService, pkg: String) {
-        val log = Root.execLong("for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && echo \"\$(stat -c %Y \"\$f\") \$f\"; done | sort -n | tail -n 1 | cut -d' ' -f2- | xargs -I{} tail -n 20 {}", 5_000) ?: ""
-        val lines = log.lines()
-        val rom = lines.lastOrNull { it.contains("{file.path} → ") }?.substringAfter("{file.path} → ")?.trim()
-        val core = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringAfter(" - ", "")?.substringBefore(" (")?.trim()
-        val title = lines.lastOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
-        if (rom.isNullOrBlank() || core.isNullOrBlank()) { Glyphs.note("aufpasser: Nein, aber Cocoon-Start nicht lesbar (rom=$rom core=$core)"); return }
+    /** When the Aufpasser last said no (Hugminn's own check of Cocoon's start then stays quiet). */
+    @Volatile var blockedAt = 0L
+
+    /** Hugminn's side, after a no: RetroArch closed, then the game Cocoon wanted started by Hugminn. */
+    fun takeOver(svc: HugminnService, pkg: String, rom: String?, core: String?, title: String?) {
+        blockedAt = System.currentTimeMillis()
+        if (rom.isNullOrBlank() || core.isNullOrBlank()) { Glyphs.note("aufpasser: Nein, aber Spiel/Core fehlt (rom=$rom core=$core)"); return }
         Glyphs.note("aufpasser: Nein zu Cocoon → schließe RetroArch, starte $title ($core)")
         Root.exec("am force-stop $pkg", 4_000)
         Thread.sleep(400)
         val r = LaunchGuard.startRa(svc, pkg, core, rom)
         GameTitle.setKnown(pkg, rom, title ?: rom.substringAfterLast('/'))
+        blockedAt = System.currentTimeMillis()
         Glyphs.note("aufpasser: $title gestartet → $r")
     }
 
@@ -127,11 +127,16 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             if (pids.isEmpty()) { log("  → ja: RetroArch weg"); return true }
             val loaded = pids.any { p -> runCatching { File("/proc/$p/maps").useLines { l -> l.any { it.contains("_libretro") } } }.getOrDefault(false) }
             if (!loaded) { log("  → ja: RetroArch inaktiv (kein Spiel geladen)"); return true }
-            val next = cocoonLast() ?: run { log("  → ja: kein frischer Cocoon-Start gefunden"); return true }
+            val c = cocoonLast() ?: run { log("  → ja: kein frischer (noch nicht behandelter) Cocoon-Start"); return true }
+            val next = c.rom
             val cur = raCurrent(pkg)
             if (cur != null && cur.substringAfterLast('/') == next.substringAfterLast('/')) { log("  → ja: gleiches Spiel ($cur)"); return true }
-            log("  → NEIN: RetroArch hat ${cur ?: "ein Spiel"} geladen, Cocoon will $next")
-            Thread { runCatching { ProcessBuilder("sh", "-c", "am broadcast -a $ACTION_BLOCKED -p io.github.ninte86hl.hugminn --es pkg $pkg >/dev/null 2>&1").start().waitFor() } }.start()
+            handled = c.stamp
+            log("  → NEIN: RetroArch hat ${cur ?: "ein Spiel"} geladen, Cocoon will $next (${c.core})")
+            Thread { runCatching {
+                ProcessBuilder("am", "broadcast", "-a", ACTION_BLOCKED, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg,
+                    "--es", "rom", c.rom, "--es", "core", c.core ?: "", "--es", "title", c.title ?: "").redirectErrorStream(true).start().waitFor()
+            } }.start()
             false
         }.getOrElse { log("  → ja: Fehler $it"); true }
     }
@@ -146,12 +151,22 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             .map { File(it, "Cocoon/launch_debug.log") }.filter { it.exists() }
     }
 
-    /** The game file of Cocoon's start in the last 5 seconds (its launch log), or null. */
-    private fun cocoonLast(): String? {
+    private class CocoonStart(val rom: String, val core: String?, val title: String?, val stamp: String)
+    /** Cocoon's start that already got its no (a second try of the same start – e.g. RetroArch's own menu – passes). */
+    @Volatile private var handled: String? = null
+
+    /** Cocoon's start in the last 5 seconds (its launch log) that was not handled yet, or null. */
+    private fun cocoonLast(): CocoonStart? {
         val f = cocoonLogs.maxByOrNull { it.lastModified() } ?: return null
         if (System.currentTimeMillis() - f.lastModified() > 5_000) return null
         val tail = java.io.RandomAccessFile(f, "r").use { r -> val n = r.length(); val from = maxOf(0L, n - 6_000); r.seek(from); ByteArray((n - from).toInt()).also { r.readFully(it) } }.toString(Charsets.UTF_8)
-        return tail.lines().lastOrNull { it.contains("{file.path} → ") }?.substringAfter("{file.path} → ")?.trim()
+        val block = tail.substringAfterLast("══════ Launch: ", "")
+        val stamp = tail.lines().lastOrNull { it.contains("══════ Launch: ") }?.substringBefore("]") ?: return null
+        if (stamp == handled) return null
+        val rom = block.lines().lastOrNull { it.contains("{file.path} → ") }?.substringAfter("{file.path} → ")?.trim() ?: return null
+        val core = block.lines().firstOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringAfter(" - ", "")?.substringBefore(" (")?.trim()?.ifBlank { null }
+        val title = block.lines().firstOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
+        return CocoonStart(rom, core, title, stamp)
     }
 
     /** RetroArch's newest history entry (what it loaded last). */

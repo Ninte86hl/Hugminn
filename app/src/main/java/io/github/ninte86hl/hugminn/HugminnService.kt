@@ -257,7 +257,9 @@ class HugminnService : AccessibilityService() {
         val guardRx = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {
                 val pkg = i.getStringExtra("pkg") ?: return
-                Thread { RaGuard.takeOver(this@HugminnService, pkg) }.start()
+                RaGuard.blockedAt = System.currentTimeMillis()
+                val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
+                Thread { RaGuard.takeOver(this@HugminnService, pkg, rom, core, title) }.start()
             }
         }
         val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED)
