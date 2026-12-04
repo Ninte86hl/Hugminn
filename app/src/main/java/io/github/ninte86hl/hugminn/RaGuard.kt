@@ -131,6 +131,7 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             val next = c.rom
             val cur = raCurrent(pkg)
             if (cur != null && cur.substringAfterLast('/') == next.substringAfterLast('/')) { log("  → ja: gleiches Spiel ($cur)"); return true }
+            if (c.core == null) { log("  → ja: Core nicht lesbar (Hugminn könnte nicht übernehmen)"); return true }
             handled = c.stamp
             log("  → NEIN: RetroArch hat ${cur ?: "ein Spiel"} geladen, Cocoon will $next (${c.core})")
             Thread { runCatching {

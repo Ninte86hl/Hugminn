@@ -259,7 +259,9 @@ class HugminnService : AccessibilityService() {
                 val pkg = i.getStringExtra("pkg") ?: return
                 RaGuard.blockedAt = System.currentTimeMillis()
                 val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
-                Thread { RaGuard.takeOver(this@HugminnService, pkg, rom, core, title) }.start()
+                // stage 2: the question (A changes, B / Home keep the old game, which RetroArch never left)
+                if (rom.isNullOrBlank() || core.isNullOrBlank()) Glyphs.note("aufpasser: Nein, aber Spiel/Core fehlt (rom=$rom core=$core)")
+                else Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
             }
         }
         val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED)

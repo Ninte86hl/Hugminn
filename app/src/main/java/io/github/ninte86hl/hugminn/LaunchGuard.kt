@@ -96,7 +96,7 @@ object LaunchGuard {
         val oldRom = GameTitle.romPaths[pkg]?.takeIf { it != newRom }
         // "Player: RetroArch (64 bits) - mesen (com.retroarch.aarch64/…)": the core is the word after the last " - "
         val core = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringBeforeLast(" (")?.substringAfterLast(" - ", "")?.trim()?.ifEmpty { null }
-        svc.ui.post { ask(svc, pkg, oldGame, newGame, oldRom, newRom, core) }
+        svc.ui.post { guarded = false; ask(svc, pkg, oldGame, newGame, oldRom, newRom, core) }
         return true
     }
 
@@ -216,7 +216,7 @@ object LaunchGuard {
         // (Cocoon had put itself in front when it started the new game; the switcher would take it for the app before)
         // RetroArch has already dropped the old game when Cocoon's start reached it: load it again with its core
         fun backToOld(): Boolean {
-            if (!RetroArch.isRa(pkg)) return false
+            if (!RetroArch.isRa(pkg) || guarded) return false
             val e = History.all(svc).firstOrNull { it.isGame && it.pkg == pkg && ((oldRom != null && it.rom == oldRom) || (oldGame != null && it.title.equals(oldGame, ignoreCase = true))) } ?: return false
             val rom = e.rom ?: return false
             val core = e.core ?: RetroArch.coreFromHistory(pkg, rom) ?: return false
@@ -293,7 +293,7 @@ object LaunchGuard {
                 addView(LinearLayout(svc).apply {
                     addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = svc.dp(10) })
-                    addView(col(stayBtn!!, if (RetroArch.isRa(pkg)) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
+                    addView(col(stayBtn!!, if (RetroArch.isRa(pkg) && !guarded) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
                 addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
@@ -375,6 +375,18 @@ object LaunchGuard {
 
     /** Starts [rom] in RetroArch [pkg] with the core named [core] (as Cocoon and ES-DE do it); "OK" when started. */
     fun startRa(svc: HugminnService, pkg: String, core: String, rom: String): String = start(svc, pkg, core, rom)
+
+    /** The question comes from the Aufpasser: RetroArch never got Cocoon's start, the old game runs on untouched. */
+    @Volatile private var guarded = false
+
+    /** The Aufpasser said no to Cocoon's start of [rom] while RetroArch has another game: ask (the old game is untouched). */
+    fun askGuarded(svc: HugminnService, pkg: String, rom: String, core: String, title: String?) {
+        if (view != null) return
+        val old = GameTitle.titles[pkg] ?: RetroArch.lastContent(pkg)?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
+        val newGame = title ?: rom.substringAfterLast('/').substringBeforeLast('.')
+        Glyphs.note("aufpasser: frage – ${old ?: "?"} läuft, Cocoon will $newGame")
+        svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, GameTitle.romPaths[pkg] ?: RetroArch.lastContent(pkg), rom, core) }
+    }
 
     /** From the switcher's history: another game for the emulator [pkg] that still has a game open – asked about. */
     fun askSwitch(svc: HugminnService, pkg: String, e: History.Entry) {
