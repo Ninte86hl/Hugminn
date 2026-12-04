@@ -201,7 +201,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             // closed: no "running" mark; RetroArch without a game still runs (mark stays) but counts as emulator, not game
             val closed = if (alive == null) quitting else quitting + pkgs.filter { p -> p !in alive }
             val idle = closed + pkgs.filter { p -> alive != null && p in alive && RetroArch.isRa(p) && !GameTitle.raCore(p) }
-            if (pkgs.any { RetroArch.isRa(it) }) Glyphs.note("switcher: RetroArch meldet: ${RetroArch.status() ?: "keine Antwort"}")
             Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · geschlossen=${closed.joinToString()} · ohne Spiel=${(idle - closed).joinToString()}")
             svc.ui.post {
                 carousel?.idle = closed
