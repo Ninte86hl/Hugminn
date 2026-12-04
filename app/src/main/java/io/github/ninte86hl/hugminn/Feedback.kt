@@ -24,6 +24,19 @@ import kotlin.concurrent.thread
  * Needs a GitHub token with write access to the repository's contents (entered in the settings).
  */
 object Feedback {
+    /** The handheld's full name for file names, e.g. "Retroid-Pocket-6", "Ayn-Odin-2", "Ayn-Thor". */
+    fun deviceName(): String {
+        val brand = when {
+            Device.isRetroid -> "Retroid"
+            Device.isAyn -> "Ayn"
+            else -> android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        }
+        val model = android.os.Build.MODEL.trim()
+            .replace(Regex("^(AYN|Retroid)\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("(?<=[A-Za-z])(?=\\d)"), " ")   // Odin2 → Odin 2
+        return "$brand $model".trim().replace(Regex("[^A-Za-z0-9]+"), "-").trim('-')
+    }
+
     private const val REPO = "Ninte86hl/Hugminn-Feedback"
     private const val BRANCH = "main"
     @Volatile private var busy = false
@@ -127,7 +140,7 @@ object Feedback {
         note.progress("Feedback wird vorbereitet …", -1)
         thread {
             try {
-                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date()) + "_" + deviceName()
                 val base = "${stamp}_$where"
                 val image = bmp?.let {
                     val out = ByteArrayOutputStream()
@@ -211,7 +224,7 @@ object Feedback {
         note.progress("Protokoll wird gesammelt …", -1)
         thread {
             try {
-                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date()) + "_" + deviceName()
                 val base = "${stamp}_$where"
                 val info = buildString {
                     appendLine("Hugminn ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName} · $where")
@@ -252,7 +265,7 @@ object Feedback {
         note.progress("Bericht wird hochgeladen …", -1)
         thread {
             try {
-                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date()) + "_" + deviceName()
                 val body = ("Hugminn ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName} · $where\n" +
                     "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n$text").toByteArray()
                 val ok = put(token, "feedback/logs/${stamp}_$where.txt", body, "Report ($where)") { sent ->
@@ -272,7 +285,7 @@ object Feedback {
         note.progress("Einstellungen werden hochgeladen …", -1)
         thread {
             try {
-                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date()) + "_" + deviceName()
                 val ok = put(token, "feedback/settings/${stamp}_$where.zip", bytes, "Settings ($where)") { sent ->
                     note.progress("Einstellungen werden hochgeladen …", (sent * 100L / bytes.size.coerceAtLeast(1)).toInt())
                 }
