@@ -408,6 +408,7 @@ echo "== Session-Log ${'$'}c"; tail -c 7000 "${'$'}c/cocoon-session-log.txt" 2>/
 echo "== Datenbank-Log (session/game)"; grep -i "session\|insert\|update\|create table" "${'$'}c/cocoon-database-log.txt" 2>/dev/null | tail -n 60
 echo "== Start-Log"; tail -n 40 "${'$'}c/launch_debug.log" 2>/dev/null
 done
+echo "== Aufpasser"; tail -n 60 /data/local/tmp/hugminn-aufpasser.log 2>/dev/null
 for r in /storage/emulated/0 /storage/*-*; do for c in ${'$'}(find "${'$'}r" -maxdepth 2 -iname "*cocoon*" -type d 2>/dev/null | head -n 2); do echo "-- ${'$'}c"; find "${'$'}c" -maxdepth 4 2>/dev/null | head -n 60; done; done
 """.trimIndent() + "\n") ?: return "Cocoon: kein Root"
         val out = Root.execLong(cmd, 15_000) ?: return "Cocoon: keine Antwort"
