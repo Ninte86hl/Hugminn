@@ -253,6 +253,16 @@ class HugminnService : AccessibilityService() {
         }
         Thread { runCatching { if (Root.available() && Device.autoGrant(this)) Media.enableListener(this) } }.start()
         Capture.resume(this)
+        // the Aufpasser said no to Cocoon's start (RetroArch had another game): close RetroArch, start the new game ourselves
+        val guardRx = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: Intent) {
+                val pkg = i.getStringExtra("pkg") ?: return
+                Thread { RaGuard.takeOver(this@HugminnService, pkg) }.start()
+            }
+        }
+        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(guardRx, guardFilter, android.content.Context.RECEIVER_EXPORTED)
+        else registerReceiver(guardRx, guardFilter)
         // screen off during a video: stop and save it cleanly
         registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {

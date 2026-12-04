@@ -388,6 +388,7 @@ object LaunchGuard {
             EXT=/storage/emulated/0/Android/data/${'$'}P/files
             CFG=${'$'}EXT/retroarch.cfg; [ -f "${'$'}CFG" ] || CFG=/data/data/${'$'}P/retroarch.cfg
             APK="${'$'}4"
+            touch /data/local/tmp/hugminn-pass 2>/dev/null
             am start -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
         """.trimIndent() + "\n") ?: return "NOROOT"
         // the APK path from Android directly (pm path in the shell costs a second)
