@@ -62,7 +62,15 @@ object Displays {
 
     /** A built-in second screen, if there is one (not the main one, not a private/virtual one). */
     // release 1 has no dual-screen features: there Hugminn sees no second screen at all (see Prefs.dualOn)
-    fun second(ctx: Context): Info? = if (!Prefs.dualOn(ctx)) null else list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && !it.external }
+    fun second(ctx: Context): Info? = if (!Prefs.dualOn(ctx)) null else list(ctx).let { all ->
+        val main = all.firstOrNull { it.isDefault }
+        all.firstOrNull { d ->
+            !d.isDefault && !d.isPrivate && !d.external &&
+                // a known two-screen handheld, or a screen of its own – not the main screen's double that some
+                // firmware adds (Odin 2: same name, same panel turned upright)
+                (Device.isDual || main == null || !(d.name == main.name && minOf(d.width, d.height) == minOf(main.width, main.height) && maxOf(d.width, d.height) == maxOf(main.width, main.height)))
+        }
+    }
 
     /** A monitor or TV, if one is connected. */
     fun external(ctx: Context): Info? = list(ctx).firstOrNull { !it.isDefault && !it.isPrivate && it.external }
