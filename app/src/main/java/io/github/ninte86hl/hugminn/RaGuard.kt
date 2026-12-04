@@ -26,10 +26,13 @@ object RaGuard {
     fun start(ctx: Context) {
         val apk = ctx.applicationInfo.sourceDir
         Thread {
-            val r = Root.exec(
-                "pkill -f 'hugminn[.]RaGuard'; sleep 0.3; " +
-                    "(CLASSPATH=${Root.quote(apk)} nohup app_process /system/bin io.github.ninte86hl.hugminn.RaGuard >>$LOG 2>&1 &); echo ok", 6_000)
-            Glyphs.note("aufpasser: gestartet → ${r?.trim()}")
+            // wait for Hugminn's own root helper (the firmware service only takes short commands)
+            repeat(30) { if (!RootHelper.ready()) Thread.sleep(500) }
+            val r = Root.execLong(
+                "pkill -f 'hugminn[.]RaGuard'; sleep 0.3; touch $LOG; chmod 666 $LOG; " +
+                    "CLASSPATH=${Root.quote(apk)} setsid app_process /system/bin io.github.ninte86hl.hugminn.RaGuard </dev/null >/dev/null 2>>$LOG & " +
+                    "sleep 1.5; echo \"läuft: \$(pgrep -f 'hugminn[.]RaGuard' | tr '\\n' ' ')\"; tail -n 3 $LOG", 8_000)
+            Glyphs.note("aufpasser: gestartet → ${r?.trim()?.replace("\n", " | ") ?: "keine Antwort"}")
         }.start()
     }
 
