@@ -28,13 +28,22 @@ object RaGuard {
         Thread {
             // wait for Hugminn's own root helper (the firmware service only takes short commands)
             repeat(30) { if (!RootHelper.ready()) Thread.sleep(500) }
-            val r = Root.execLong(
-                "pkill -f 'hugminn[.]RaGuard'; sleep 0.3; touch $LOG; chmod 666 $LOG; " +
-                    "CLASSPATH=${Root.quote(apk)} setsid app_process /system/bin io.github.ninte86hl.hugminn.RaGuard </dev/null >/dev/null 2>>$LOG & " +
-                    "sleep 1.5; echo \"läuft: \$(pgrep -f 'hugminn[.]RaGuard' | tr '\\n' ' ')\"; tail -n 3 $LOG", 8_000)
+            // as a script file: the firmware service only takes short commands
+            val sh = Root.script("aufpasser", START.replace("@PKG@", ctx.packageName))
+            val r = sh?.let { Root.execLong(it, 8_000) ?: Root.exec(it, 8_000) }
             Glyphs.note("aufpasser: gestartet → ${r?.trim()?.replace("\n", " | ") ?: "keine Antwort"}")
         }.start()
     }
+
+    private val START = """
+L=$LOG
+pkill -f 'hugminn[.]RaGuard'; sleep 0.3
+touch ${'$'}L; chmod 666 ${'$'}L
+APK=${'$'}(pm path @PKG@ | head -n 1 | cut -d: -f2)
+CLASSPATH="${'$'}APK" setsid app_process /system/bin io.github.ninte86hl.hugminn.RaGuard </dev/null >/dev/null 2>>${'$'}L &
+sleep 1.5
+echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') log=${'$'}(tail -n 2 ${'$'}L | tr '\n' ' ')"
+""".trimIndent() + "\n"
 
     fun stop() { Thread { Root.exec("pkill -f 'hugminn[.]RaGuard'", 3_000) }.start() }
 
