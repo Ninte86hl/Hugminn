@@ -422,6 +422,7 @@ echo "== Datenbank-Log (session/game)"; grep -i "session\|insert\|update\|create
 echo "== Start-Log"; tail -n 40 "${'$'}c/launch_debug.log" 2>/dev/null
 done
 echo "== Aufpasser"; tail -n 60 /data/local/tmp/hugminn-aufpasser.log 2>/dev/null
+echo "== Prozesse (meiste Rechenzeit)"; ps -A -o PID,RSS,TIME,ARGS 2>/dev/null | sort -k3 -r | head -n 25; echo "nc: $(pgrep -c -f '127.0.0.1 55355' 2>/dev/null) · Aufpasser: $(pgrep -c -f 'hugminn[.]RaGuard' 2>/dev/null) · sh: $(pgrep -c -x sh 2>/dev/null)"
 for c in /storage/*/Cocoon /storage/emulated/0/Cocoon; do [ -f "${'$'}c/cocoon-logcat.txt" ] && { echo "== Cocoon-Logcat ${'$'}c"; grep -iE "launch|intent|retroarch|extra|suspend|resume|switch|quit|freeze|kill|rom|core" "${'$'}c/cocoon-logcat.txt" | tail -n 400; }; done
 for r in /storage/emulated/0 /storage/*-*; do for c in ${'$'}(find "${'$'}r" -maxdepth 2 -iname "*cocoon*" -type d 2>/dev/null | head -n 2); do echo "-- ${'$'}c"; find "${'$'}c" -maxdepth 4 2>/dev/null | head -n 60; done; done
 """.trimIndent() + "\n") ?: return "Cocoon: kein Root"
