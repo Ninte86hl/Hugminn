@@ -68,10 +68,13 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
                     1 -> { // activityStarting(Intent, String pkg): true = may start
                         val intent = if (data.readInt() != 0) Intent.CREATOR.createFromParcel(data) else null
                         val pkg = data.readString()
-                        val extras = runCatching { intent?.extras?.keySet()?.joinToString() }.getOrNull()
-                        val rom = runCatching { intent?.getStringExtra("ROM") }.getOrNull()
-                        log("start → $pkg · ${intent?.component?.className ?: intent?.action}" +
-                            (if (extras.isNullOrEmpty()) "" else " · extras: $extras") + (rom?.let { " · ROM=$it" } ?: ""))
+                        intent?.setExtrasClassLoader(RaGuard::class.java.classLoader)
+                        val full = if (pkg?.contains("retroarch") == true || pkg?.contains("cocoon") == true) {
+                            val ex = runCatching { intent?.extras?.let { b -> b.keySet().joinToString { k -> "$k=${b.get(k)}" } } }
+                                .getOrElse { "(nicht lesbar: $it)" }
+                            " · data=${intent?.dataString} · flags=0x${Integer.toHexString(intent?.flags ?: 0)} · extras: $ex"
+                        } else ""
+                        log("start → $pkg · ${intent?.component?.className ?: intent?.action}$full")
                         reply?.writeNoException(); reply?.writeInt(1)
                     }
                     2 -> { data.readString(); reply?.writeNoException(); reply?.writeInt(1) }   // activityResuming
