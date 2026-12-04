@@ -170,6 +170,8 @@ class HugminnService : AccessibilityService() {
         prefs = Prefs(this)
         prefs.keepOldStyle()
         Apps.chosenHome = prefs.launcherPkg.ifBlank { null }
+        // test builds: the "Aufpasser" watches app starts (stage 1: only logs, blocks nothing)
+        if (Prefs.dualReady(this)) RaGuard.start(this)
         Device.app = applicationContext
         prefs.duoHomeBack()
         prefs.forgetOld()
