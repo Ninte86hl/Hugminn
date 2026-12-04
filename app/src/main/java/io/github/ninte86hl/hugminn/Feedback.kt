@@ -128,7 +128,7 @@ object Feedback {
         thread {
             try {
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
-                val base = "feedback/${stamp}_$where"
+                val base = "${stamp}_$where"
                 val image = bmp?.let {
                     val out = ByteArrayOutputStream()
                     it.compress(Bitmap.CompressFormat.JPEG, 85, out)
@@ -139,12 +139,12 @@ object Feedback {
                 var done = 0
                 var ok = true
                 if (image != null) {
-                    ok = put(token, "$base.jpg", image, "Feedback screenshot ($where)") { sent ->
+                    ok = put(token, "feedback/screenshots/$base.jpg", image, "Feedback screenshot ($where)") { sent ->
                         note.progress("Screenshot wird hochgeladen …", ((done + sent) * 100L / total).toInt())
                     }
                     done += image.size
                 }
-                ok = put(token, "$base.txt", text, "Feedback info ($where)") { sent ->
+                ok = put(token, "feedback/logs/$base.txt", text, "Feedback info ($where)") { sent ->
                     note.progress("Beschreibung wird hochgeladen …", ((done + sent) * 100L / total).toInt())
                 } && ok
                 if (ok) note.done("Feedback hochgeladen ✓", "$stamp · $where") else note.failed("Hochladen fehlgeschlagen", "GitHub hat abgelehnt – Token prüfen (Contents: Read and write)")
@@ -212,7 +212,7 @@ object Feedback {
         thread {
             try {
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
-                val base = "feedback/${stamp}_$where"
+                val base = "${stamp}_$where"
                 val info = buildString {
                     appendLine("Hugminn ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName} · $where")
                     appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
@@ -223,10 +223,10 @@ object Feedback {
                 val log = (Root.execLong("logcat -d -b all -v time -t 2500", 45_000)
                     ?: "Systemprotokoll nicht lesbar (kein Root-Dienst).").toByteArray()
                 val total = info.size + log.size
-                var ok = put(token, "$base.txt", info, "Error report ($where)") { sent ->
+                var ok = put(token, "feedback/logs/$base.txt", info, "Error report ($where)") { sent ->
                     note.progress("Fehlerbericht wird hochgeladen …", (sent * 100L / total).toInt())
                 }
-                ok = put(token, "${base}_logcat.txt", log, "System log ($where)") { sent ->
+                ok = put(token, "feedback/logs/${base}_logcat.txt", log, "System log ($where)") { sent ->
                     note.progress("Systemprotokoll wird hochgeladen …", ((info.size + sent) * 100L / total).toInt())
                 } && ok
                 if (ok) {
@@ -255,7 +255,7 @@ object Feedback {
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
                 val body = ("Hugminn ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName} · $where\n" +
                     "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n$text").toByteArray()
-                val ok = put(token, "feedback/${stamp}_$where.txt", body, "Report ($where)") { sent ->
+                val ok = put(token, "feedback/logs/${stamp}_$where.txt", body, "Report ($where)") { sent ->
                     note.progress("Bericht wird hochgeladen …", (sent * 100L / body.size).toInt())
                 }
                 if (ok) note.done("Bericht hochgeladen ✓", "$stamp · $where") else note.failed("Hochladen fehlgeschlagen", "Token prüfen")
@@ -273,7 +273,7 @@ object Feedback {
         thread {
             try {
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.GERMANY).format(Date())
-                val ok = put(token, "feedback/${stamp}_$where.zip", bytes, "Settings ($where)") { sent ->
+                val ok = put(token, "feedback/settings/${stamp}_$where.zip", bytes, "Settings ($where)") { sent ->
                     note.progress("Einstellungen werden hochgeladen …", (sent * 100L / bytes.size.coerceAtLeast(1)).toInt())
                 }
                 if (ok) note.done("Einstellungen hochgeladen ✓", "$stamp · $where") else note.failed("Hochladen fehlgeschlagen", "Token prüfen")
