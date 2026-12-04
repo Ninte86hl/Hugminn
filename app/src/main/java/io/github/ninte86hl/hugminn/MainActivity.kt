@@ -916,7 +916,6 @@ class MainActivity : Activity() {
         }
         row(sw, t("Bild im Switcher", "Picture in the switcher"), t("Welches Artwork aus dem Medien-Ordner (Cocoon, ES-DE …) die Spiele zeigen.", "Which artwork from the media folder (Cocoon, ES-DE …) the games show."),
             { when (prefs.switcherArt) { 1 -> t("Großes Bild", "Big picture"); 2 -> "Logo"; else -> "Cover" } }) { prefs.switcherArt = cycle(listOf(0, 1, 2), prefs.switcherArt) }
-            .showIf { kind() == 0 }
         if (two && Prefs.dualReady(this)) row(sw, t("Zweiter Bildschirm", "Second screen"),
             t("Name, Spiel, Tastenhinweise und Tastenkürzel des Emulators unten auf dem zweiten Bildschirm – oben bleibt mehr Platz für die Vorschaubilder",
                 "Name, game, button hints and the emulator's shortcuts on the second screen – more room for the previews up top"),
