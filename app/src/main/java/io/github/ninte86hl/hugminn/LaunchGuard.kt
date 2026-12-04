@@ -48,6 +48,8 @@ object LaunchGuard {
 
     /** true: settled (asked, or clearly nothing to ask); false: look again a moment later. */
     private fun look(svc: HugminnService, pkg: String): Boolean {
+        // the Aufpasser already handled this start (it said no, Hugminn starts the game itself)
+        if (System.currentTimeMillis() - RaGuard.blockedAt < 10_000) { Glyphs.note("doppelstart: $pkg – Aufpasser hat übernommen"); return true }
         val cmd = Root.script("lastlaunch",
             "for f in /storage/*/Cocoon/launch_debug.log /storage/emulated/0/Cocoon/launch_debug.log; do [ -f \"\$f\" ] && grep -E 'Launch: |Game: |Player: |Resolved file: ' \"\$f\" | tail -n 4; done | tr '\\n' '\\t'; " +
                 "echo \"ST \$(stat -c %Y /proc/\$(pidof -s \$1) 2>/dev/null)\"\n") ?: return true
