@@ -131,10 +131,17 @@ object LaunchGuard {
         var quitBtn: View? = null
         var stayBtn: View? = null
         var sel = 0
+        // one screen: the two games side by side (old → new); the chosen side stands out
+        var oldPic: View? = null
+        var newPic: View? = null
         fun mark() {
             // the frame takes the chosen button's colour: the accent for A, the text colour for B
             quitBtn?.foreground = if (sel == 0) rounded(0, 999f, svc.dp(3), pal.primary) else null
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
+            newPic?.alpha = if (sel == 0) 1f else 0.45f
+            oldPic?.alpha = if (sel == 1) 1f else 0.45f
+            (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(14).toFloat(), svc.dp(2), pal.primary) else null
+            (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(14).toFloat(), svc.dp(2), pal.onSurface) else null
         }
         fun quit() {
             if (!RetroArch.isRa(pkg)) {
@@ -311,7 +318,30 @@ object LaunchGuard {
                 return@apply
             }
             addView(label(t("Noch ein Spiel offen", "A game is still open"), 20f, pal.onSurface, true))
-            addView(label(
+            if (other == null) {
+                // the running game's picture, or the emulator's own icon when its game isn't known
+                fun pic(rom: String?, name: String, tag: String) = LinearLayout(svc).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    val img = android.widget.ImageView(svc).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        background = Look.shape(svc, pixel, pal.tile, svc.dp(14).toFloat()); clipToOutline = true
+                        val pad = svc.dp(14); setPadding(pad, pad, pad, pad)
+                        runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(pkg)) }
+                    }
+                    fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
+                    load()
+                    addView(img, LinearLayout.LayoutParams(svc.dp(112), svc.dp(112)))
+                    addView(label(name, 13f, pal.onSurface).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, svc.dp(6), 0, 0) },
+                        LinearLayout.LayoutParams(svc.dp(150), LinearLayout.LayoutParams.WRAP_CONTENT))
+                    addView(label(tag, 11f, pal.onSurfaceVariant))
+                }
+                addView(LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER; setPadding(0, svc.dp(14), 0, svc.dp(14))
+                    oldPic = pic(oldRom, oldGame ?: app, t("läuft", "running")).also { addView(it) }
+                    addView(label("➜", 30f, pal.primary, true).apply { setPadding(svc.dp(14), 0, svc.dp(14), svc.dp(30)) })
+                    newPic = pic(newRom, newGame, t("neu", "new")).also { addView(it) }
+                })
+            } else addView(label(
                 if (other != null) t("Das laufende Spiel wird beendet und gespeichert, dann startet das neue.", "The running game is saved and closed, then the new one starts.")
                 else if (oldGame != null) t("„$oldGame“ läuft noch in $app. Beenden, damit „$newGame“ starten kann?", "“$oldGame” is still running in $app. Quit it so “$newGame” can start?")
                 else t("In $app ist noch ein Spiel offen. Beenden, damit „$newGame“ starten kann?", "$app still has a game open. Quit it so “$newGame” can start?"),

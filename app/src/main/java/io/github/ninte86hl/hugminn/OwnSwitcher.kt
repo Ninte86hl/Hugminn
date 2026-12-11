@@ -204,6 +204,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             Glyphs.note("switcher: läuft=${alive?.minus("END")?.joinToString() ?: "?"} · geschlossen=${closed.joinToString()} · ohne Spiel=${(idle - closed).joinToString()}")
             svc.ui.post {
                 carousel?.idle = closed
+                carousel?.resting = idle - closed
                 // something stopped or started meanwhile: the game cards and categories follow at once
                 if (idle != idlePkgs) { idlePkgs = idle; if (isOpen) rebuildShown() }
             }
@@ -1275,7 +1276,11 @@ class OwnSwitcher(private val svc: HugminnService) {
             parts += Apps.label(svc, pkg)
             (h?.rom ?: GameTitle.romPaths[pkg])?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { parts += systemName(it) }
             (if (h?.rom != null) CocoonArt.factsForRom(svc, h.rom) { if (isOpen) renderTitle() } else CocoonArt.factsFor(svc, pkg) { if (isOpen) renderTitle() })?.let { parts += it }
-        } else parts += Apps.typeOf(pkg).label
+        } else {
+            parts += Apps.typeOf(pkg).label
+            // open without a game (RetroArch started as an app): ready for one
+            if (h == null && pkg in idlePkgs && carousel?.idle?.contains(pkg) != true) parts += t("bereit", "ready")
+        }
         if (h != null) parts += if (h.isGame) t("zuletzt gespielt", "recently played") else t("zuletzt benutzt", "recently used")
         if (Hotkeys.isPinned(svc, pkg)) parts += t("angeheftet", "pinned")
         st.text = parts.joinToString(" · ")
@@ -1648,6 +1653,15 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Apps in the list that aren't running any more (no play mark, no frame). */
         var idle: Set<String> = emptySet()
+        /** Open, but without a game (RetroArch as an app, no core): "ready" – a small "z z" on the card. */
+        var resting: Set<String> = emptySet()
+        private val zzPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+        private fun zz(c: Canvas, r: RectF) {
+            zzPaint.textSize = (r.width() * 0.11f).coerceIn(context.dp(11).toFloat(), context.dp(22).toFloat())
+            zzPaint.color = pal.primary
+            zzPaint.typeface = Look.font(context, Look.pixel(context), true)
+            c.drawText("z z", r.right - context.dp(8), r.top + zzPaint.textSize + context.dp(6), zzPaint)
+        }
             set(v) { field = v; invalidate() }
         /** Which view: 0 carousel, 1 3D cover flow, 2 grid, 3 list (console style only). */
         var view = 0
@@ -1821,6 +1835,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     drawPicture(c, i, r, rad)
                     if (i != cur) { dim.color = 0x55000000; c.drawRoundRect(r, rad, rad, dim) }
                     if (running) { c.drawRoundRect(r, rad, rad, runEdge); playMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat())) }
+                    if (running && a.pkg in resting) zz(c, r)
                 }
                 if (i == cur && marked) {
                     val g = context.dp(5).toFloat()
@@ -1907,6 +1922,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 // running now: a thin frame in the design's colour around the card
                 val running = hist == null && pkg !in idle
                 if (running) c.drawRoundRect(r, rr * scale, rr * scale, runEdge)
+                if (running && pkg in resting) zz(c, r)
                 // running now (a live task, not just history): a play mark in the upper left corner, in the design's colour
                 if (running) {
                     val ps = (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat())
