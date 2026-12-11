@@ -207,14 +207,20 @@ object LaunchGuard {
                 }
             }.start()
         }
+        // 16:9 or 4:3 (Pocket Classic, the Thor's lower screen): on 4:3 names in two lines, slimmer buttons
+        val narrow = runCatching {
+            val dsp = svc.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(other ?: display)
+            val m = android.util.DisplayMetrics().also { dsp.getRealMetrics(it) }
+            maxOf(m.widthPixels, m.heightPixels).toFloat() / minOf(m.widthPixels, m.heightPixels) < 1.5f
+        }.getOrDefault(false)
         fun button(key: Int, text: String, on: Boolean, act: () -> Unit) = LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
             val fill = if (on) (svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary) else pal.tile
             background = rounded(fill, 999f, if (on) 0 else svc.dp(1), if (on) 0 else pal.outline)
-            setPadding(svc.dp(6), 0, svc.dp(18), 0)
-            val chip = Glyphs.chip(svc, svc.prefs, pal, key, 26)
+            setPadding(svc.dp(6), 0, svc.dp(if (narrow) 12 else 18), 0)
+            val chip = Glyphs.chip(svc, svc.prefs, pal, key, if (narrow) 22 else 26)
             if (on) addView(FrameLayout(svc).apply { background = rounded(pal.surface, 999f); setPadding(svc.dp(2), svc.dp(2), svc.dp(2), svc.dp(2)); addView(chip) }) else addView(chip)
-            addView(label(text, 15f, if (on) onColor(fill) else pal.onSurface, on).apply { setPadding(svc.dp(8), 0, 0, 0) })
+            addView(label(text, if (narrow) 13f else 15f, if (on) onColor(fill) else pal.onSurface, on).apply { setPadding(svc.dp(if (narrow) 6 else 8), 0, 0, 0); maxLines = 1 })
             isClickable = true
             setOnClickListener { act() }
         }
@@ -331,8 +337,13 @@ object LaunchGuard {
                     fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
                     load()
                     addView(img, LinearLayout.LayoutParams(svc.dp(112), svc.dp(112)))
-                    addView(label(name, 13f, pal.onSurface).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, svc.dp(6), 0, 0) },
-                        LinearLayout.LayoutParams(svc.dp(150), LinearLayout.LayoutParams.WRAP_CONTENT))
+                    // the full name: one line on 16:9, two on 4:3 (broken after " - " when there is one); never cut off –
+                    // only when two lines don't hold it the text gets a little smaller
+                    val shown = if (narrow && name.contains(" - ")) name.replaceFirst(" - ", " -\n") else name
+                    addView(label(shown, 13f, pal.onSurface).apply {
+                        maxLines = 2; setPadding(0, svc.dp(6), 0, 0)
+                        setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(svc.dp(if (narrow) 150 else 260), svc.dp(44)))
                     addView(label(tag, 11f, pal.onSurfaceVariant))
                 }
                 addView(LinearLayout(svc).apply {
@@ -350,8 +361,8 @@ object LaunchGuard {
             quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Spiel wechseln", "Change game"), true) { quit() }
             // B: back into the old game; Home (below): back to the launcher, the old game stays in the background
             stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
-            row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)).apply { marginEnd = svc.dp(12) })
-            row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(48)))
+            row.addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { marginEnd = svc.dp(if (narrow) 8 else 12) })
+            row.addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)))
             addView(row)
             addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)

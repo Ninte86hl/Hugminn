@@ -1836,7 +1836,6 @@ class OwnSwitcher(private val svc: HugminnService) {
                     drawPicture(c, i, r, rad)
                     if (i != cur) { dim.color = 0x55000000; c.drawRoundRect(r, rad, rad, dim) }
                     if (running) { c.drawRoundRect(r, rad, rad, runEdge); playMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat())) }
-                    if (running && a.pkg in resting) zz(c, r)
                 }
                 if (i == cur && marked) {
                     val g = context.dp(5).toFloat()
@@ -1923,7 +1922,6 @@ class OwnSwitcher(private val svc: HugminnService) {
                 // running now: a thin frame in the design's colour around the card
                 val running = hist == null && pkg !in idle
                 if (running) c.drawRoundRect(r, rr * scale, rr * scale, runEdge)
-                if (running && pkg in resting) zz(c, r)
                 // running now (a live task, not just history): a play mark in the upper left corner, in the design's colour
                 if (running) {
                     val ps = (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat())
