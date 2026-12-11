@@ -100,7 +100,7 @@ object LaunchGuard {
         return true
     }
 
-    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false, parked: Boolean = false) {
+    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false, parked: Boolean = false, stuck: Boolean = false) {
         hide()
         CocoonMute.on(svc, "guard")
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
@@ -120,11 +120,13 @@ object LaunchGuard {
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
         // two screens: the question on the other screen (where the launcher is), the change with both games' pictures
         // over the game's own screen – it stays there while the game changes (and lets the keys through to RetroArch)
-        val other = if (parked) null else Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
+        val other = if (parked || stuck) null else Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
         val ctx = Displays.wmFor(svc, other ?: display)
         // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information here
-        val app = Apps.label(svc, pkg).replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
+        val app = Apps.label(svc, pkg)
+        // the home app (where a game from a launcher Hugminn can't read is started again)
+        val home = Apps.chosenHome ?: runCatching { svc.packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName }.getOrNull() ?: pkg.replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
         fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
             text = s; textSize = sp; setTextColor(c); gravity = Gravity.CENTER
             typeface = Look.font(svc, pixel, bold)
@@ -180,6 +182,23 @@ object LaunchGuard {
                         gone()
                     }
                 }, 700)
+                return
+            }
+            // a launcher Hugminn can't read: close the old game, then back to the launcher to start the new one again
+            if (stuck) {
+                unpause(svc)
+                Root.execNow("appops set ${Root.quote(pkg)} PLAY_AUDIO ignore")
+                cover(svc, t("Spiel wird beendet", "Closing the game"), pal, sub = oldGame?.let { "„$it“" }, icon = pkg)
+                svc.ui.postDelayed({
+                    RetroArch.quit(svc, pkg) { ok ->
+                        Glyphs.note("aufpasser: unbekannter Launcher – altes Spiel beendet → $ok, zurück zum Launcher")
+                        Thread { Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000) }.start()
+                        svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+                        cover(svc, t("Jetzt das neue Spiel starten", "Now start the new game"), pal,
+                            sub = t("RetroArch ist frei – einfach im Launcher noch einmal starten", "RetroArch is free – just start it again in the launcher"), icon = home)
+                        svc.ui.postDelayed({ hide(); hideChange() }, 2_500)
+                    }
+                }, 300)
                 return
             }
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
@@ -306,6 +325,8 @@ object LaunchGuard {
                 svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
                 return
             }
+            // a launcher Hugminn can't read: the old game carries on (RetroArch is in front already)
+            if (stuck) { hide(); hideChange(); unpause(svc); return }
             // RetroArch was only ready: "cancel" – back to the switcher
             if (ready) { hide(); hideChange(); svc.own.open(swipe = false); return }
             hide(); hideChange(); unpause(svc)
@@ -375,18 +396,18 @@ object LaunchGuard {
                 })
                 return@apply
             }
-            addView(label(if (parked) t("RetroArch läuft schon", "RetroArch is already running") else if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
+            addView(label(if (stuck) t("RetroArch hat noch ein Spiel offen", "RetroArch still has a game open") else if (parked) t("RetroArch läuft schon", "RetroArch is already running") else if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
                 if (other == null && !narrow) 22f else 20f, pal.onSurface, true))
             if (other == null) {
                 val picSize = svc.dp(if (narrow) 120 else 168)
                 // the running game's picture, or the emulator's own icon when its game isn't known; its button right below
-                fun pic(rom: String?, name: String, tag: String, btn: View) = LinearLayout(svc).apply {
+                fun pic(rom: String?, name: String, tag: String, btn: View, iconPkg: String = pkg) = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                     val img = android.widget.ImageView(svc).apply {
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                         background = Look.shape(svc, pixel, pal.tile, svc.dp(16).toFloat()); clipToOutline = true
                         val pad = svc.dp(18); setPadding(pad, pad, pad, pad)
-                        runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(pkg)) }
+                        runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(iconPkg)) }
                     }
                     fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
                     load()
@@ -401,20 +422,22 @@ object LaunchGuard {
                     addView(label(tag, 12f, pal.onSurfaceVariant))
                     addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { topMargin = svc.dp(10) })
                 }
+                if (stuck) addView(label(t("Das neue Spiel wurde deshalb nicht geladen", "So the new game was not loaded"), 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
                 if (parked) addView(label(t("Ein Spiel läuft im Hintergrund", "A game is running in the background"), 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
-                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (parked) t("Neu starten", "Restart") else if (ready) t("Spiel starten", "Start the game") else t("Spiel wechseln", "Change game"), true) { quit() }
-                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (parked) t("Weiterspielen", "Carry on") else if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (stuck) t("Spiel beenden", "Close the game") else if (parked) t("Neu starten", "Restart") else if (ready) t("Spiel starten", "Start the game") else t("Spiel wechseln", "Change game"), true) { quit() }
+                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (parked || stuck) t("Weiterspielen", "Carry on") else if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
                 // B left under the running (or ready) emulator, A right under the new game – picked with left/right
                 addView(LinearLayout(svc).apply {
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(16), 0, svc.dp(6))
                     oldPic = pic(oldRom.takeUnless { ready }, if (ready) app else (oldGame ?: app),
-                        if (parked) t("im Hintergrund", "in the background") else if (ready) t("bereit · kein Spiel", "ready · no game") else t("läuft", "running"), stayBtn!!).also { addView(it) }
+                        if (stuck) t("läuft", "running") else if (parked) t("im Hintergrund", "in the background") else if (ready) t("bereit · kein Spiel", "ready · no game") else t("läuft", "running"), stayBtn!!).also { addView(it) }
                     addView(label("➜", 34f, pal.primary, true).apply { setPadding(svc.dp(18), picSize / 2 - svc.dp(20), svc.dp(18), 0) })
-                    newPic = pic(newRom.takeUnless { parked }, if (parked) app else newGame,
+                    newPic = if (stuck) pic(null, Apps.label(svc, home), t("dort neu starten", "start it there again"), quitBtn!!, home).also { addView(it) }
+                    else pic(newRom.takeUnless { parked }, if (parked) app else newGame,
                         if (parked) t("leer neu starten", "restart empty") else if (ready) t("startet", "starts") else t("neu", "new"), quitBtn!!).also { addView(it) }
                 })
                 // A in the background-game question closes that game: said once, small
-                if (parked) addView(label(t("Nicht gespeicherter Fortschritt geht verloren", "Unsaved progress will be lost"), 12f, pal.onSurfaceVariant).apply { alpha = 0.8f })
+                if (parked || stuck) addView(label(t("Nicht gespeicherter Fortschritt geht verloren", "Unsaved progress will be lost"), 12f, pal.onSurfaceVariant).apply { alpha = 0.8f })
                 addView(LinearLayout(svc).apply {
                     gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
                     addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
@@ -507,6 +530,14 @@ object LaunchGuard {
         val title = GameTitle.titles[pkg] ?: rom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
         Glyphs.note("aufpasser: RetroArch als App geöffnet – geparkt: ${title ?: "?"}")
         svc.ui.post { guarded = false; ask(svc, pkg, title, "", rom ?: GameTitle.romPaths[pkg], null, null, parked = true) }
+    }
+
+    /** A launcher Hugminn can't read started another game, RetroArch kept the old one: carry on, or close it and start again? */
+    fun askStuck(svc: HugminnService, pkg: String, rom: String?) {
+        if (view != null) return
+        val title = GameTitle.titles[pkg] ?: rom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
+        Glyphs.note("aufpasser: unbekannter Launcher – RetroArch behält ${title ?: "?"}")
+        svc.ui.post { guarded = false; ask(svc, pkg, title, "", rom ?: GameTitle.romPaths[pkg], null, null, stuck = true) }
     }
 
     /** From the switcher's history: another game for the emulator [pkg] that still has a game open – asked about. */

@@ -170,7 +170,7 @@ class HugminnService : AccessibilityService() {
         prefs.keepOldStyle()
         Apps.chosenHome = prefs.launcherPkg.ifBlank { null }
         // test builds: the "Aufpasser" watches app starts (stage 1: only logs, blocks nothing)
-        if (Prefs.dualReady(this)) RaGuard.start(this)
+        if (Prefs.dualReady(this)) { RaGuard.start(this); RaGuard.watch(this) }
         Device.app = applicationContext
         prefs.duoHomeBack()
         prefs.forgetOld()
@@ -257,6 +257,8 @@ class HugminnService : AccessibilityService() {
                 val pkg = i.getStringExtra("pkg") ?: return
                 RaGuard.blockedAt = System.currentTimeMillis()
                 // RetroArch opened as an app while a game is parked in it
+                // a launcher Hugminn can't read started another game: RetroArch kept the old one – say so
+                if (i.action == RaGuard.ACTION_STUCK) { Thread { LaunchGuard.askStuck(this@HugminnService, pkg, i.getStringExtra("rom")?.ifBlank { null }) }.start(); return }
                 if (i.action == RaGuard.ACTION_PARKED) { Thread { LaunchGuard.askParked(this@HugminnService, pkg, i.getStringExtra("rom")?.ifBlank { null }) }.start(); return }
                 val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
                 // stage 2: the question (A changes, B / Home keep the old game, which RetroArch never left)
@@ -264,7 +266,7 @@ class HugminnService : AccessibilityService() {
                 else Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
             }
         }
-        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED) }
+        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED); addAction(RaGuard.ACTION_STUCK) }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(guardRx, guardFilter, android.content.Context.RECEIVER_EXPORTED)
         else registerReceiver(guardRx, guardFilter)
         // screen off during a video: stop and save it cleanly
