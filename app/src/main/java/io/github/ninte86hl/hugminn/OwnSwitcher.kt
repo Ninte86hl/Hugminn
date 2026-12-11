@@ -1653,8 +1653,10 @@ class OwnSwitcher(private val svc: HugminnService) {
 
         /** Apps in the list that aren't running any more (no play mark, no frame). */
         var idle: Set<String> = emptySet()
+            set(v) { field = v; invalidate() }
         /** Open, but without a game (RetroArch as an app, no core): "ready" – a small "z z" on the card. */
         var resting: Set<String> = emptySet()
+            set(v) { field = v; invalidate() }
         private val zzPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
         private fun zz(c: Canvas, r: RectF) {
             zzPaint.textSize = (r.width() * 0.11f).coerceIn(context.dp(11).toFloat(), context.dp(22).toFloat())
@@ -1662,7 +1664,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             zzPaint.typeface = Look.font(context, Look.pixel(context), true)
             c.drawText("z z", r.right - context.dp(8), r.top + zzPaint.textSize + context.dp(6), zzPaint)
         }
-            set(v) { field = v; invalidate() }
         /** Which view: 0 carousel, 1 3D cover flow, 2 grid, 3 list (console style only). */
         var view = 0
             set(v) { field = v; scrollY = 0f; scrollFor = -1; invalidate() }
