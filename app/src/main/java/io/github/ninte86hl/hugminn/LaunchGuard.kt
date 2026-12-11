@@ -141,8 +141,8 @@ object LaunchGuard {
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
             if (newPic != null) {
                 // one screen: the chosen side in white – its picture framed, its button filled
-                newPic?.alpha = if (sel == 0) 1f else 0.45f
-                oldPic?.alpha = if (sel == 1) 1f else 0.45f
+                newPic?.alpha = 1f
+                oldPic?.alpha = 1f
                 (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
