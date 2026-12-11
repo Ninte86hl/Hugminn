@@ -120,10 +120,11 @@ object LaunchGuard {
         val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
         // two screens: the question on the other screen (where the launcher is), the change with both games' pictures
         // over the game's own screen – it stays there while the game changes (and lets the keys through to RetroArch)
-        val other = Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
+        val other = if (parked) null else Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
         val ctx = Displays.wmFor(svc, other ?: display)
-        val app = Apps.label(svc, pkg)
+        // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information here
+        val app = Apps.label(svc, pkg).replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
         fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
             text = s; textSize = sp; setTextColor(c); gravity = Gravity.CENTER
             typeface = Look.font(svc, pixel, bold)
@@ -140,9 +141,9 @@ object LaunchGuard {
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
             if (newPic != null) {
                 // one screen: the chosen side in white – its picture framed, its button filled
-                newPic?.alpha = if (sel == 0 || parked) 1f else 0.45f
+                newPic?.alpha = if (sel == 0) 1f else 0.45f
                 oldPic?.alpha = if (sel == 1) 1f else 0.45f
-                (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0 || parked) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
+                (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
                     val bl = b as? LinearLayout ?: return@forEach
@@ -153,10 +154,32 @@ object LaunchGuard {
             }
         }
         fun quit() {
-            // RetroArch opened as an app with a game parked: A carries on with it
+            // RetroArch opened as an app with a game in the background: A closes the game and opens RetroArch empty –
+            // a cover hides RetroArch closing and starting again until its own menu is there
             if (parked) {
-                hide(); hideChange()
-                svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                unpause(svc)
+                Root.execNow("appops set ${Root.quote(pkg)} PLAY_AUDIO ignore")
+                cover(svc, t("RetroArch startet neu", "RetroArch restarts"), pal,
+                    sub = oldGame?.let { t("„$it“ wird beendet", "“$it” is being closed") }, icon = pkg)
+                val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
+                launch?.let { svc.startApp(android.content.Intent(it).addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                svc.ui.postDelayed({
+                    RetroArch.quit(svc, pkg) { ok ->
+                        Glyphs.note("aufpasser: Spiel im Hintergrund beendet → $ok, RetroArch leer öffnen")
+                        Thread { Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000) }.start()
+                        svc.ui.postDelayed({ launch?.let { svc.startApp(android.content.Intent(it)) } }, 600)
+                        // the cover goes once RetroArch is up again (its menu), at the latest after 8 s
+                        val t0 = android.os.SystemClock.uptimeMillis()
+                        fun gone() {
+                            if (view == null) return
+                            val up = svc.topAppOn(svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY) == pkg &&
+                                android.os.SystemClock.uptimeMillis() - t0 > 1_800
+                            if (up || android.os.SystemClock.uptimeMillis() - t0 > 8_000) svc.ui.postDelayed({ hide(); hideChange() }, if (up) 700 else 0)
+                            else svc.ui.postDelayed({ gone() }, 200)
+                        }
+                        gone()
+                    }
+                }, 700)
                 return
             }
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
@@ -277,16 +300,10 @@ object LaunchGuard {
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
         // one screen: the old game back in front (Cocoon had come up when it started the new one)
         fun toGame() {
-            // RetroArch opened as an app with a game parked: B closes the game, then RetroArch opens empty (its menu)
+            // RetroArch opened as an app with a game in the background: B carries on with it
             if (parked) {
-                hide(); hideChange()
+                hide(); hideChange(); unpause(svc)
                 svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
-                svc.ui.postDelayed({
-                    RetroArch.quit(svc, pkg) { ok ->
-                        Glyphs.note("aufpasser: geparktes Spiel beendet → $ok, RetroArch leer öffnen")
-                        svc.ui.postDelayed({ svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it) } }, 600)
-                    }
-                }, 700)
                 return
             }
             // RetroArch was only ready: "cancel" – back to the switcher
@@ -362,40 +379,6 @@ object LaunchGuard {
                 if (other == null && !narrow) 22f else 20f, pal.onSurface, true))
             if (other == null) {
                 val picSize = svc.dp(if (narrow) 120 else 168)
-                if (parked) {
-                    // one game, its buttons together right below: B close it (left), A carry on (right)
-                    addView(label(t("Ein Spiel ist im Hintergrund geparkt", "A game is parked in the background"), 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
-                    val img = android.widget.ImageView(svc).apply {
-                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                        background = Look.shape(svc, pixel, pal.tile, svc.dp(16).toFloat()); clipToOutline = true
-                        val pad = svc.dp(18); setPadding(pad, pad, pad, pad)
-                        runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(pkg)) }
-                    }
-                    fun load() { oldRom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
-                    load()
-                    quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Weiterspielen", "Carry on"), true) { quit() }
-                    stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Spiel beenden", "Close the game"), false) { toGame() }
-                    newPic = LinearLayout(svc).apply {
-                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(14), 0, 0)
-                        addView(img, LinearLayout.LayoutParams(picSize, picSize))
-                        addView(label(oldGame ?: app, 14f, pal.onSurface).apply { maxLines = 2; setPadding(0, svc.dp(8), 0, 0) },
-                            LinearLayout.LayoutParams(svc.dp(if (narrow) 220 else 360), LinearLayout.LayoutParams.WRAP_CONTENT))
-                        addView(label(t("pausiert", "paused"), 12f, pal.onSurfaceVariant))
-                        addView(LinearLayout(svc).apply {
-                            gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0)
-                            addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { marginEnd = svc.dp(10) })
-                            addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)))
-                        })
-                    }
-                    addView(newPic)
-                    addView(LinearLayout(svc).apply {
-                        gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
-                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
-                        addView(label(t("Zurück zum Launcher", "Back to the launcher"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(8), 0, 0, 0) })
-                        isClickable = true; setOnClickListener { toStart() }
-                    })
-                    return@apply
-                }
                 // the running game's picture, or the emulator's own icon when its game isn't known; its button right below
                 fun pic(rom: String?, name: String, tag: String, btn: View) = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -418,16 +401,20 @@ object LaunchGuard {
                     addView(label(tag, 12f, pal.onSurfaceVariant))
                     addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { topMargin = svc.dp(10) })
                 }
-                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (ready) t("Spiel starten", "Start the game") else t("Spiel wechseln", "Change game"), true) { quit() }
-                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
+                if (parked) addView(label(t("Ein Spiel läuft im Hintergrund", "A game is running in the background"), 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (parked) t("Neu starten", "Restart") else if (ready) t("Spiel starten", "Start the game") else t("Spiel wechseln", "Change game"), true) { quit() }
+                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (parked) t("Weiterspielen", "Carry on") else if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
                 // B left under the running (or ready) emulator, A right under the new game – picked with left/right
                 addView(LinearLayout(svc).apply {
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(16), 0, svc.dp(6))
                     oldPic = pic(oldRom.takeUnless { ready }, if (ready) app else (oldGame ?: app),
-                        if (ready) t("bereit · kein Spiel", "ready · no game") else t("läuft", "running"), stayBtn!!).also { addView(it) }
+                        if (parked) t("im Hintergrund", "in the background") else if (ready) t("bereit · kein Spiel", "ready · no game") else t("läuft", "running"), stayBtn!!).also { addView(it) }
                     addView(label("➜", 34f, pal.primary, true).apply { setPadding(svc.dp(18), picSize / 2 - svc.dp(20), svc.dp(18), 0) })
-                    newPic = pic(newRom, newGame, if (ready) t("startet", "starts") else t("neu", "new"), quitBtn!!).also { addView(it) }
+                    newPic = pic(newRom.takeUnless { parked }, if (parked) app else newGame,
+                        if (parked) t("leer neu starten", "restart empty") else if (ready) t("startet", "starts") else t("neu", "new"), quitBtn!!).also { addView(it) }
                 })
+                // A in the background-game question closes that game: said once, small
+                if (parked) addView(label(t("Nicht gespeicherter Fortschritt geht verloren", "Unsaved progress will be lost"), 12f, pal.onSurfaceVariant).apply { alpha = 0.8f })
                 addView(LinearLayout(svc).apply {
                     gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
                     addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
@@ -555,13 +542,24 @@ object LaunchGuard {
 
     private fun unpause(svc: HugminnService) { if (paused) { paused = false; PauseActivity.release(svc, "launchguard", 0) } }
 
-    private fun cover(svc: HugminnService, text: String, pal: Palette) {
+    private fun cover(svc: HugminnService, text: String, pal: Palette, sub: String? = null, icon: String? = null) {
         val v = view as? FrameLayout ?: return
         covering = true
         v.removeAllViews()
-        v.addView(TextView(svc).apply {
-            this.text = text; textSize = 20f; setTextColor(pal.onSurface); gravity = Gravity.CENTER
-            typeface = Look.font(svc, Look.pixel(svc), true)
+        val pixel = Look.pixel(svc)
+        v.addView(LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            icon?.let { p -> runCatching { svc.packageManager.getApplicationIcon(p) }.getOrNull() }?.let { d ->
+                addView(android.widget.ImageView(svc).apply { setImageDrawable(d) }, LinearLayout.LayoutParams(svc.dp(64), svc.dp(64)).apply { bottomMargin = svc.dp(14) })
+            }
+            addView(TextView(svc).apply {
+                this.text = text; textSize = 20f; setTextColor(pal.onSurface); gravity = Gravity.CENTER
+                typeface = Look.font(svc, pixel, true)
+            })
+            sub?.let { addView(TextView(svc).apply {
+                this.text = it; textSize = 13f; setTextColor(pal.onSurfaceVariant); gravity = Gravity.CENTER
+                typeface = Look.font(svc, pixel, false); setPadding(0, svc.dp(6), 0, 0)
+            }) }
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
