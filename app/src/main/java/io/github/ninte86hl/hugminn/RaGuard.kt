@@ -115,12 +115,33 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     /** Hugminn's own start of RetroArch: it touches this file just before (it decided itself already). */
     const val PASS = "/data/local/tmp/hugminn-pass"
     const val ACTION_BLOCKED = "io.github.ninte86hl.hugminn.AUFPASSER_BLOCKED"
+    const val ACTION_PARKED = "io.github.ninte86hl.hugminn.AUFPASSER_PARKED"
+
+    /** Hugminn itself starts RetroArch now (back to the game, its menu …): the Aufpasser lets it through. */
+    fun pass() { Root.execNow("touch $PASS") }
 
     /**
      * Stage 1: a start of RetroArch's game screen while RetroArch already has a game loaded and Cocoon asks for
      * another one → no (Hugminn then closes RetroArch and starts the new game itself). Anything unsure → yes.
      */
     private fun decide(pkg: String?, cls: String?): Boolean {
+        // RetroArch opened as an app (its icon in the launcher), not by Hugminn, while a game is parked in it:
+        // no – Hugminn says so and asks (carry on, or close the game for RetroArch's own menu)
+        if (pkg != null && pkg.contains("retroarch") && cls?.endsWith("MainMenuActivity") == true) return runCatching {
+            val pass = File(PASS).lastModified()
+            if (pass > 0 && System.currentTimeMillis() - pass < 5_000) { log("  → ja: Start von Hugminn"); return true }
+            if (cocoonLast() != null) return true   // a game start from Cocoon goes this way too
+            val pids = pidsOf(pkg)
+            val loaded = pids.isNotEmpty() && pids.any { p -> runCatching { File("/proc/$p/maps").useLines { l -> l.any { it.contains("_libretro") } } }.getOrDefault(false) }
+            if (!loaded) { log("  → ja: RetroArch-App, kein Spiel geparkt"); return true }
+            val cur = raCurrent(pkg)
+            log("  → NEIN: RetroArch als App geöffnet, geparkt: ${cur ?: "ein Spiel"}")
+            Thread { runCatching {
+                ProcessBuilder("am", "broadcast", "-a", ACTION_PARKED, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg, "--es", "rom", cur ?: "")
+                    .redirectErrorStream(true).start().waitFor()
+            } }.start()
+            false
+        }.getOrElse { log("  → ja: Fehler $it"); true }
         if (pkg == null || !pkg.contains("retroarch") || cls?.endsWith("RetroActivityFuture") != true) return true
         return runCatching {
             val pass = File(PASS).lastModified()

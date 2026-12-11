@@ -100,7 +100,7 @@ object LaunchGuard {
         return true
     }
 
-    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false) {
+    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false, parked: Boolean = false) {
         hide()
         CocoonMute.on(svc, "guard")
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
@@ -140,9 +140,9 @@ object LaunchGuard {
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
             if (newPic != null) {
                 // one screen: the chosen side in white – its picture framed, its button filled
-                newPic?.alpha = if (sel == 0) 1f else 0.45f
+                newPic?.alpha = if (sel == 0 || parked) 1f else 0.45f
                 oldPic?.alpha = if (sel == 1) 1f else 0.45f
-                (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
+                (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0 || parked) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
                 listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
                     val bl = b as? LinearLayout ?: return@forEach
@@ -153,6 +153,12 @@ object LaunchGuard {
             }
         }
         fun quit() {
+            // RetroArch opened as an app with a game parked: A carries on with it
+            if (parked) {
+                hide(); hideChange()
+                svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                return
+            }
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
             if (ready && newRom != null && core != null) {
                 hide(); hideChange()
@@ -271,6 +277,18 @@ object LaunchGuard {
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
         // one screen: the old game back in front (Cocoon had come up when it started the new one)
         fun toGame() {
+            // RetroArch opened as an app with a game parked: B closes the game, then RetroArch opens empty (its menu)
+            if (parked) {
+                hide(); hideChange()
+                svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                svc.ui.postDelayed({
+                    RetroArch.quit(svc, pkg) { ok ->
+                        Glyphs.note("aufpasser: geparktes Spiel beendet → $ok, RetroArch leer öffnen")
+                        svc.ui.postDelayed({ svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it) } }, 600)
+                    }
+                }, 700)
+                return
+            }
             // RetroArch was only ready: "cancel" – back to the switcher
             if (ready) { hide(); hideChange(); svc.own.open(swipe = false); return }
             hide(); hideChange(); unpause(svc)
@@ -340,10 +358,44 @@ object LaunchGuard {
                 })
                 return@apply
             }
-            addView(label(if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
+            addView(label(if (parked) t("RetroArch läuft schon", "RetroArch is already running") else if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
                 if (other == null && !narrow) 22f else 20f, pal.onSurface, true))
             if (other == null) {
                 val picSize = svc.dp(if (narrow) 120 else 168)
+                if (parked) {
+                    // one game, its buttons together right below: B close it (left), A carry on (right)
+                    addView(label(t("Ein Spiel ist im Hintergrund geparkt", "A game is parked in the background"), 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
+                    val img = android.widget.ImageView(svc).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        background = Look.shape(svc, pixel, pal.tile, svc.dp(16).toFloat()); clipToOutline = true
+                        val pad = svc.dp(18); setPadding(pad, pad, pad, pad)
+                        runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(pkg)) }
+                    }
+                    fun load() { oldRom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
+                    load()
+                    quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Weiterspielen", "Carry on"), true) { quit() }
+                    stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Spiel beenden", "Close the game"), false) { toGame() }
+                    newPic = LinearLayout(svc).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(14), 0, 0)
+                        addView(img, LinearLayout.LayoutParams(picSize, picSize))
+                        addView(label(oldGame ?: app, 14f, pal.onSurface).apply { maxLines = 2; setPadding(0, svc.dp(8), 0, 0) },
+                            LinearLayout.LayoutParams(svc.dp(if (narrow) 220 else 360), LinearLayout.LayoutParams.WRAP_CONTENT))
+                        addView(label(t("pausiert", "paused"), 12f, pal.onSurfaceVariant))
+                        addView(LinearLayout(svc).apply {
+                            gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0)
+                            addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { marginEnd = svc.dp(10) })
+                            addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)))
+                        })
+                    }
+                    addView(newPic)
+                    addView(LinearLayout(svc).apply {
+                        gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
+                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
+                        addView(label(t("Zurück zum Launcher", "Back to the launcher"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(8), 0, 0, 0) })
+                        isClickable = true; setOnClickListener { toStart() }
+                    })
+                    return@apply
+                }
                 // the running game's picture, or the emulator's own icon when its game isn't known; its button right below
                 fun pic(rom: String?, name: String, tag: String, btn: View) = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -460,6 +512,14 @@ object LaunchGuard {
         val newGame = title ?: rom.substringAfterLast('/').substringBeforeLast('.')
         Glyphs.note("aufpasser: frage – ${old ?: "?"} läuft, Cocoon will $newGame")
         svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, GameTitle.romPaths[pkg] ?: RetroArch.lastContent(pkg), rom, core) }
+    }
+
+    /** RetroArch opened as an app (from the launcher) while a game is parked in it: carry on, or close it? */
+    fun askParked(svc: HugminnService, pkg: String, rom: String?) {
+        if (view != null) return
+        val title = GameTitle.titles[pkg] ?: rom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
+        Glyphs.note("aufpasser: RetroArch als App geöffnet – geparkt: ${title ?: "?"}")
+        svc.ui.post { guarded = false; ask(svc, pkg, title, "", rom ?: GameTitle.romPaths[pkg], null, null, parked = true) }
     }
 
     /** From the switcher's history: another game for the emulator [pkg] that still has a game open – asked about. */

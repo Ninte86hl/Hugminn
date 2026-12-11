@@ -256,13 +256,15 @@ class HugminnService : AccessibilityService() {
             override fun onReceive(c: android.content.Context, i: Intent) {
                 val pkg = i.getStringExtra("pkg") ?: return
                 RaGuard.blockedAt = System.currentTimeMillis()
+                // RetroArch opened as an app while a game is parked in it
+                if (i.action == RaGuard.ACTION_PARKED) { Thread { LaunchGuard.askParked(this@HugminnService, pkg, i.getStringExtra("rom")?.ifBlank { null }) }.start(); return }
                 val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
                 // stage 2: the question (A changes, B / Home keep the old game, which RetroArch never left)
                 if (rom.isNullOrBlank() || core.isNullOrBlank()) Glyphs.note("aufpasser: Nein, aber Spiel/Core fehlt (rom=$rom core=$core)")
                 else Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
             }
         }
-        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED)
+        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED) }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(guardRx, guardFilter, android.content.Context.RECEIVER_EXPORTED)
         else registerReceiver(guardRx, guardFilter)
         // screen off during a video: stop and save it cleanly
@@ -843,6 +845,8 @@ class HugminnService : AccessibilityService() {
     private val gameShownAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun startApp(i: Intent) {
+        // Hugminn's own start of RetroArch (back to the game …): the Aufpasser lets it through
+        if (RetroArch.isRa(i.component?.packageName ?: i.`package` ?: "")) runCatching { RaGuard.pass() }
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Displays.onTop(this))
         } catch (t: Throwable) {
