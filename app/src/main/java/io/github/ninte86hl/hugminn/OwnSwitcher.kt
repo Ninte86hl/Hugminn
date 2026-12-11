@@ -407,7 +407,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             LaunchCover.showArt(svc, e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
         thread {
             val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
-            if (alive && RetroArch.isRa(e.pkg)) { svc.ui.post { LaunchGuard.askSwitch(svc, e.pkg, e) }; return@thread }
+            // RetroArch open: a game loaded → "change game?"; only ready (no game) → "RetroArch is ready" (a hint to Hugminn's own starts)
+            if (alive && RetroArch.isRa(e.pkg)) { val ready = !GameTitle.raCore(e.pkg); LaunchGuard.askSwitch(svc, e.pkg, e, ready); return@thread }
             // another emulator still open (in its menu, or a rest of the last game): closed first –
             // a running one takes no new game file (Dolphin opened its old state and went back)
             if (alive) {

@@ -100,7 +100,7 @@ object LaunchGuard {
         return true
     }
 
-    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?) {
+    private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false) {
         hide()
         CocoonMute.on(svc, "guard")
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
@@ -138,12 +138,27 @@ object LaunchGuard {
             // the frame takes the chosen button's colour: the accent for A, the text colour for B
             quitBtn?.foreground = if (sel == 0) rounded(0, 999f, svc.dp(3), pal.primary) else null
             stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
-            newPic?.alpha = if (sel == 0) 1f else 0.45f
-            oldPic?.alpha = if (sel == 1) 1f else 0.45f
-            (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(14).toFloat(), svc.dp(2), pal.primary) else null
-            (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(14).toFloat(), svc.dp(2), pal.onSurface) else null
+            if (newPic != null) {
+                // one screen: the chosen side in white – its picture framed, its button filled
+                newPic?.alpha = if (sel == 0) 1f else 0.45f
+                oldPic?.alpha = if (sel == 1) 1f else 0.45f
+                (newPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 0) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
+                (oldPic as? LinearLayout)?.getChildAt(0)?.foreground = if (sel == 1) rounded(0, svc.dp(16).toFloat(), svc.dp(3), 0xFFFFFFFF.toInt()) else null
+                listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
+                    val bl = b as? LinearLayout ?: return@forEach
+                    bl.foreground = null
+                    bl.background = rounded(if (on) 0xFFFFFFFF.toInt() else pal.tile, 999f, if (on) 0 else svc.dp(1), if (on) 0 else pal.outline)
+                    (bl.getChildAt(bl.childCount - 1) as? TextView)?.setTextColor(if (on) 0xFF111111.toInt() else pal.onSurface)
+                }
+            }
         }
         fun quit() {
+            // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
+            if (ready && newRom != null && core != null) {
+                hide(); hideChange()
+                Thread { val r = start(svc, pkg, core, newRom); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
+                return
+            }
             if (!RetroArch.isRa(pkg)) {
                 hide()
                 Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } }.start()
@@ -256,6 +271,8 @@ object LaunchGuard {
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
         // one screen: the old game back in front (Cocoon had come up when it started the new one)
         fun toGame() {
+            // RetroArch was only ready: "cancel" – back to the switcher
+            if (ready) { hide(); hideChange(); svc.own.open(swipe = false); return }
             hide(); hideChange(); unpause(svc)
             if (!backToOld()) svc.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { svc.startApp(it.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } }
         }
@@ -323,36 +340,51 @@ object LaunchGuard {
                 })
                 return@apply
             }
-            addView(label(t("Noch ein Spiel offen", "A game is still open"), 20f, pal.onSurface, true))
+            addView(label(if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
+                if (other == null && !narrow) 22f else 20f, pal.onSurface, true))
             if (other == null) {
-                // the running game's picture, or the emulator's own icon when its game isn't known
-                fun pic(rom: String?, name: String, tag: String) = LinearLayout(svc).apply {
+                val picSize = svc.dp(if (narrow) 120 else 168)
+                // the running game's picture, or the emulator's own icon when its game isn't known; its button right below
+                fun pic(rom: String?, name: String, tag: String, btn: View) = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                     val img = android.widget.ImageView(svc).apply {
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                        background = Look.shape(svc, pixel, pal.tile, svc.dp(14).toFloat()); clipToOutline = true
-                        val pad = svc.dp(14); setPadding(pad, pad, pad, pad)
+                        background = Look.shape(svc, pixel, pal.tile, svc.dp(16).toFloat()); clipToOutline = true
+                        val pad = svc.dp(18); setPadding(pad, pad, pad, pad)
                         runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(pkg)) }
                     }
                     fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { svc.ui.post { load() } }?.let { img.setPadding(0, 0, 0, 0); img.setImageBitmap(it) } } }
                     load()
-                    addView(img, LinearLayout.LayoutParams(svc.dp(112), svc.dp(112)))
+                    addView(img, LinearLayout.LayoutParams(picSize, picSize))
                     // the full name: one line on 16:9, two on 4:3 (broken after " - " when there is one); never cut off –
                     // only when two lines don't hold it the text gets a little smaller
                     val shown = if (narrow && name.contains(" - ")) name.replaceFirst(" - ", " -\n") else name
-                    addView(label(shown, 13f, pal.onSurface).apply {
-                        maxLines = 2; setPadding(0, svc.dp(6), 0, 0)
-                        setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(svc.dp(if (narrow) 150 else 260), svc.dp(44)))
-                    addView(label(tag, 11f, pal.onSurfaceVariant))
+                    addView(label(shown, 14f, pal.onSurface).apply {
+                        maxLines = 2; setPadding(0, svc.dp(8), 0, 0)
+                        setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(svc.dp(if (narrow) 170 else 300), svc.dp(if (narrow) 46 else 32)))
+                    addView(label(tag, 12f, pal.onSurfaceVariant))
+                    addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 42 else 48)).apply { topMargin = svc.dp(10) })
                 }
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (ready) t("Spiel starten", "Start the game") else t("Spiel wechseln", "Change game"), true) { quit() }
+                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
+                // B left under the running (or ready) emulator, A right under the new game – picked with left/right
                 addView(LinearLayout(svc).apply {
-                    gravity = Gravity.CENTER; setPadding(0, svc.dp(14), 0, svc.dp(14))
-                    oldPic = pic(oldRom, oldGame ?: app, t("läuft", "running")).also { addView(it) }
-                    addView(label("➜", 30f, pal.primary, true).apply { setPadding(svc.dp(14), 0, svc.dp(14), svc.dp(30)) })
-                    newPic = pic(newRom, newGame, t("neu", "new")).also { addView(it) }
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(16), 0, svc.dp(6))
+                    oldPic = pic(oldRom.takeUnless { ready }, if (ready) app else (oldGame ?: app),
+                        if (ready) t("bereit · kein Spiel", "ready · no game") else t("läuft", "running"), stayBtn!!).also { addView(it) }
+                    addView(label("➜", 34f, pal.primary, true).apply { setPadding(svc.dp(18), picSize / 2 - svc.dp(20), svc.dp(18), 0) })
+                    newPic = pic(newRom, newGame, if (ready) t("startet", "starts") else t("neu", "new"), quitBtn!!).also { addView(it) }
                 })
-            } else addView(label(
+                addView(LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER; setPadding(0, svc.dp(12), 0, 0)
+                    addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
+                    addView(label(t("Zurück zum Launcher", "Back to the launcher"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(8), 0, 0, 0) })
+                    isClickable = true; setOnClickListener { toStart() }
+                })
+                return@apply
+            }
+            addView(label(
                 if (other != null) t("Das laufende Spiel wird beendet und gespeichert, dann startet das neue.", "The running game is saved and closed, then the new one starts.")
                 else if (oldGame != null) t("„$oldGame“ läuft noch in $app. Beenden, damit „$newGame“ starten kann?", "“$oldGame” is still running in $app. Quit it so “$newGame” can start?")
                 else t("In $app ist noch ein Spiel offen. Beenden, damit „$newGame“ starten kann?", "$app still has a game open. Quit it so “$newGame” can start?"),
@@ -384,8 +416,9 @@ object LaunchGuard {
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
         keyHandler = { e ->
                 when (e.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> { if (sel != 0 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 0; mark() }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> { if (sel != 1 && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = 1; mark() }
+                    // two screens: A left, B right; one screen: B left (under the running game), A right (under the new one)
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { val to = if (other == null) 1 else 0; if (sel != to && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = to; mark() }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { val to = if (other == null) 0 else 1; if (sel != to && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = to; mark() }
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (other != null) cancel() else toGame()
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (other != null) cancel() else toGame()
                     KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
@@ -430,10 +463,15 @@ object LaunchGuard {
     }
 
     /** From the switcher's history: another game for the emulator [pkg] that still has a game open – asked about. */
-    fun askSwitch(svc: HugminnService, pkg: String, e: History.Entry) {
+    fun askSwitch(svc: HugminnService, pkg: String, e: History.Entry, ready: Boolean = false) {
         if (view != null) return
         val old = GameTitle.titles[pkg]
-        ask(svc, pkg, old, e.title ?: e.rom?.substringAfterLast('/')?.substringBeforeLast('.') ?: "?", GameTitle.romPaths[pkg], e.rom, e.core)
+        val core = e.core ?: e.rom?.let { RetroArch.coreFromHistory(pkg, it) }
+        svc.ui.post {
+            guarded = false
+            ask(svc, pkg, if (ready) null else old, e.title ?: e.rom?.substringAfterLast('/')?.substringBeforeLast('.') ?: "?",
+                if (ready) null else GameTitle.romPaths[pkg], e.rom, core, ready)
+        }
     }
 
     private fun start(svc: HugminnService, pkg: String, core: String, rom: String): String {
