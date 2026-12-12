@@ -124,7 +124,7 @@ object LaunchGuard {
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
         val ctx = Displays.wmFor(svc, other ?: display)
         // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information here
-        val app = Apps.label(svc, pkg)
+        val app = Apps.label(svc, pkg).replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
         // the home app (where a game from a launcher Hugminn can't read is started again)
         val home = Apps.chosenHome ?: runCatching { svc.packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName }.getOrNull() ?: pkg.replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
         fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {

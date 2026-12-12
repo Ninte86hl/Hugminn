@@ -351,6 +351,8 @@ class HugminnService : AccessibilityService() {
     override fun onInterrupt() {}
 
     /** Package of the app in the foreground (game), for frame rate and overlay. */
+    /** RetroArch in front (left: its game goes into the history). */
+    @Volatile private var raInFront: String? = null
     @Volatile var foregroundPkg: String? = null
     /** The app whose window came to the front last (games, launchers, anything but Hugminn and the system bar). */
     @Volatile var windowPkg: String? = null
@@ -389,6 +391,12 @@ class HugminnService : AccessibilityService() {
                         while (windowLog.size > 25) windowLog.removeAt(windowLog.lastIndex)
                     }
                 }
+            }
+            // RetroArch leaves the front (Home, another app): its loaded game into the switcher's history
+            if (pkg != null && pkg != packageName && !pkg.contains("inputmethod", true) && pkg != "com.android.systemui") {
+                val ra = raInFront
+                if (ra != null && pkg != ra) Thread { History.fromRetroArch(this, ra) }.start()
+                raInFront = pkg.takeIf { RetroArch.isRa(it) }
             }
             if (pkg != null && pkg != packageName && pkg !in notApps && !Apps.isHome(this, pkg) && !pkg.contains("inputmethod", true)) {
                 if (foregroundPkg != pkg && ::own.isInitialized) { own.touch(pkg); if (pkg != packageName && !Apps.isHome(this, pkg)) History.addApp(this, pkg) }

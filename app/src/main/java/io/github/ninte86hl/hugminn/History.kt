@@ -92,6 +92,22 @@ object History {
         save(ctx, listOf(e.copy(at = System.currentTimeMillis())) + list.filter { it !== e })
     }
 
+    /**
+     * RetroArch leaves the front with a game loaded (any launcher – ES-DE, Pegasus & co. – or RetroArch's own menu):
+     * its game from RetroArch's own history becomes a card too, with the core so Hugminn can start it again.
+     * Root calls: call it off the main thread.
+     */
+    fun fromRetroArch(svc: HugminnService, pkg: String) = runCatching {
+        if (!RetroArch.isRa(pkg) || !GameTitle.raCore(pkg)) return@runCatching
+        val rom = RetroArch.lastContent(pkg) ?: return@runCatching
+        val name = rom.substringAfterLast('/')
+        val known = all(svc).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
+        if (known != null) { known.rom?.let { touchGame(svc, it) }; return@runCatching }
+        val title = GameTitle.fromPath(rom) ?: name.substringBeforeLast('.')
+        addGame(svc, Entry(pkg, rom, title, RetroArch.coreFromHistory(pkg, rom)))
+        Glyphs.note("verlauf: RetroArch-Spiel aufgenommen: $title")
+    }.onFailure { Glyphs.note("verlauf: RetroArch-Spiel nicht lesbar: $it") }
+
     @Synchronized fun remove(ctx: Context, e: Entry) = save(ctx, all(ctx).filter { it.key() != e.key() })
 
     /** Can Hugminn start this game itself (RetroArch with its core, or Cocoon's start known)? */
