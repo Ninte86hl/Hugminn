@@ -443,7 +443,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             applyHero(); renderBar()
             return
         }
-        if (Hotkeys.isPinned(svc, a.pkg)) {
+        if (isPinnedCard(a)) {
             Notice.show(svc, t("Angeheftet – lösen über Optionen", "Pinned – unpin in Options"), corner = true)
             return
         }
@@ -627,9 +627,10 @@ class OwnSwitcher(private val svc: HugminnService) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (Apps.typeOf(a.pkg) != AppType.APP && Hotkeys.list(svc, a.pkg).isNotEmpty())
             items += t("Tastenkürzel", "Shortcuts") to { showHelp(a.pkg) }
-        val pinned = Hotkeys.isPinned(svc, a.pkg)
+        val pinned = isPinnedCard(a)
         items += (if (pinned) t("Lösen", "Unpin") else t("Anheften", "Pin")) to {
-            Hotkeys.setPinned(svc, a.pkg, !pinned)
+            Hotkeys.setPinned(svc, pinKey(a), !pinned)
+            carousel?.invalidate()
             Notice.show(svc, if (!pinned) t("Angeheftet – wird nicht mehr geschlossen", "Pinned – no longer closed") else t("Gelöst", "Unpinned"), corner = true)
             renderBar()
         }
@@ -638,7 +639,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             svc.startApp(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
         }
         if (Root.available() && apps.size > 1) items += tr("Alle anderen schließen") to {
-            val keep = Hotkeys.pinned(svc)
+            val keep = apps.filter { isPinnedCard(it) }.map { it.pkg }.toSet()
             apps.filter { it.pkg != a.pkg && it.pkg !in keep }.forEach { o ->
                 removeTask(o)
                 Snapshots.remove(svc, o.pkg)
@@ -727,6 +728,13 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     /** An emulator without a game: running in its menu, or an inactive emulator card. */
     private fun isEmuCard(a: RecentApp) = !isGameCard(a) && Apps.typeOf(a.pkg) != AppType.APP
+
+    /** What a pin belongs to: a game card its game (one RetroArch game, not all of them), any other card its app. */
+    private fun pinKey(a: RecentApp): String {
+        if (isGameCard(a)) (a.hist?.rom ?: GameTitle.romPaths[a.pkg])?.let { return "game:" + it.substringAfterLast('/') }
+        return a.pkg
+    }
+    private fun isPinnedCard(a: RecentApp) = Hotkeys.isPinned(svc, pinKey(a))
 
     // two categories: 1 games · 3 apps (an emulator without a game counts as an app)
     private fun filtered(list: List<RecentApp>): List<RecentApp> = if (cat == 1) list.filter { isGameCard(it) } else list.filter { !isGameCard(it) }
@@ -865,7 +873,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             onTap = { i -> if (i == sel) openSelected() else { sel = i; carousel?.set(apps, sel, true); applyHero(); renderBar() } },
             onScroll = { i -> sel = i; carousel?.set(apps, sel, true); applyHero(); renderBar() },
             onSwipeUp = { i -> sel = i; closeSelected() },
-        )
+        ).also { it.pinnedOf = { a -> isPinnedCard(a) } }
         // header like the Control Center's: "Muninn · Game Switcher", clock and battery on the right
         val headH = svc.dp(50)
         val head = LinearLayout(svc).apply {
@@ -1072,7 +1080,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         }
         v.addView(middle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = svc.dp(12); bottomMargin = svc.dp(12) })
         // --- bottom: the pin, a field of its own (tap to pin or unpin; Y → options does the same)
-        val pinned = Hotkeys.isPinned(svc, a.pkg)
+        val pinned = isPinnedCard(a)
         val pin = LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = Look.shape(svc, Look.pixel(svc), if (pinned) pal.primaryContainer else pal.tile, svc.dp(18).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
@@ -1081,7 +1089,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 LinearLayout.LayoutParams(svc.dp(20), svc.dp(20)))
             addView(text(if (pinned) t("Angeheftet – bleibt im Switcher", "Pinned – stays in the switcher") else t("Anheften", "Pin"), 14f,
                 if (pinned) pal.onPrimaryContainer else pal.onSurface, bold = pinned).apply { setPadding(svc.dp(10), 0, 0, 0) })
-            setOnClickListener { Hotkeys.setPinned(svc, a.pkg, !pinned); renderBar() }
+            setOnClickListener { Hotkeys.setPinned(svc, pinKey(a), !pinned); carousel?.invalidate(); renderBar() }
         }
         v.addView(pin, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1379,7 +1387,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(text(Apps.label(svc, a.pkg), 17f, pal.onSurface, bold = true).apply { maxLines = 1 },
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 0f))
-                if (Hotkeys.isPinned(svc, a.pkg)) addView(IconView(svc, IconView.Kind.PIN, 16).styled(pal, Look.pixel(svc)).apply { setColor(pal.primary) },
+                if (isPinnedCard(a)) addView(IconView(svc, IconView.Kind.PIN, 16).styled(pal, Look.pixel(svc)).apply { setColor(pal.primary) },
                     LinearLayout.LayoutParams(svc.dp(18), svc.dp(18)).apply { marginStart = svc.dp(8) })
             })
             addView(text(t("${Apps.typeOf(a.pkg).label} · ${sel + 1} von ${apps.size}", "${Apps.typeOf(a.pkg).label} · ${sel + 1} of ${apps.size}"), 12f, pal.onSurfaceVariant))
@@ -1399,6 +1407,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val onScroll: (Int) -> Unit,
         private val onSwipeUp: (Int) -> Unit,
     ) : View(ctx) {
+        /** Whether a card carries the pin (its game for game cards, its app otherwise). */
+        var pinnedOf: (RecentApp) -> Boolean = { false }
         private var apps: List<RecentApp> = emptyList()
         private var pos = 0f
         /** Switcher + Control Center: the selection only shows where the buttons are. */
@@ -1833,19 +1843,19 @@ class OwnSwitcher(private val svc: HugminnService) {
                     drawPicture(c, i, tr, rad * 0.6f)
                     val tx = tr.right + context.dp(14)
                     // room for the pin at the right end
-                    val avail = r.right - tx - context.dp(14) - (if (Hotkeys.isPinned(context, a.pkg)) r.height() * 0.32f + context.dp(10) else 0f)
+                    val avail = r.right - tx - context.dp(14) - (if (pinnedOf(a)) r.height() * 0.32f + context.dp(10) else 0f)
                     val name = a.hist?.title ?: GameTitle.titles[a.pkg] ?: Apps.label(context, a.pkg)
                     c.drawText(TextUtils.ellipsize(name, listName, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() - context.dp(2), listName)
                     val sub = (if (running) "▶ " else "") + Apps.label(context, a.pkg)
                     listSub.color = if (running) pal.primary else pal.onSurfaceVariant
                     c.drawText(TextUtils.ellipsize(sub, listSub, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() + listSub.textSize + context.dp(2), listSub)
                     if (running) c.drawRoundRect(r, rad, rad, runEdge)
-                    if (Hotkeys.isPinned(context, a.pkg)) pinMark(c, r, (r.height() * 0.32f).coerceAtLeast(context.dp(18).toFloat()))
+                    if (pinnedOf(a)) pinMark(c, r, (r.height() * 0.32f).coerceAtLeast(context.dp(18).toFloat()))
                 } else {
                     drawPicture(c, i, r, rad)
                     if (i != cur) { dim.color = 0x55000000; c.drawRoundRect(r, rad, rad, dim) }
                     if (running) { c.drawRoundRect(r, rad, rad, runEdge); playMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat())) }
-                    if (Hotkeys.isPinned(context, a.pkg)) pinMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat()))
+                    if (pinnedOf(a)) pinMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat()))
                 }
                 if (i == cur && marked) {
                     val g = context.dp(5).toFloat()
@@ -1944,7 +1954,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                     c.drawPath(tri, badgeRing)
                 }
                 // pinned: a pin at the lower right corner, on active and inactive cards alike
-                if (Hotkeys.isPinned(context, pkg)) pinMark(c, r, (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat()))
+                if (pinnedOf(apps[i])) pinMark(c, r, (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat()))
                 c.restore()
                 // the others: no name – only the chosen card is named (the title above it)
                 if (!near) continue
