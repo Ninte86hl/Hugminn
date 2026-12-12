@@ -35,6 +35,9 @@ class DualMedia(private val svc: HugminnService) {
         @Volatile var diag = ""
     }
 
+    /** The media companion is on screen (the app companion keeps out of its way). */
+    val showing get() = view != null
+
     /** The window: the player, and over it a black shade that falls after a while (battery, OLED). */
     private var view: FrameLayout? = null
     private var content: LinearLayout? = null
@@ -198,6 +201,9 @@ class DualMedia(private val svc: HugminnService) {
                 }
             }
             v.addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            // like Home: the launcher in its normal view (to start another app on this screen)
+            v.addView(CocoonArt.launcherButton(svc, Palette(svc)), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, svc.dp(40), Gravity.TOP or Gravity.END)
+                .apply { setMargins(0, svc.dp(10), svc.dp(14), 0) })
             v.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,

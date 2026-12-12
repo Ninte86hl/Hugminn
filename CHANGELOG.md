@@ -10,6 +10,7 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 - Two categories with Start: Games · Apps. The switcher always opens on Games.
 - Only the chosen card is named (the title above it); the other cards show just their picture.
 - Pinned apps carry a pin at the lower right corner of their card.
+- Two screens: an app on one screen shows its icon on the other, in the companion's look; every companion has a Launcher button (like Home).
 - Running games and apps carry a play mark and a thin accent frame; closed ones stay as inactive cards in the history (up to 10 games and 10 apps) and start again with one press – the right game and, for RetroArch, the right core.
 - An emulator without a game counts as an app; its last game shows as its own card.
 - North closes a running game or removes an inactive card, west opens the options; swiping up removes.
@@ -51,6 +52,7 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 - Zwei Kategorien mit Start: Spiele · Apps. Der Switcher öffnet immer mit den Spielen.
 - Nur die gewählte Karte trägt ihren Namen (der Titel darüber); die anderen zeigen nur ihr Bild.
 - Angeheftete Apps tragen einen Pin unten rechts an ihrer Karte.
+- Zwei Bildschirme: Läuft eine App auf einem Bildschirm, zeigt der andere ihr Icon im Companion-Stil; jeder Companion hat einen Launcher-Knopf (wie Home).
 - Laufende Spiele und Apps tragen ein Play-Zeichen und einen dünnen Rahmen in der Akzentfarbe; geschlossene bleiben als inaktive Karten im Verlauf (bis zu 10 Spiele und 10 Apps) und starten mit einem Druck wieder – mit dem richtigen Spiel und bei RetroArch dem richtigen Core.
 - Ein Emulator ohne Spiel zählt als App; sein letztes Spiel erscheint als eigene Karte.
 - Nord beendet ein laufendes Spiel oder entfernt eine inaktive Karte, West öffnet die Optionen; Hochwischen entfernt.

@@ -989,6 +989,31 @@ class MainActivity : Activity() {
             { when (prefs.cocoonDim) { 1 -> t("Mit Artwork", "With artwork"); 2 -> t("Nur dunkel", "Dark only"); else -> tr("Aus") } }) {
             prefs.cocoonDim = cycle(listOf(0, 1, 2), prefs.cocoonDim)
         }
+        // the companion's own options (also on its ⚙ card), here too – all in one place
+        if (two) {
+            fun redrawCompanion() { HugminnService.instance?.let { runCatching { CocoonArt.refresh(it) } } }
+            row(cp, t("Anordnung", "Layout"), t("Bild und Infos untereinander oder nebeneinander", "Picture and facts stacked or side by side"),
+                { if (prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) { prefs.cocoonArtLayout = 1 - prefs.cocoonArtLayout; redrawCompanion() }
+                .showIf { prefs.cocoonDim == 1 }
+            val kinds = listOf(t("Szene", "Scene"), t("Cover", "Cover"), t("Logo", "Logo"))
+            row(cp, t("Artwork", "Artwork"), t("Welches Bild des Spiels gezeigt wird", "Which of the game's pictures is shown"),
+                { kinds[prefs.cocoonArtKind.coerceIn(0, 2)] }) { prefs.cocoonArtKind = cycle(listOf(0, 1, 2), prefs.cocoonArtKind); redrawCompanion() }
+                .showIf { prefs.cocoonDim == 1 }
+            val lvl = listOf(t("Hell", "Bright"), t("Mittel", "Medium"), t("Dunkel", "Dark"))
+            row(cp, t("Helligkeit", "Brightness"), t("Wie hell das Bild leuchtet", "How bright the picture is"),
+                { lvl[prefs.cocoonArtLevel.coerceIn(0, 2)] }) { prefs.cocoonArtLevel = cycle(listOf(0, 1, 2), prefs.cocoonArtLevel); redrawCompanion() }
+                .showIf { prefs.cocoonDim == 1 }
+            row(cp, t("Spielzeit", "Time played"), t("Wie lange du gerade spielst", "How long you've been playing"),
+                { if (prefs.cocoonShowTime) tr("An") else tr("Aus") }) { prefs.cocoonShowTime = !prefs.cocoonShowTime; redrawCompanion() }
+                .showIf { prefs.cocoonDim == 1 }
+            val afters = listOf(5, 10, 15, 30, 60, 0)
+            row(cp, t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"),
+                { if (prefs.cocoonShadeAfter == 0) t("Nie", "Never") else "${prefs.cocoonShadeAfter} s" }) { prefs.cocoonShadeAfter = cycle(afters, prefs.cocoonShadeAfter) }
+            row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
+                t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
+                    "When an app runs on one screen only, the other shows its icon and a button to the launcher."),
+                { if (prefs.companionApps) t("Icon", "Icon") else t("Nichts", "Nothing") }) { prefs.companionApps = !prefs.companionApps; redrawCompanion() }
+        }
         row(cp, t("Medien-Ordner", "Media folder"),
             t("Der Ordner von Cocoon oder ES-DE (mit „downloaded_media“ und „gamelists“). Hugminn holt daraus Bilder und Spielinfos.", "Cocoon's or ES-DE's folder (with “downloaded_media” and “gamelists”). Hugminn takes pictures and game info from it."),
             { if (CocoonArt.hasTree(this)) (android.net.Uri.parse(prefs.cocoonTree).lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifEmpty { null } ?: t("Erteilt", "Granted")) else t("Wählen", "Choose") }) {

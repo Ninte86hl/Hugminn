@@ -373,6 +373,13 @@ object CocoonArt {
             game(top) && low == null -> top!! to other.id
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
             pend != null -> pend to other.id
+            // an app alone on the top screen: its icon below (unless switched off, or the media companion shows it)
+            top != null && low == null && top != svc.packageName && svc.prefs.companionApps -> {
+                if (svc.mediaShowing()) { trace("nichts: Medien-Companion zeigt $top"); return hide() }
+                val k = "${other.id}|$top|app"
+                if (k != shownKey) { trace("gezeigt: App-Icon · $top auf #${other.id}"); hideArt(); showApp(svc, Displays.wmFor(svc, other.id), k, top, android.view.Display.DEFAULT_DISPLAY) }
+                return
+            }
             else -> { trace("nichts: kein Spiel allein vorne"); return hide() }
         }
         // the emulator's own menus (by its screen in front): icon and name at once, no game
@@ -753,7 +760,8 @@ object CocoonArt {
                 }
             }
         }, blp())
-        bar.addView(button("⌂", t("Home", "Home")) { dismissedKey = key; hideArt(); tick(svc) }, blp())
+        // like the Home key: the launcher in its normal view (to start another app on this screen too)
+        bar.addView(button("⌂", t("Launcher", "Launcher")) { hideArt(); svc.perform(Action.HOME) }, blp())
         bar.addView(button("✚", t("Tasten", "Buttons")) {
             // like the game info: a card over everything, each shortcut with its glyphs, its name and a word on what it does
             showSheet("keys") {
@@ -949,22 +957,77 @@ object CocoonArt {
     }
 
     /** The emulator is in its own menus (no game): black, its icon and name in the middle, nothing else (like WatermelonDS does it). */
-    private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String, gameDisplay: Int) {
-        // the app's own background (light, dark or black), as last seen; looked at again below
-        val bg0 = (if (pkg.startsWith("org.azahar_emu")) bgOf[pkg] else null) ?: 0xFF000000.toInt()
-        val root = FrameLayout(svc).apply { setBackgroundColor(bg0); isClickable = true }  // taps stay here (Cocoon lies under it)
-        val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
-            col.addView(ImageView(svc).apply { setImageDrawable(ic) }, android.widget.LinearLayout.LayoutParams(svc.dp(128), svc.dp(128)))
-        }
-        col.addView(android.widget.TextView(svc).apply {
-            text = Apps.label(svc, pkg); textSize = 26f; setTextColor(textOn(bg0)); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setPadding(0, svc.dp(16), 0, 0)
+    /** The companion's launcher button: like the Home key, the launcher in its normal view. */
+    fun launcherButton(svc: HugminnService, pal: Palette): View = android.widget.LinearLayout(svc).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val px = svc.prefs.uiStyle == UiStyle.PIXEL
+        background = Look.shape(svc, px, pal.primary, svc.dp(20).toFloat())
+        setPadding(svc.dp(14), 0, svc.dp(16), 0)
+        addView(android.widget.TextView(svc).apply {
+            text = "⌂  " + t("Launcher", "Launcher"); textSize = 14f; setTextColor(pal.onPrimary); typeface = Look.font(svc, px, true)
         })
-        val name = col.getChildAt(col.childCount - 1) as android.widget.TextView
-        recolor = { c -> if (view === root) { root.setBackgroundColor(c); name.setTextColor(textOn(c)) } }
-        refreshColour(svc, pkg)
-        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        isClickable = true
+        setOnClickListener { CocoonArt.hide(); svc.perform(Action.HOME) }
+    }
+
+    /**
+     * An app (or an emulator in its menus, or a two-screen app without a game) on the other screen: in the
+     * companion's look – header, the app's icon and name, below App info and the launcher button.
+     */
+    private fun showApp(svc: HugminnService, ctx: WindowManager, key: String, pkg: String, gameDisplay: Int) {
+        val pal = Palette(svc)
+        val px = svc.prefs.uiStyle == UiStyle.PIXEL
+        val face = Look.font(svc, px, false)
+        val bold = Look.font(svc, px, true)
+        fun label(s: String, sp: Float, c: Int, b: Boolean = false) = android.widget.TextView(svc).apply {
+            text = s; textSize = sp; setTextColor(c); typeface = if (b) bold else face; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val onGround = if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant
+        val root = FrameLayout(svc).apply { background = Look.ground(svc, pal); isClickable = true }  // taps stay here (the launcher lies under it)
+        // header like the switcher's: "Muninn · Begleiter", battery and clock
+        val head = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(24), svc.dp(12), svc.dp(24), 0) }
+        head.addView(label("Muninn", 18f, 0xFF2F7DF0.toInt(), true))
+        head.addView(label("  ·  " + t("Begleiter", "Companion"), 14f, onGround), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        svc.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it >= 0 }?.let {
+            head.addView(label("$it %", 13f, onGround).apply { setPadding(0, 0, svc.dp(12), 0) })
+        }
+        head.addView(android.widget.TextClock(svc).apply { format24Hour = "HH:mm"; format12Hour = "h:mm"; textSize = 15f; setTextColor(pal.onSurface); typeface = bold })
+        root.addView(head, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        // the app: its icon on a card, the name below
+        val col = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val card = FrameLayout(svc).apply {
+            background = Look.shape(svc, px, pal.tile, svc.dp(26).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
+        }
+        runCatching { svc.packageManager.getApplicationIcon(pkg) }.getOrNull()?.let { ic ->
+            card.addView(ImageView(svc).apply { setImageDrawable(ic) }, FrameLayout.LayoutParams(svc.dp(96), svc.dp(96), Gravity.CENTER))
+        }
+        col.addView(card, android.widget.LinearLayout.LayoutParams(svc.dp(150), svc.dp(150)))
+        col.addView(label(Apps.label(svc, pkg), 22f, pal.onSurface, true).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(14), 0, 0) })
+        col.addView(label(if (Apps.typeOf(pkg) != AppType.APP) t("Menü des Emulators", "The emulator's menu") else t("läuft auf dem anderen Bildschirm", "runs on the other screen"),
+            13f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(4), 0, 0) })
+        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(20), svc.dp(50), svc.dp(20), svc.dp(70)) })
+        // below: App info on the left, the launcher button on the right
+        val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(android.widget.TextView(svc).apply {
+            text = "ⓘ  " + t("App-Info", "App info"); textSize = 14f; setTextColor(pal.onSurface); typeface = face
+            background = Look.shape(svc, px, pal.tile, svc.dp(20).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(14), 0, svc.dp(16), 0)
+            isClickable = true
+            setOnClickListener {
+                svc.startApp(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)))
+        bar.addView(View(svc), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+        bar.addView(launcherButton(svc, pal), android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)))
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(40), Gravity.BOTTOM).apply { setMargins(svc.dp(18), 0, svc.dp(18), svc.dp(16)) })
+        // the shade on top: falls after the chosen time, a tap lifts it
+        val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
+        root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        shade = sh
+        dimStep = 0; dimDown = true
+        sh.setOnClickListener { wake(svc) }
+        wake(svc)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

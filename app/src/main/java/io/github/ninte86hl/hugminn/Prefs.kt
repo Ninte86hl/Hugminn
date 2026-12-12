@@ -474,6 +474,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getInt("cocoonShadeAfter", 60)
         set(v) = p.edit().putInt("cocoonShadeAfter", v).apply()
 
+    /** Two screens: an app on one screen – the other shows its icon (with the launcher button). */
+    var companionApps: Boolean
+        get() = p.getBoolean("companionApps", true)
+        set(v) = p.edit().putBoolean("companionApps", v).apply()
+
     /** Two screens: the unused screen while a game runs – 0 as it is, 1 dimmed with artwork, 2 only dimmed. */
     var cocoonDim: Int
         get() = p.getInt("cocoonDim", 0)

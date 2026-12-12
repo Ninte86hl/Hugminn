@@ -970,6 +970,9 @@ class HugminnService : AccessibilityService() {
         }
     }
 
+    /** The media companion is on the second screen. */
+    fun mediaShowing() = dualMedia?.showing == true
+
     /** The Control Center or a switcher is open. */
     fun overlayBusy() = controlCenterOpen() || anySwitcherOpen
 
