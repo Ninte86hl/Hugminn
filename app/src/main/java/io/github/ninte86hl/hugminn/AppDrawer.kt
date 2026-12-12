@@ -44,6 +44,9 @@ object AppDrawer {
     }
     private fun listView(svc: HugminnService) = svc.getSharedPreferences("drawer", 0).getBoolean("list", false)
     private fun setListView(svc: HugminnService, on: Boolean) = svc.getSharedPreferences("drawer", 0).edit().putBoolean("list", on).apply()
+    /** The view, like the switcher's: 0 grid, 1 list, 2 carousel, 3 cover flow (Select goes round). */
+    private fun viewMode(svc: HugminnService): Int = svc.getSharedPreferences("drawer", 0).let { p -> p.getInt("view", if (p.getBoolean("list", false)) 1 else 0) }
+    private fun nextView(svc: HugminnService) = svc.getSharedPreferences("drawer", 0).edit().putInt("view", (viewMode(svc) + 1) % 4).apply()
 
     /** A short click under the finger (touch feedback); stronger for pinning. */
     private fun buzz(svc: HugminnService, strong: Boolean = false) = runCatching {
@@ -193,11 +196,11 @@ object AppDrawer {
                     return true
                 }
                 when (code) {
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> findFocus()?.performClick()
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> findFocus().let { f -> if (f is AppStrip) f.open() else f?.performClick() }
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> back(svc)
                     KeyEvent.KEYCODE_BUTTON_L1 -> { tab = (tab + 4) % 5; refresh?.invoke(true) }
                     KeyEvent.KEYCODE_BUTTON_R1 -> { tab = (tab + 1) % 5; refresh?.invoke(true) }
-                    KeyEvent.KEYCODE_BUTTON_SELECT -> { setListView(svc, !listView(svc)); refresh?.invoke(true) }
+                    KeyEvent.KEYCODE_BUTTON_SELECT -> { nextView(svc); refresh?.invoke(true) }
                 }
                 return true
             }
@@ -292,7 +295,7 @@ object AppDrawer {
         root.addView(HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(tabs) })
 
         val list = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(svc).apply { isVerticalScrollBarEnabled = false; addView(list) }
+        val scroll = ScrollView(svc).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // below: only the button hints with the user's glyphs, like the switcher's – each can be tapped as well
@@ -306,7 +309,7 @@ object AppDrawer {
         hint(listOf(KeyEvent.KEYCODE_BUTTON_A), t("Öffnen", "Open")) { frame.findFocus()?.performClick() ?: first?.requestFocus() }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_B), t("Zurück", "Back")) { back(svc) }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Reiter", "Tabs")) { tab = (tab + 1) % 5; redraw(true) }
-        hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { setListView(svc, !listView(svc)); redraw(true) }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { nextView(svc); redraw(true) }
         bar.gravity = Gravity.CENTER
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -320,11 +323,19 @@ object AppDrawer {
                 v.setTextColor(if (on) pal.onPrimary else onGround); v.typeface = if (on) bold else face
                 v.background = if (on) Look.shape(svc, px, pal.primary, svc.dp(14).toFloat()) else null
             }
-            val asList = listView(svc)
+            val mode = viewMode(svc)
+            val asList = mode == 1
             val keep = scroll.scrollY
             list.removeAllViews()
             val shown = if (tab == ALL) apps else apps.filter { it.cat == tab }
             if (shown.isEmpty()) list.addView(label(t("Keine Apps in dieser Kategorie", "No apps in this category"), 13f, onGround).apply { setPadding(0, svc.dp(16), 0, 0) })
+            else if (mode >= 2) {
+                // carousel / cover flow: one strip filling the room
+                val strip = AppStrip(svc, pal, mode == 3, shown.map { it.icon }, shown.map { it.label }, 0, onOpen = { i -> buzz(svc); start(shown[i]) }, onMove = {})
+                strip.setOnFocusChangeListener { _, _ -> }
+                list.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                first = strip
+            }
             else if (asList) shown.forEach { a ->
                 list.addView(LinearLayout(svc).apply {
                     gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(4), svc.dp(6), svc.dp(4), svc.dp(6))
