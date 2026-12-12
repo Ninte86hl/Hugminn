@@ -265,8 +265,14 @@ class HugminnService : AccessibilityService() {
                 if (i.action == RaGuard.ACTION_PARKED) { Thread { LaunchGuard.askParked(this@HugminnService, pkg, i.getStringExtra("rom")?.ifBlank { null }) }.start(); return }
                 val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
                 // stage 2: the question (A changes, B / Home keep the old game, which RetroArch never left)
-                if (rom.isNullOrBlank() || core.isNullOrBlank()) Glyphs.note("aufpasser: Nein, aber Spiel/Core fehlt (rom=$rom core=$core)")
-                else Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
+                if (rom.isNullOrBlank()) Glyphs.note("aufpasser: Nein, aber Spiel fehlt (core=$core)")
+                else if (!core.isNullOrBlank()) Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
+                // ES-DE's start script knows no core: from ES-DE's log once written, else RetroArch's own history
+                else Thread {
+                    val found = LaunchGuard.esdeCore(this@HugminnService, rom)
+                    if (found != null) LaunchGuard.askGuarded(this@HugminnService, pkg, rom, found, title)
+                    else { Glyphs.note("aufpasser: Core für $rom nicht gefunden – Hinweis statt Wechsel"); LaunchGuard.askStuck(this@HugminnService, pkg, RetroArch.lastContent(pkg)) }
+                }.start()
             }
         }
         val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED); addAction(RaGuard.ACTION_STUCK) }

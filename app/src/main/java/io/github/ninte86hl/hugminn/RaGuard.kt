@@ -194,7 +194,8 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             val next = c.rom
             val cur = raCurrent(pkg)
             if (cur != null && cur.substringAfterLast('/') == next.substringAfterLast('/')) { log("  → ja: gleiches Spiel ($cur)"); return true }
-            if (c.core == null) { log("  → ja: Core nicht lesbar (Hugminn könnte nicht übernehmen)"); return true }
+            // ES-DE's script knows no core: Hugminn finds it before starting the game (ES-DE's log, RetroArch's history)
+            if (c.core == null && c.from != "ES-DE") { log("  → ja: Core nicht lesbar (Hugminn könnte nicht übernehmen)"); return true }
             handled = c.stamp
             log("  → NEIN: RetroArch hat ${cur ?: "ein Spiel"} geladen, ${c.from} will $next (${c.core})")
             Thread { runCatching {
@@ -224,7 +225,23 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             .map { File(it, "ES-DE/logs/es_log.txt") }.filter { it.exists() }
 
     /** The newest fresh game start of a launcher Hugminn can read (Cocoon, ES-DE), or null. */
-    private fun launcherLast(): CocoonStart? = listOfNotNull(
+    /** ES-DE's start script (EsdeScript): time, game file, name, system – written right before ES-DE starts the game. */
+    private fun esdeScriptLast(): CocoonStart? {
+        val f = esdeLogs.map { File(it.parentFile, "hugminn_game_start.txt") }.filter { it.exists() }.maxByOrNull { it.lastModified() } ?: return null
+        val l = f.readLines()
+        val at = l.getOrNull(0)?.trim()?.toLongOrNull() ?: return null
+        val age = System.currentTimeMillis() / 1000 - at
+        if (age > 15 || age < -5) { esdeWhy = "Skript: letzter Start vor $age s"; return null }
+        val rom = l.getOrNull(1)?.trim()?.trim('"')?.ifBlank { null } ?: return null
+        val stamp = "esde-skript $at $rom"
+        if (stamp == handled) return CocoonStart("", null, null, stamp, "ES-DE")
+        // the core is in ES-DE's own log once it is written (a moment later) – Hugminn looks it up when needed
+        val core = runCatching { esdeLast() }.getOrNull()?.takeIf { it.rom.substringAfterLast('/') == rom.substringAfterLast('/') }?.core
+        esdeWhy = "Skript gelesen: ${l.getOrNull(2)}"
+        return CocoonStart(rom, core, l.getOrNull(2)?.trim()?.ifBlank { null }, stamp, "ES-DE")
+    }
+
+    private fun launcherLast(): CocoonStart? = runCatching { esdeScriptLast() }.getOrNull() ?: listOfNotNull(
         runCatching { cocoonLast() }.getOrNull()?.let { it to (cocoonLogs.maxOfOrNull { f -> f.lastModified() } ?: 0L) },
         runCatching { esdeLast() }.getOrNull()?.let { it to System.currentTimeMillis() },
     ).maxByOrNull { it.second }?.first

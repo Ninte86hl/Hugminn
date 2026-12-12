@@ -1176,6 +1176,13 @@ class MainActivity : Activity() {
             t("Prüft alles, was Hugminn auf diesem Gerät braucht (Root-Dienst, Bildschirme, LEDs, Lüfter, Tasten), und erstellt einen Bericht für die Unterstützung neuer Geräte.",
                 "Checks everything Hugminn needs on this device (root service, screens, LEDs, fan, buttons) and makes a report for supporting new devices."),
             value = t("Starten", "Start")) { startActivity(Intent(this, DeviceTestActivity::class.java)) }
+        // test builds: ES-DE's start script (ES-DE writes its log too late for the Aufpasser)
+        if (dbg != null) link(dbg, t("ES-DE-Skript einrichten", "Set up the ES-DE script"),
+            t("Legt ein kleines Startskript in den ES-DE-Ordner. Damit erkennt Hugminn sofort, welches Spiel ES-DE startet. In ES-DE muss „Custom Event Scripts“ an sein.",
+                "Puts a small start script into the ES-DE folder, so Hugminn knows at once which game ES-DE starts. ES-DE needs “Custom Event Scripts” on."),
+            value = t("Einrichten", "Set up")) {
+            Thread { val r = EsdeScript.install(); runOnUiThread { android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_LONG).show() } }.start()
+        }
         note(a, tr("In der nordischen Sage hat Odin zwei Raben: Huginn (Gedanke) und Muninn (Erinnerung). ") +
             tr("Hugminn vereint beide: das Control Center denkt für dich mit, der Game Switcher merkt sich deine Spiele."))
 

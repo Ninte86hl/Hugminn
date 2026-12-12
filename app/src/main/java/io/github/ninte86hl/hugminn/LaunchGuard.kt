@@ -516,6 +516,25 @@ object LaunchGuard {
     @Volatile private var guarded = false
 
     /** The Aufpasser said no to Cocoon's start of [rom] while RetroArch has another game: ask (the old game is untouched). */
+    /**
+     * The core ES-DE starts [rom] with: its log (written a moment after the start – looked at for up to 4 s),
+     * after 1 s also RetroArch's own history (the core it last ran the game with). Root calls: off the main thread.
+     */
+    fun esdeCore(svc: HugminnService, rom: String): String? {
+        val name = rom.substringAfterLast('/')
+        val pkg = RetroArch.installed(svc)
+        repeat(40) { i ->
+            val out = Root.execLong("f=${'$'}(ls -t /storage/*/ES-DE/logs/es_log.txt /storage/emulated/0/ES-DE/logs/es_log.txt 2>/dev/null | head -n 1); " +
+                "tail -c 20000 \"${'$'}f\" 2>/dev/null | grep -E 'Launching game|Extra value: .*_libretro|%ROM% expanded' | tail -n 6", 3_000).orEmpty()
+            // the last start's lines: its core belongs to this game if its file is the same
+            val block = out.substringAfterLast("Launching game")
+            if (block.contains(name)) Regex("""/([^/]+)_libretro""").find(block)?.groupValues?.get(1)?.let { Glyphs.note("aufpasser: Core aus ES-DE-Log nach ${i * 100} ms: $it"); return it }
+            if (i == 10) pkg?.let { p -> RetroArch.coreFromHistory(p, rom) }?.let { Glyphs.note("aufpasser: Core aus RetroArchs Verlauf: $it"); return it }
+            Thread.sleep(100)
+        }
+        return null
+    }
+
     fun askGuarded(svc: HugminnService, pkg: String, rom: String, core: String, title: String?) {
         if (view != null) return
         val old = GameTitle.titles[pkg] ?: RetroArch.lastContent(pkg)?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
