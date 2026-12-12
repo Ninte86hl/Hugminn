@@ -433,6 +433,8 @@ class HugminnService : AccessibilityService() {
             CocoonArt.themeMaybeChanged(this, event.packageName.toString())
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             dualMedia?.kick()
+            // a game paused for the app list: on again once its screen has the focus
+            runCatching { AppDrawer.checkResume(this) }
             ui.removeCallbacks(focusFollow)
             ui.postDelayed(focusFollow, 700)
             // the companion on the free screen follows at once (show and hide), not only with the next tick

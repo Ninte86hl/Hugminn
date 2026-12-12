@@ -187,7 +187,12 @@ rm -f /data/local/tmp/hugminn-ra.cfg
         if (combo.isEmpty() || !combo.all { it in BTN }) { Glyphs.note("taste $what: kein passendes Kürzel (${Hotkeys.text(combo)})"); return false }
         val node = nodeFor(padName())?.takeIf { it.startsWith("/dev/input/") } ?: run { Glyphs.note("taste $what: kein Controller"); return false }
         val focused = Displays.focusedNow()
-        if (focused != display) { Displays.focusTo(display); Thread.sleep(250) }
+        // the keys go to the screen with the focus: moved there first, and waited for (up to 1 s)
+        if (focused != display) {
+            Displays.focusTo(display)
+            for (i in 0 until 10) { Thread.sleep(100); if (Displays.focusedNow() == display) break }
+            Thread.sleep(120)
+        }
         val codes = combo.map { BTN.getValue(it) }
         injecting = true
         try {

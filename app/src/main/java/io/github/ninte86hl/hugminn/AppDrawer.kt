@@ -69,23 +69,47 @@ object AppDrawer {
             }.sortedBy { it.label.lowercase() }
     }
 
-    /** The game paused with its own shortcut when the list opened (resumed when it closes). */
+    /** The game paused with its own shortcut when the list opened: resumed once its screen has the focus again. */
     @Volatile private var pausedPkg: String? = null
+    @Volatile private var resuming = false
 
     /** The game on the top screen: paused with the emulator's pause shortcut (before the list takes the buttons). */
     private fun pauseTop(svc: HugminnService) {
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
         if (Apps.typeOf(top) == AppType.APP) return
         val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
-        if (RetroArch.pressCombo(svc, combo, android.view.Display.DEFAULT_DISPLAY, "Pause")) pausedPkg = top
+        if (RetroArch.pressCombo(svc, combo, android.view.Display.DEFAULT_DISPLAY, "Pause")) {
+            pausedPkg = top
+            // Hugminn's own pause sign, as for a pause pressed by hand
+            svc.ui.post { runCatching { ShortcutFeedback.act(svc, top, Hotkeys.Act.PAUSE) } }
+        }
     }
 
-    /** Resumes the game paused by [pauseTop] if it is still on top (the same toggle again). */
-    private fun resumeTop(svc: HugminnService) {
+    /** The top screen's app window has the focus (no root: the accessibility window list). */
+    private fun topHasFocus(svc: HugminnService): Boolean = runCatching {
+        val w = svc.windowsOnAllDisplays.get(android.view.Display.DEFAULT_DISPLAY)?.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        w != null && (w.isFocused || w.isActive)
+    }.getOrDefault(false)
+
+    /**
+     * After the list (closed, an app started below, Home …): the paused game goes on as soon as it is in front
+     * on the top screen with the focus. Called with every window change (companion tick).
+     */
+    fun checkResume(svc: HugminnService) {
         val p = pausedPkg ?: return
-        pausedPkg = null
-        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != p) return
-        Thread { runCatching { RetroArch.pressCombo(svc, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), android.view.Display.DEFAULT_DISPLAY, "Weiter") } }.start()
+        if (isOpen || resuming) return
+        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != p || !topHasFocus(svc)) return
+        resuming = true
+        Thread {
+            try {
+                // the focus really on top (the list's screen may still hold it a moment)
+                if (Displays.focusedNow() != android.view.Display.DEFAULT_DISPLAY) return@Thread
+                if (RetroArch.pressCombo(svc, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), android.view.Display.DEFAULT_DISPLAY, "Weiter")) {
+                    pausedPkg = null
+                    svc.ui.post { runCatching { ShortcutFeedback.act(svc, p, Hotkeys.Act.PAUSE) } }
+                }
+            } finally { resuming = false }
+        }.start()
     }
 
     fun open(svc: HugminnService, display: Int) {
@@ -100,7 +124,6 @@ object AppDrawer {
     }
 
     fun close() {
-        pausedPkg = null
         isOpen = false
         refresh = null
         val v = view ?: return
@@ -111,14 +134,15 @@ object AppDrawer {
 
     /** Back to the companion; the buttons go back to the app on the top screen. */
     private fun back(svc: HugminnService) {
-        val p = pausedPkg
         close()
-        pausedPkg = p
-        resumeTop(svc)
         runCatching { CocoonArt.refresh(svc) }
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
         val task = svc.taskOf(top)
         if (task > 0) runCatching { svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0) }
+        // the buttons back to the game; it goes on once the focus is there
+        Thread { runCatching { if (Displays.focusedNow() != android.view.Display.DEFAULT_DISPLAY) Displays.focusTo(android.view.Display.DEFAULT_DISPLAY) } }.start()
+        svc.ui.postDelayed({ checkResume(svc) }, 500)
+        svc.ui.postDelayed({ checkResume(svc) }, 1200)
     }
 
     private fun build(svc: HugminnService, display: Int) {
@@ -198,7 +222,7 @@ object AppDrawer {
             val r = runCatching { svc.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()) }
             Glyphs.note("apps: ${a.pkg} auf #$display · ${r.exceptionOrNull() ?: "ok"}")
             if (r.isFailure) Notice.show(svc, t("${a.label} startet nicht auf diesem Bildschirm", "${a.label} won't start on this screen"), corner = true)
-            else { val p = pausedPkg; close(); pausedPkg = p; resumeTop(svc) }
+            else close()  // the game stays paused until its screen has the focus again
         }
         fun pinMark(size: Int) = FrameLayout(svc).apply {
             background = Look.shape(svc, px, 0xCC000000.toInt(), svc.dp(size / 2 + 2).toFloat())
