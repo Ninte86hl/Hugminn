@@ -203,9 +203,6 @@ class DualMedia(private val svc: HugminnService) {
                 }
             }
             v.addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            // like Home: the launcher in its normal view (to start another app on this screen)
-            v.addView(CocoonArt.launcherButton(svc, Palette(svc)), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, svc.dp(40), Gravity.TOP or Gravity.END)
-                .apply { setMargins(0, svc.dp(10), svc.dp(14), 0) })
             v.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -325,6 +322,8 @@ class DualMedia(private val svc: HugminnService) {
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             setOnClickListener { buzz(); svc.ui.postDelayed({ setDark(true) }, 120) }
         }, LinearLayout.LayoutParams(svc.dp(40), svc.dp(40)))
+        // the companion's button for the free screen (launcher view or app list), last in the row like elsewhere
+        head.addView(CocoonArt.launcherButton(svc, pal), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)).apply { marginStart = svc.dp(10) })
         v.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // the picture takes what room is left, so everything below always fits
