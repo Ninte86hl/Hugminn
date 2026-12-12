@@ -124,7 +124,7 @@ object AppDrawer {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 val code = Glyphs.logical(e.keyCode)
                 // nothing chosen yet (after a touch): the first press of the D-pad or stick picks the first app
-                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> (p as? android.view.ViewGroup)?.focusables(View.FOCUS_DOWN)?.firstOrNull() } ?: first)?.requestFocus(); return true }
+                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocus(); return true }
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
                     KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X)
                 if (!mine) return super.dispatchKeyEvent(e)
