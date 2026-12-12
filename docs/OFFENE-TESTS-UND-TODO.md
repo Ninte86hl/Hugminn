@@ -1,0 +1,122 @@
+# Hugminn – Offene Tests und To-do
+
+Stand: **test.674** (versionCode 1003), 12.12.2026. Release 1 = 1.15.0 „Optik & Bedienung“, Release 2 = Dual Screen – **beide gehen gemeinsam raus, wenn Dual Screen reibungslos läuft.**
+
+Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
+
+## Release 1 (1.15.0)
+
+### RetroArch-Spielwechsel und Aufpasser
+- [x] Pocket 6, Cocoon: anderes Spiel → Wechselfrage (A wechselt, B bleibt)
+- [x] Pocket 6, ES-DE (mit Startskript): Wechselfrage mit beiden Spielbildern, Wechsel mit richtigem Core (test.652/653)
+- [x] RetroArch als App mit Spiel → „RetroArch läuft schon“ (Pocket 6, auch unter ES-DE)
+- [x] Notfallweg bei unbekanntem Launcher (Pocket 6, ES-DE ohne Skript)
+- [x] Aufpasser läuft nach Launcher-Wechsel weiter („Aufpasser: 1“)
+- [x] Trägheit behoben (Pocket 6)
+- [ ] Wechselfrage ohne Abdunkeln (test.645) auf 4:3 ansehen
+- [ ] Home in der Wechselfrage → Launcher
+
+### Game Switcher (Muninn)
+- [x] Zwei Kategorien (Spiele/Apps), öffnet immer mit Spielen (test.656)
+- [x] Namen nur an der gewählten Karte
+- [x] Pin unten rechts, pro Spiel (test.658)
+- [x] Spiele aus ES-DE und anderen Launchern im Verlauf, inaktive Karten starten mit richtigem Spiel und Core
+- [x] „(AArch64)“ ausgeblendet
+- [ ] Vier Ansichten mit Select (bleibt gespeichert) auf 4:3
+- [ ] Emulator ohne Spiel zeigt „bereit“ (unter Apps)
+- [ ] Nord beendet / entfernt, West öffnet Optionen
+
+### Launcher
+- [x] Assistent Schritt „Welchen Launcher benutzt du?“ (Pocket 6)
+- [x] System → Launcher, „Launcher prüfen“, „Melden“ öffnet GitHub-Issue
+- [x] Test-Updater funktioniert wieder (ab test.649)
+- [ ] Assistent zeigt „Skript eingerichtet ✓“ (test.655)
+
+### Emulator-Kürzel
+- [ ] Acht Kürzel in jedem unterstützten Emulator (Speichern, Laden, Beenden, Pause, Neustart, Menü, FPS, Vorspulen)
+- [ ] Pause über Standbild bei DuckStation, NetherSX2, ARMSX, melonDS
+- [ ] „Emulator-Einstellungen zurückholen“ stellt Sicherungen wieder her
+
+### Control Center, Einstellungen, Sonstiges
+- [ ] Neue CC-Elemente, Benachrichtigungsseite, Lüfterkurve mit zehn Punkten
+- [ ] Einstellungen: sieben Bereiche plus „Debugging“ (nur Testversion), auf 4:3 nur Symbole
+- [ ] Externer Bildschirm: Auflösung und Bildrate wählbar
+- [ ] Select + Start führt zurück in die Spieleliste des Launchers
+
+## Release 2 (Dual Screen) – Testgerät Pocket Duo
+
+### Companion
+- [x] Artwork erscheint sofort (Cocoon-Start, Hugminn-Wechsel), kein Springen aufs Menü-Icon (test.660)
+- [x] App-Companion im Companion-Stil (test.661)
+- [x] Knopf „Launcher“ (Cocoon) öffnet nur die untere Ansicht, Spiel läuft weiter
+- [x] Medien-Companion: Knopf in der Kopfzeile (test.663)
+- [ ] melonDS/Azahar im Menü → App-Ansicht „Menü des Emulators“; im Spiel nichts
+- [ ] Companion kehrt nach Schließen der unteren App zurück
+- [ ] Einstellungen unter „Companion & Medien“ (Anordnung, Artwork, Helligkeit, Spielzeit, Dunkel nach, Apps auf einem Bildschirm, Knopf auf dem freien Bildschirm)
+
+### App-Liste
+- [x] Kategorien, vier Ansichten (Raster, Liste, Karussell, Coverflow), kein Flackern (test.673)
+- [x] Vibration bei Touch
+- [x] Spiel pausiert beim Öffnen, „⏸ Pause“; weiter nach B / wenn oben wieder Fokus (test.669)
+- [ ] Steuerkreuz sofort nach dem Öffnen (ohne Kategoriewechsel) – zuletzt gemeldet: erst nach Kategoriewechsel; seit test.667 als Achse abgefangen, Bestätigung steht aus
+- [ ] Schließt bei Home
+- [ ] Feedback-Knopf bleibt erreichbar
+
+### Offen auf Dual Screen
+- [ ] Switcher und CC als Einheit über beide Bildschirme
+- [ ] Companion folgt dem Spiel, wenn es auf den anderen Bildschirm verschoben wird
+- [ ] Spiel unten und Launcher oben → Companion oben
+- [ ] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm
+- [ ] Wechselfrage auf beiden Bildschirmen (Duo)
+
+## Geräte
+
+| Gerät | Bildschirm | Offen |
+| --- | --- | --- |
+| Retroid Pocket 6 | 16:9 | Wechselfrage 4:3-Test entfällt; sonst Release-1-Punkte oben |
+| Retroid Pocket Duo | 16:9 oben, 4:3 unten | Dual-Screen-Punkte oben |
+| AYN Thor | 16:9 oben, 4:3 unten | Punkt 5 (Home → Launcher), Punkt 6 (A → Companion zeigt neues Spiel) |
+| AYN Odin 2 | 16:9 | Spielwechsel und Aufpasser |
+| Retroid Pocket Classic | 4:3 | Wechselfrage mit zweizeiligen Namen; Home-Taste (einmal Launcher, doppelt Switcher, lang CC) mit Aufpasser |
+
+## Launcher
+
+Testablauf je Launcher: als Standard einstellen → RetroArch-Spiel starten → Home → anderes RetroArch-Spiel starten → Home → RetroArch-App öffnen → Feedback. Danach „Launcher prüfen“ → „Melden“.
+
+| Launcher | Stand |
+| --- | --- |
+| Cocoon | ✅ Unterstützt |
+| ES-DE | ✅ Unterstützt (mit Startskript) |
+| Pegasus, Daijishō, iiSU, Argosy, Console Launcher, NeoStation, Cannoli, Wave, ZNeko, RetroHrai, SLOT. | 🟡 Grundunterstützung, nicht getestet |
+
+Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstützung“ / „Launcher Support“ liegen auf `next`.
+
+## To-do
+
+### Als Nächstes
+- „Bildschirme pro App“ (Ein/Zwei Bildschirme je App, DS/3DS voreingestellt, Filter, Suche) + Schnellweg im Switcher-Optionsmenü; ersetzt `dualPrefixes`
+- Dual Screen: Switcher + CC als Einheit, Companion-Verhalten bei Bildschirmwechsel
+
+### Einstellungsmenü verschlanken (Rest)
+- Tasten: Reaktionszeit „Eigene“ und „Eigene Meldungen“ unter „Seltener“; Emulator-Zeilen zu „Kürzel eines Emulators ansehen“
+- Design: Hintergrund-Zeile als Frage (Android-Hintergrund übernehmen, Eigenes Bild, Einfarbig)
+- CC: Spiel pausieren nur An/Aus mit Hinweis; LED-App zu Leistung & Lüfter, nur wenn installiert
+- Leistung & Lüfter: „Im Launcher“ in einer Zeile; neue Profil-Ansicht mit „Profil anlegen“ (Launcher-Wahl ist schon unter System)
+- Medien- und ROM-Ordner in den Einrichtungsassistenten
+- Funktionstest in den Einrichtungsassistenten; Geräteanalyse getrennt in Debugging
+
+### Release 2 – Ideen
+- Medien-Companion angleichen (zwei Anordnungen, Dimmen, YouTube-Suche, Zufall/Wiederholen)
+- Spiele-Companion: „Komplettlösung auf YouTube“ (Spielname + System + walkthrough)
+
+### Effizienz
+- Empfänger sauber abmelden, Bilder kleiner laden, LED-Farbe nur bei Spielwechsel
+- takeOver entfernen, `Displays.snapshot` nur in Testversion, Aufpasser und Root-Helfer zusammenlegen
+
+### Geparkt
+- Pause geht nach B in der Wechselfrage verloren
+- RetroArch-Netzwerkbefehle bleiben nicht gespeichert
+- Cocoon Enhanced Device Access kollidiert mit der Pause
+- Artwork-Fehler bei ARMSX1 und Eden
+- RetroArch beendet sich gelegentlich ~1 s nach Wechsel (bsnes_hd_beta, 12.12. 03:37/03:38) – bei Wiederholung Absturzdaten erfassen
+- Spiel pausieren bei jedem Fokuswechsel (Duo): mit RetroArch nicht machbar (Fokus pro Bildschirm, virtuelle Tasten ignoriert)
