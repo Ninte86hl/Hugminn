@@ -590,7 +590,10 @@ object LaunchGuard {
         """.trimIndent() + "\n") ?: return "NOROOT"
         // the APK path from Android directly (pm path in the shell costs a second)
         val apk = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).sourceDir }.getOrNull() ?: ""
-        return Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)} ${Root.quote(apk)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
+        val r = Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)} ${Root.quote(apk)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
+        // a game Hugminn started itself (game change, switcher): into the switcher's history right away
+        if (r == "OK") History.started(svc, pkg, rom, core)
+        return r
     }
 
     /** The question's window turns into a plain cover with [text]: no buttons, no keys (they go on to RetroArch). */

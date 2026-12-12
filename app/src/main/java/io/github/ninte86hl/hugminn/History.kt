@@ -92,6 +92,16 @@ object History {
         save(ctx, listOf(e.copy(at = System.currentTimeMillis())) + list.filter { it !== e })
     }
 
+    /** A game started (by Hugminn or seen in RetroArch): to the top – an entry of the same file is kept, else a new one. */
+    @Synchronized fun started(ctx: Context, pkg: String, rom: String, core: String?) {
+        val name = rom.substringAfterLast('/')
+        val known = all(ctx).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
+        if (known != null) { known.rom?.let { touchGame(ctx, it) }; return }
+        val title = GameTitle.fromPath(rom) ?: name.substringBeforeLast('.')
+        addGame(ctx, Entry(pkg, rom, title, core))
+        Glyphs.note("verlauf: Spiel aufgenommen: $title")
+    }
+
     /**
      * RetroArch leaves the front with a game loaded (any launcher – ES-DE, Pegasus & co. – or RetroArch's own menu):
      * its game from RetroArch's own history becomes a card too, with the core so Hugminn can start it again.
@@ -101,11 +111,8 @@ object History {
         if (!RetroArch.isRa(pkg) || !GameTitle.raCore(pkg)) return@runCatching
         val rom = RetroArch.lastContent(pkg) ?: return@runCatching
         val name = rom.substringAfterLast('/')
-        val known = all(svc).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
-        if (known != null) { known.rom?.let { touchGame(svc, it) }; return@runCatching }
-        val title = GameTitle.fromPath(rom) ?: name.substringBeforeLast('.')
-        addGame(svc, Entry(pkg, rom, title, RetroArch.coreFromHistory(pkg, rom)))
-        Glyphs.note("verlauf: RetroArch-Spiel aufgenommen: $title")
+        if (all(svc).any { it.isGame && it.rom?.substringAfterLast('/') == name }) { started(svc, pkg, rom, null); return@runCatching }
+        started(svc, pkg, rom, RetroArch.coreFromHistory(pkg, rom))
     }.onFailure { Glyphs.note("verlauf: RetroArch-Spiel nicht lesbar: $it") }
 
     @Synchronized fun remove(ctx: Context, e: Entry) = save(ctx, all(ctx).filter { it.key() != e.key() })
