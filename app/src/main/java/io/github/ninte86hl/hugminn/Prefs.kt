@@ -229,10 +229,16 @@ class Prefs(private val ctx: Context) {
     }
 
     fun forgetOld() {
-        p.edit().remove("githubToken").remove("pixelNf").apply()
+        // a release keeps no feedback token (only test builds upload)
+        p.edit().apply { if (!BuildConfig.BETA) remove("githubToken") }.remove("pixelNf").apply()
         // Liquid Glass was a colour scheme in early 1.13 tests and became a style of its own
         if (p.getString("theme", null) == "GLASS") p.edit().putString("theme", Theme.DARK.name).putString("uiStyle", UiStyle.GLASS.name).apply()
     }
+
+    /** Test build: GitHub token for uploading feedback to the private repository Hugminn-Feedback. */
+    var githubToken: String?
+        get() = if (BuildConfig.BETA) p.getString("githubToken", null) else null
+        set(v) = p.edit().putString("githubToken", v).apply()
 
     /** Performance/fan profile per app: "pkg=perf|fan;…" (empty part = not set). */
     var appProfiles: String?

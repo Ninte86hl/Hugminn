@@ -15,6 +15,23 @@ android {
         versionName = "1.14.1"
     }
 
+    // Two kinds from one branch: "stable" = release (from main), "beta" = test build (from next) with the
+    // test tools in src/beta (feedback upload, test update). The test version lines carry "// beta".
+    flavorDimensions += "kind"
+    productFlavors {
+        create("stable") {
+            dimension = "kind"
+            buildConfigField("boolean", "BETA", "false")
+        }
+        create("beta") {
+            dimension = "kind"
+            versionCode = 976 // beta
+            versionName = "1.14.1-test.647" // beta
+            buildConfigField("boolean", "BETA", "true")
+        }
+    }
+    buildFeatures { buildConfig = true }
+
     // Release key: only on GitHub (secrets SIGNING_KEYSTORE_B64 / SIGNING_PASSWORD), never in the repository.
     // Local builds without it use the old test key.
     val releaseStore = System.getenv("HUGMINN_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }

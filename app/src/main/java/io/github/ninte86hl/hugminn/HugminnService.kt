@@ -218,7 +218,8 @@ class HugminnService : AccessibilityService() {
         }.start()
         if (Device.autoGrant(this)) Thread {
             Device.ensureWhitelist(this)
-            listOf(
+            listOfNotNull(
+                android.Manifest.permission.POST_NOTIFICATIONS.takeIf { BuildConfig.BETA },
                 android.Manifest.permission.BLUETOOTH_CONNECT,
                 android.Manifest.permission.BLUETOOTH_SCAN,
                 android.Manifest.permission.ACCESS_FINE_LOCATION,
@@ -251,6 +252,8 @@ class HugminnService : AccessibilityService() {
         }
         Thread { runCatching { if (Root.available() && Device.autoGrant(this)) Media.enableListener(this) } }.start()
         Capture.resume(this)
+        // test builds: an error from the last run is sent once (only with a token set)
+        if (BuildConfig.BETA) Thread { runCatching { Feedback.sendErrorLogIfPending(this) } }.start()
         // the Aufpasser said no to Cocoon's start (RetroArch had another game): close RetroArch, start the new game ourselves
         val guardRx = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {
@@ -445,6 +448,9 @@ class HugminnService : AccessibilityService() {
         KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_SYSRQ, KeyEvent.KEYCODE_CAMERA,
     )
 
+    /** Test build: the last key events with their device (to see what an external controller sends). */
+    val keyLog = java.util.ArrayDeque<String>()
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (RetroArch.injecting) return false // Hugminn presses RetroArch's quit hotkey: straight to RetroArch
         if (!WakeDiag.active) return onKeyEventInner(event)
@@ -456,6 +462,11 @@ class HugminnService : AccessibilityService() {
 
     private fun onKeyEventInner(event: KeyEvent): Boolean {
         if (!::prefs.isInitialized) return false
+        if (BuildConfig.BETA) synchronized(keyLog) {
+            val dev = event.device
+            keyLog.addLast("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())} ${KeyEvent.keyCodeToString(event.keyCode)} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"}${if (event.repeatCount > 0) " r${event.repeatCount}" else ""} · ${dev?.name} (extern=${dev?.isExternal}, quelle=0x${Integer.toHexString(event.source)})")
+            while (keyLog.size > 40) keyLog.removeFirst()
+        }
         keyWatch?.let { w -> if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) { val c = event.keyCode; ui.post { w(c) } } }
         keyTap?.let { l ->
             if (event.keyCode != KeyEvent.KEYCODE_POWER) { val copy = KeyEvent(event); ui.post { l(copy) }; return true }

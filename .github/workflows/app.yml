@@ -1,9 +1,9 @@
 name: Build Hugminn
 
-# main → release "Hugminn vX.Y.Z" · test → pre-release "Hugminn Test vX.Y.Z"
+# main → release "Hugminn vX.Y.Z" (flavor stable) · next → pre-release "Hugminn Test vX.Y.Z" (flavor beta, with the test tools)
 on:
   push:
-    branches: [main, test]
+    branches: [main, next]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -46,11 +46,16 @@ jobs:
           echo "HUGMINN_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           echo "HUGMINN_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
+      - name: Kind
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then echo "KIND=stable" >> "$GITHUB_ENV"; echo "TASK=assembleStableRelease" >> "$GITHUB_ENV"
+          else echo "KIND=beta" >> "$GITHUB_ENV"; echo "TASK=assembleBetaRelease" >> "$GITHUB_ENV"; fi
+
       - name: Build APK
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: gradle :app:$TASK --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk hugminn.apk
+        run: cp app/build/outputs/apk/$KIND/release/app-$KIND-release.apk hugminn.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -59,7 +64,11 @@ jobs:
 
       - name: Read version
         id: ver
-        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+        run: |
+          # beta: the line marked "// beta"; stable: the first versionName (defaultConfig)
+          if [ "$KIND" = "beta" ]; then V=$(grep -oP 'versionName = "\K[^"]+(?=" // beta)' app/build.gradle.kts)
+          else V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -n1); fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
 
       - name: Release notes
         if: github.ref == 'refs/heads/main'
@@ -87,7 +96,7 @@ jobs:
           body_path: release-notes.md
 
       - name: Remove older test builds (only the newest one stays)
-        if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
+        if: github.ref == 'refs/heads/next' && env.HAS_KEY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,7 +108,7 @@ jobs:
           done
 
       - name: Publish test build
-        if: github.ref == 'refs/heads/test' && env.HAS_KEY == 'true'
+        if: github.ref == 'refs/heads/next' && env.HAS_KEY == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: test-v${{ steps.ver.outputs.name }}
@@ -110,4 +119,4 @@ jobs:
             hugminn.apk
             obtainium-test.json
           body: |
-            Test build ${{ steps.ver.outputs.name }} from the `test` branch, with diagnostic tools (feedback upload, input and LED tests).
+            Test build ${{ steps.ver.outputs.name }} from the `next` branch, with diagnostic tools (feedback upload, input and LED tests).
