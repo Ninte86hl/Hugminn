@@ -121,10 +121,18 @@ object AppDrawer {
         var focusedApp: () -> App? = { null }
         val dpad = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         val frame = object : FrameLayout(svc) {
+            override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); Glyphs.note("apps: Fensterfokus=$has") }
+            // the D-pad of some pads comes as a hat axis, not as keys: with nothing chosen, the first move picks the first app
+            override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {
+                val moved = kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.5f ||
+                    kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_Y)) > 0.5f
+                if (moved && findFocus() == null) { Glyphs.note("apps: Achse ohne Auswahl → erste App"); first?.requestFocusFromTouch(); return true }
+                return super.dispatchGenericMotionEvent(e)
+            }
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 val code = Glyphs.logical(e.keyCode)
                 // nothing chosen yet (after a touch): the first press of the D-pad or stick picks the first app
-                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocusFromTouch(); return true }
+                if (code in dpad && findFocus() == null) { Glyphs.note("apps: Steuerkreuz ohne Auswahl → erste App"); if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocusFromTouch(); return true }
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
                     KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X)
                 if (!mine) return super.dispatchKeyEvent(e)
@@ -142,7 +150,6 @@ object AppDrawer {
                     KeyEvent.KEYCODE_BUTTON_L1 -> { tab = (tab + 4) % 5; refresh?.invoke(true) }
                     KeyEvent.KEYCODE_BUTTON_R1 -> { tab = (tab + 1) % 5; refresh?.invoke(true) }
                     KeyEvent.KEYCODE_BUTTON_SELECT -> { setListView(svc, !listView(svc)); refresh?.invoke(true) }
-                    KeyEvent.KEYCODE_BUTTON_X -> focusedApp()?.let { options(it) }
                 }
                 return true
             }
@@ -219,14 +226,9 @@ object AppDrawer {
             if (pinned) addView(pinMark(20), FrameLayout.LayoutParams(svc.dp(20), svc.dp(20), Gravity.TOP or Gravity.END).apply { topMargin = svc.dp(size - 10) })
             isClickable = true
             setOnClickListener { buzz(svc); start(a) }
-            setOnLongClickListener { togglePin(a); true }
         }.selectable(12, isFirst = true).also { appOf[it] = a }
 
         // quick start: the pinned apps (hidden while none is pinned)
-        val qTitle = label(t("Schnellstart", "Quick start"), 12f, onGround).apply { setPadding(0, svc.dp(8), 0, svc.dp(4)) }
-        val qRow = LinearLayout(svc)
-        val qScroll = HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(qRow) }
-        root.addView(qTitle); root.addView(qScroll)
 
         // the five tabs (built once, only their colours change)
         val names = listOf(t("Alle", "All"), t("Medien", "Media"), t("Spiele", "Games"), t("Emulatoren", "Emulators"), "Tools")
@@ -255,7 +257,6 @@ object AppDrawer {
         })
         hint(listOf(KeyEvent.KEYCODE_BUTTON_A), t("Öffnen", "Open")) { frame.findFocus()?.performClick() ?: first?.requestFocus() }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_B), t("Zurück", "Back")) { back(svc) }
-        hint(listOf(KeyEvent.KEYCODE_BUTTON_X), t("Optionen", "Options")) { (focusedApp() ?: (first?.let { appOf[it] }))?.let { options(it) } }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Reiter", "Tabs")) { tab = (tab + 1) % 5; redraw(true) }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { setListView(svc, !listView(svc)); redraw(true) }
         bar.gravity = Gravity.CENTER
@@ -263,14 +264,9 @@ object AppDrawer {
 
         // only the parts that change: quick start, tab colours, the toggle's word and the apps of the tab
         redraw = { toTop ->
-            val pinned = pins(svc)
+            val pinned = emptySet<String>()
             first = null
             appOf.clear()
-            qRow.removeAllViews()
-            val quick = apps.filter { it.pkg in pinned }
-            quick.forEach { qRow.addView(tile(it, 44, true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(8) }) }
-            val q = if (quick.isEmpty()) View.GONE else View.VISIBLE
-            qTitle.visibility = q; qScroll.visibility = q
             tv.forEachIndexed { i, v ->
                 val on = i == tab
                 v.setTextColor(if (on) pal.onPrimary else onGround); v.typeface = if (on) bold else face
@@ -289,8 +285,7 @@ object AppDrawer {
                     if (a.pkg in pinned) addView(IconView(svc, IconView.Kind.PIN, 16).styled(pal, px).apply { setColor(pal.primary) }, LinearLayout.LayoutParams(svc.dp(18), svc.dp(18)))
                     isClickable = true
                     setOnClickListener { buzz(svc); start(a) }
-                    setOnLongClickListener { togglePin(a); true }
-                }.selectable(10, isFirst = true).also { appOf[it] = a })
+                        }.selectable(10, isFirst = true).also { appOf[it] = a })
             } else shown.chunked(6).forEach { chunk ->
                 val r = LinearLayout(svc)
                 chunk.forEach { r.addView(tile(it, 40, it.pkg in pinned), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
@@ -315,5 +310,6 @@ object AppDrawer {
         // the feedback button of test builds stays on top
         runCatching { FeedbackBubble.raise(svc) }
         frame.post { first?.requestFocus() }
+        svc.ui.postDelayed({ if (view === frame) Thread { runCatching { Displays.focusTo(display) } }.start() }, 250)
     }
 }

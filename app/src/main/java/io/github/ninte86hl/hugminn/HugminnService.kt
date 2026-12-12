@@ -764,6 +764,7 @@ class HugminnService : AccessibilityService() {
             Action.NONE -> {}
             Action.HOME -> {
                 closeOverlays()
+                AppDrawer.close()
                 // two screens: Android's Home acts on the screen with the focus – Hugminn's Home always
                 // brings the chosen launcher to the top screen
                 val top = if (prefs.homeOnTop) Displays.onTop(this) else null

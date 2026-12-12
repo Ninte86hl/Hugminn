@@ -361,6 +361,8 @@ object CocoonArt {
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
         val low = svc.topAppOn(other.id)
         // Hugminn's app list is open on the free screen: nothing over it
+        // back at the launcher (Home …): the app list closes by itself
+        if (AppDrawer.isOpen && top == null) { AppDrawer.close(); trace("App-Liste zu (Launcher)") }
         if (AppDrawer.isOpen) { trace("App-Liste offen"); hideArt(); hidePill(); return }
         // the launcher's own view below (companion button): away until an app started there closes, or the top changes
         if (launcherBelow) {
