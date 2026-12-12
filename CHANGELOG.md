@@ -7,7 +7,8 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 ### 🇬🇧 English
 **Game Switcher (Muninn)**
 - Four views, switched with Select: carousel, 3D cover flow, grid (tile shape follows the artwork) and list. The view you chose is remembered.
-- Categories with Start: All · Games · Apps (remembered).
+- Two categories with Start: Games · Apps. The switcher always opens on Games.
+- Only the chosen card is named (the title above it); the other cards show just their picture.
 - Running games and apps carry a play mark and a thin accent frame; closed ones stay as inactive cards in the history (up to 10 games and 10 apps) and start again with one press – the right game and, for RetroArch, the right core.
 - An emulator without a game counts as an app; its last game shows as its own card.
 - North closes a running game or removes an inactive card, west opens the options; swiping up removes.
@@ -46,7 +47,8 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 ### 🇩🇪 Deutsch
 **Game Switcher (Muninn)**
 - Vier Ansichten, umschalten mit Select: Karussell, 3D-Coverflow, Raster (Kachelform nach Artwork) und Liste. Die gewählte Ansicht bleibt gespeichert.
-- Kategorien mit Start: Alle · Spiele · Apps (bleibt gespeichert).
+- Zwei Kategorien mit Start: Spiele · Apps. Der Switcher öffnet immer mit den Spielen.
+- Nur die gewählte Karte trägt ihren Namen (der Titel darüber); die anderen zeigen nur ihr Bild.
 - Laufende Spiele und Apps tragen ein Play-Zeichen und einen dünnen Rahmen in der Akzentfarbe; geschlossene bleiben als inaktive Karten im Verlauf (bis zu 10 Spiele und 10 Apps) und starten mit einem Druck wieder – mit dem richtigen Spiel und bei RetroArch dem richtigen Core.
 - Ein Emulator ohne Spiel zählt als App; sein letztes Spiel erscheint als eigene Karte.
 - Nord beendet ein laufendes Spiel oder entfernt eine inaktive Karte, West öffnet die Optionen; Hochwischen entfernt.

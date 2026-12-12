@@ -237,8 +237,8 @@ class OwnSwitcher(private val svc: HugminnService) {
         fromPkg?.let { touch(it) }
         val show = {
             if (isOpen) {
-                // the category chosen last time stays
-                cat = svc.getSharedPreferences("switcher", 0).getInt("cat", 0); allApps = emptyList()
+                // always opens on the games
+                cat = 1; allApps = emptyList()
                 apps = withHistory(synchronized(this) { known.toList() }.let { l ->
                     val f = fromPkg
                     if (f != null && l.any { it.pkg == f }) listOf(l.first { it.pkg == f }) + l.filter { it.pkg != f } else l
@@ -717,7 +717,7 @@ class OwnSwitcher(private val svc: HugminnService) {
 
     // ---------- categories (L1/R1): all · games · apps ----------
 
-    private var cat = 0
+    private var cat = 1
     private var allApps: List<RecentApp> = emptyList()
 
     // an emulator without a game counts as an app
@@ -728,22 +728,16 @@ class OwnSwitcher(private val svc: HugminnService) {
     /** An emulator without a game: running in its menu, or an inactive emulator card. */
     private fun isEmuCard(a: RecentApp) = !isGameCard(a) && Apps.typeOf(a.pkg) != AppType.APP
 
-    // categories: 0 all · 1 games · 2 emulators · 3 apps
-    private fun filtered(list: List<RecentApp>): List<RecentApp> = when (cat) {
-        1 -> list.filter { isGameCard(it) }
-        2 -> list.filter { isEmuCard(it) }
-        3 -> list.filter { !isGameCard(it) && !isEmuCard(it) }
-        else -> list
-    }
+    // two categories: 1 games · 3 apps (an emulator without a game counts as an app)
+    private fun filtered(list: List<RecentApp>): List<RecentApp> = if (cat == 1) list.filter { isGameCard(it) } else list.filter { !isGameCard(it) }
 
-    private fun catName() = when (cat) { 1 -> t("Spiele", "Games"); 2 -> t("Emulatoren", "Emulators"); 3 -> t("Apps", "Apps"); else -> t("Alle", "All") }
+    private fun catName() = if (cat == 1) t("Spiele", "Games") else t("Apps", "Apps")
 
     private fun category(d: Int) {
         // always from the full list (Android's tasks + history) – a filtered list as the base lost the other kinds
         val all = withHistory(synchronized(this) { known.toList() })
         allApps = all
-        cat = ((cat + d) % 4 + 4) % 4
-        svc.getSharedPreferences("switcher", 0).edit().putInt("cat", cat).apply()
+        cat = if (cat == 1) 3 else 1
         val cur = apps.getOrNull(sel)
         apps = filtered(all)
         sel = apps.indexOfFirst { it.pkg == cur?.pkg && it.hist?.rom == cur.hist?.rom }.takeIf { it >= 0 } ?: 0
@@ -1946,17 +1940,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     ic?.draw(c)
                 }
                 c.restore()
-                if (!near) {
-                    // cover flow: the cards overlap, so no names under them (the title above names the chosen one)
-                    if (view != 1) {
-                        // the name within the card's own width, up to two lines (never into the neighbour's)
-                        val w = (box.width() - context.dp(6)).toInt().coerceAtLeast(1)
-                        val lay = android.text.StaticLayout.Builder.obtain(hist?.title ?: Apps.label(context, pkg), 0, (hist?.title ?: Apps.label(context, pkg)).length, labelPaint, w)
-                            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
-                        c.save(); c.translate(box.centerX(), box.bottom + labelPaint.textSize * 0.6f); lay.draw(c); c.restore()
-                    }
-                    continue
-                }
+                // the others: no name – only the chosen card is named (the title above it)
+                if (!near) continue
                 if (marked) {
                     val g = context.dp(7).toFloat()
                     if (pal.focusCorners) drawMark(c, i, RectF(r).apply { inset(-g, -g) }, rr + g)
@@ -2081,16 +2066,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                         c.drawRoundRect(o, radius + framePad + edge.strokeWidth / 2, radius + framePad + edge.strokeWidth / 2, edge)
                     } else c.drawPath(shape(r), edge)
                 }
-                else {
-                    // name under the card, only for the part of the card that is on screen
-                    val pad = context.dp(12).toFloat()
-                    val left = r.left.coerceAtLeast(pad)
-                    val right = r.right.coerceAtMost(width - pad)
-                    if (right - left > context.dp(40)) {
-                        val label = TextUtils.ellipsize(Apps.label(context, apps[i].pkg), labelPaint, right - left, TextUtils.TruncateAt.END).toString()
-                        c.drawText(label, (left + right) / 2f, r.bottom + labelPaint.textSize * 1.5f, labelPaint)
-                    }
-                }
+                // the others: no name under the card – only the chosen one is named
             }
         }
 
