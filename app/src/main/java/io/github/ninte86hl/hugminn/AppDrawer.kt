@@ -112,6 +112,50 @@ object AppDrawer {
         }.start()
     }
 
+    // ---- test: the game on top paused while an app below has the focus, by keys sent straight to the top screen ----
+    @Volatile private var focusPaused: String? = null
+    @Volatile private var lastFocus = -1
+    @Volatile private var watching = false
+
+    /** Sends [combo] as a virtual gamepad to [display] only (no focus change); the result goes to the log. */
+    private fun sendTo(display: Int, combo: IntArray, what: String): Boolean {
+        if (combo.isEmpty()) { Glyphs.note("fokus-pause $what: kein Kürzel"); return false }
+        val names = combo.joinToString(" ") { KeyEvent.keyCodeToString(it) }
+        val out = Root.execNow("input gamepad -d $display keycombination $names 2>&1; echo rc=$?")?.trim()
+        Glyphs.note("fokus-pause $what: input gamepad -d $display keycombination $names → ${out?.replace('\n', ' ')}")
+        return out?.contains("rc=0") == true
+    }
+
+    /**
+     * With every window change: the focus moved to an app on the other screen while a game runs on top → pause
+     * (the emulator's shortcut, sent straight to the top screen); back on top → resume. Root; off the main thread.
+     */
+    fun focusWatch(svc: HugminnService) {
+        if (watching || isOpen) return
+        val other = Displays.second(svc) ?: return
+        watching = true
+        Thread {
+            try {
+                val f = Displays.focusedNow() ?: return@Thread
+                if (f == lastFocus) return@Thread
+                lastFocus = f
+                val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
+                val low = svc.topAppOn(other.id)
+                val p = focusPaused
+                if (f == other.id && p == null && pausedPkg == null && top != null && Apps.typeOf(top) != AppType.APP && low != null && low != svc.packageName) {
+                    if (sendTo(android.view.Display.DEFAULT_DISPLAY, Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE), "Pause")) {
+                        focusPaused = top
+                        svc.ui.post { runCatching { ShortcutFeedback.act(svc, top, Hotkeys.Act.PAUSE) } }
+                    }
+                } else if (f == android.view.Display.DEFAULT_DISPLAY && p != null) {
+                    focusPaused = null
+                    if (top == p && sendTo(android.view.Display.DEFAULT_DISPLAY, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), "Weiter"))
+                        svc.ui.post { runCatching { ShortcutFeedback.act(svc, p, Hotkeys.Act.PAUSE) } }
+                }
+            } finally { watching = false }
+        }.start()
+    }
+
     fun open(svc: HugminnService, display: Int) {
         close()
         isOpen = true

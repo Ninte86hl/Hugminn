@@ -435,6 +435,7 @@ class HugminnService : AccessibilityService() {
             dualMedia?.kick()
             // a game paused for the app list: on again once its screen has the focus
             runCatching { AppDrawer.checkResume(this) }
+            runCatching { AppDrawer.focusWatch(this) }
             ui.removeCallbacks(focusFollow)
             ui.postDelayed(focusFollow, 700)
             // the companion on the free screen follows at once (show and hide), not only with the next tick
