@@ -19,6 +19,12 @@ printf '%s\n%s\n%s\n%s\n' "${'$'}(date +%s)" "${'$'}1" "${'$'}2" "${'$'}3" > "$d
     fun folder(): String? = Root.execLong("ls -t /storage/*/ES-DE/logs/es_log.txt /storage/emulated/0/ES-DE/logs/es_log.txt 2>/dev/null | head -n 1", 4_000)
         ?.trim()?.takeIf { it.startsWith("/") }?.substringBefore("/logs/es_log.txt")
 
+    /** The script is in ES-DE's folder in use (root calls). */
+    fun present(): Boolean {
+        val dir = folder() ?: return false
+        return Root.execLong("[ -f ${Root.quote("$dir/scripts/game-start/$NAME")} ] && echo YES", 3_000)?.contains("YES") == true
+    }
+
     /** Puts the script in (an older copy of it is kept as *.hugminn-backup); a short report for the user. */
     fun install(): String {
         if (!Root.available()) return t("Kein Root", "No root")
@@ -30,6 +36,7 @@ printf '%s\n%s\n%s\n%s\n' "${'$'}(date +%s)" "${'$'}1" "${'$'}2" "${'$'}3" > "$d
                 "{ [ -f ${Root.quote(target)} ] && cp ${Root.quote(target)} ${Root.quote("$target.hugminn-backup")}; true; } && " +
                 "cp ${Root.quote(tmp)} ${Root.quote(target)} && chmod 755 ${Root.quote(target)} 2>/dev/null; [ -f ${Root.quote(target)} ] && echo OK", 6_000)
         Glyphs.note("es-de: Skript → $target: ${out?.trim()}")
+        LauncherSupport.esdeScript = out?.contains("OK") == true
         return if (out?.contains("OK") == true) t("Eingerichtet: $target\nIn ES-DE „Custom Event Scripts“ einschalten.", "Set up: $target\nSwitch on “Custom Event Scripts” in ES-DE.")
         else t("Fehlgeschlagen ($target)", "Failed ($target)")
     }

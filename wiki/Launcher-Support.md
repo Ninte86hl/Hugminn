@@ -35,11 +35,11 @@ Either way, your RetroArch games show up in the [Game Switcher](Game-Switcher) a
 ## Setting up ES-DE
 ES-DE writes its own log only a few seconds after a start – too late for the change question. So Hugminn puts a small script into the ES-DE folder that ES-DE runs on every game start and that tells Hugminn the game right away.
 
-1. In Hugminn, press **Set up the ES-DE script** (for now under *Debugging*, test version only). Hugminn puts the file `scripts/game-start/hugminn_game_start.sh` into your ES-DE folder. It doesn't change any existing file.
+1. In Hugminn, go to **Settings → System → Launcher** and press **Set up now** next to **ES-DE script** – or do it right in the setup wizard when you pick ES-DE there. Hugminn puts the file `scripts/game-start/hugminn_game_start.sh` into your ES-DE folder. It doesn't change any existing file.
 2. In ES-DE, switch on **START → Other Settings → Custom Event Scripts**.
 3. Leave the menu completely so ES-DE saves the setting.
 
 Without this setup, ES-DE runs with basic support.
 
 ## Your launcher is missing or doesn't work?
-Send a report with the feedback button right after starting two games one after the other (see [Reporting bugs](Reporting-Bugs)). Mention which launcher you use.
+Start two games one after the other, then press **Check the launcher** under **Settings → System → Launcher**. Hugminn shows what it sees of your launcher and, with **Report**, opens a pre-filled GitHub issue – no game names, no logs. You read it and send it yourself.

@@ -24,7 +24,7 @@ class SetupActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var pal: Palette
     private var step = 0
-    private val steps = 10
+    private val steps = 11
     private val buttons = mutableListOf<View>()
 
     private fun d(v: Int) = dp(v)
@@ -233,7 +233,8 @@ class SetupActivity : Activity() {
             5 -> switcherPage(body)
             6 -> ccPage(body)
             7 -> lookPage(body)
-            8 -> buttonsPage(body)
+            8 -> launcherPage(body)
+            9 -> buttonsPage(body)
             else -> donePage(body)
         }
         // nothing scrolls (awkward with a controller): the page fits – too tall for a small screen and
@@ -431,6 +432,56 @@ class SetupActivity : Activity() {
     }
 
     /** Button symbols: Modern, Retro or Modern (alternative, shapes), coloured or plain, shown large. */
+    /** Script result shown on the launcher page (null: not set up on this page). */
+    private var esdeResult: String? = null
+
+    /**
+     * Which launcher the person uses: the supported ones (full support – the change question with both games)
+     * or another one (basic support). ES-DE needs its start script: put in on the person's press only.
+     */
+    private fun launcherPage(b: LinearLayout) {
+        if (prefs.launcherKind.isEmpty()) prefs.launcherKind = when (LauncherSupport.home(this)) {
+            LauncherSupport.ESDE -> "esde"; LauncherSupport.COCOON -> "cocoon"
+            else -> when {
+                LauncherSupport.installed(this, LauncherSupport.ESDE) -> "esde"
+                LauncherSupport.installed(this, LauncherSupport.COCOON) -> "cocoon"
+                else -> "other"
+            }
+        }
+        twoColumns(b, null, right = { c ->
+            fun choice(kind: String, name: String, pkg: String?) = option(c, name, {
+                (if (pkg != null && LauncherSupport.installed(this, pkg)) t("installiert · ", "installed · ") else "") +
+                    (if (pkg != null) t("volle Unterstützung", "full support") else t("Grundunterstützung", "basic support"))
+            }, { if (prefs.launcherKind == kind) "✓" else "–" }) {
+                prefs.launcherKind = kind
+                // the chosen supported launcher also counts as the home screen
+                prefs.launcherPkg = pkg ?: prefs.launcherPkg.takeIf { it != LauncherSupport.ESDE && it != LauncherSupport.COCOON }.orEmpty()
+            }
+            LauncherSupport.supported.forEach { (pkg, name) -> choice(if (pkg == LauncherSupport.ESDE) "esde" else "cocoon", name, pkg) }
+            choice("other", t("Ein anderer", "Another one"), null)
+        }) { c ->
+            c.addView(text(t("Welchen Launcher benutzt du?", "Which launcher do you use?"), 26f, pal.onSurface, bold = true))
+            c.addView(text(
+                t("Damit Hugminn beim Spielwechsel weiß, welches Spiel du startest. Mit einem unterstützten Launcher fragt Hugminn, ob du wechseln willst, und zeigt beide Spiele.",
+                    "So Hugminn knows which game you start when changing games. With a supported launcher Hugminn asks whether to change and shows both games."),
+                14f, pal.onSurfaceVariant,
+            ).apply { setPadding(0, d(6), 0, d(10)) })
+            when (prefs.launcherKind) {
+                "esde" -> {
+                    c.addView(text(esdeResult ?: t("ES-DE braucht ein kleines Startskript. Danach in ES-DE unter START → Other Settings „Custom Event Scripts“ einschalten.",
+                        "ES-DE needs a small start script. Then switch on “Custom Event Scripts” in ES-DE under START → Other Settings."), 13f, pal.onSurface)
+                        .apply { setPadding(0, 0, 0, d(8)) })
+                    c.addView(button(t("Skript einrichten", "Set up the script")) {
+                        Thread { val r = EsdeScript.install(); runOnUiThread { esdeResult = r; if (!isFinishing) build() } }.start()
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(44)))
+                }
+                "cocoon" -> c.addView(text(t("Cocoon funktioniert ohne Einrichtung.", "Cocoon works without setup."), 13f, pal.onSurface))
+                else -> c.addView(text(t("Hugminn zeigt beim Spielwechsel den Hinweis „RetroArch hat noch ein Spiel offen“. Unter System → Launcher kannst du deinen Launcher prüfen und melden.",
+                    "When changing games, Hugminn shows the notice “RetroArch still has a game open”. Under System → Launcher you can check and report your launcher."), 13f, pal.onSurface))
+            }
+        }
+    }
+
     private fun buttonsPage(b: LinearLayout) {
         val row = LinearLayout(this).apply { gravity = Gravity.TOP }
         // the four face buttons in their places (diamond), large, instead of a picture

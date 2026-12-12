@@ -586,7 +586,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             val still = stillListed(a.pkg) == true
             log.append(if (still) " → noch in Androids Liste, entferne in Androids Ansicht" else " → entfernt")
             removeDiag = (removeDiag + "\n" + log).takeLast(1500)
-            if (still) svc.ui.post { dismissInRecents(Apps.label(svc, a.pkg)) }
+            if (still) svc.ui.post { dismissInRecents(Apps.rawLabel(svc, a.pkg)) }
         }
     }
 

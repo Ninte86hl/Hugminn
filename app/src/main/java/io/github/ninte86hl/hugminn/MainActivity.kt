@@ -325,6 +325,32 @@ class MainActivity : Activity() {
      * One settings row: label on the left, a button showing the value on the right (A or ▶ next value,
      * ◀ the previous one). The explanation [sub] shows in the help panel while the row is selected.
      */
+    /** The launcher check: what Hugminn sees, again, or report it as a public GitHub issue (opened in the browser). */
+    private fun openLauncherCheck() {
+        val wait = android.app.AlertDialog.Builder(this).setTitle(t("Launcher prüfen", "Check the launcher")).setMessage(t("Einen Moment …", "One moment …")).show()
+        Thread {
+            val r = LauncherSupport.check(this)
+            runOnUiThread {
+                wait.dismiss()
+                if (isFinishing) return@runOnUiThread
+                val msg = buildString {
+                    append("${r.pkg ?: "?"} · ${r.version}\n\n")
+                    r.lines.forEach { (k, v) -> append("$k: $v\n") }
+                    append("\n" + t("Ergebnis: ", "Result: ") + (if (r.full) t("volle Unterstützung", "full support") else t("Grundunterstützung", "basic support")))
+                    append("\n\n" + t("Tipp: vorher zwei Spiele nacheinander starten, dann prüfen.", "Tip: start two games one after the other first, then check."))
+                }
+                android.app.AlertDialog.Builder(this).setTitle(r.name).setMessage(msg)
+                    .setPositiveButton(t("Melden", "Report")) { _, _ ->
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(LauncherSupport.issueUrl(this, r))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { android.widget.Toast.makeText(this, t("Kein Browser gefunden", "No browser found"), android.widget.Toast.LENGTH_LONG).show() }
+                    }
+                    .setNeutralButton(t("Erneut prüfen", "Check again")) { _, _ -> openLauncherCheck() }
+                    .setNegativeButton(t("Schließen", "Close"), null).show()
+                afterChange.forEach { it() }
+            }
+        }.start()
+    }
+
     private fun row(parent: LinearLayout, label: String, sub: String?, value: () -> String, click: () -> Unit): View {
         val r = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -352,6 +378,8 @@ class MainActivity : Activity() {
             showHelp(label, sub)
         }
         self.text = value()
+        // values that change elsewhere (a check in the background, another row) follow
+        afterChange += { runCatching { self?.text = value() } }
         valueButtons += self
         helpOf[self] = label to sub
         if (desc != null) descOf[self] = desc
@@ -989,20 +1017,6 @@ class MainActivity : Activity() {
                 t("Im Launcher laufen immer die Leistung und der Lüfter unten – spart Akku zwischen den Spielen. Beim Start einer App ohne Profil kommt die vorige Einstellung zurück.",
                     "In the launcher the performance and fan below always apply – saves battery between games. An app without a profile gets the previous setting back."),
                 { if (svc.prefs.launcherProfile) tr("An") else tr("Aus") }) { svc.prefs.launcherProfile = !svc.prefs.launcherProfile }
-            val sysHome = runCatching {
-                packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-                    ?.activityInfo?.packageName?.takeIf { it != "android" }
-            }.getOrNull()
-            row(ls, t("Launcher", "Launcher"), t("Die App, die als Startbildschirm zählt", "The app that counts as the home screen"),
-                { svc.prefs.launcherPkg.ifBlank { null }?.let { Apps.label(this, it) }
-                    ?: t("Automatisch", "Automatic") + (sysHome?.let { " (${Apps.label(this, it)})" } ?: "") }) {
-                val apps = Apps.labels(this).entries.map { it.key to it.value }.filter { it.second != packageName }
-                    .distinctBy { it.second }.sortedBy { it.first.lowercase() }
-                val names = listOf(t("Automatisch", "Automatic") + (sysHome?.let { " (${Apps.label(this, it)})" } ?: "")) + apps.map { it.first }
-                android.app.AlertDialog.Builder(this).setTitle(t("Launcher wählen", "Choose launcher"))
-                    .setItems(names.toTypedArray()) { _, i -> svc.prefs.launcherPkg = if (i == 0) "" else apps[i - 1].second; afterChange.forEach { it() } }
-                    .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
-            }.showIf { svc.prefs.launcherProfile }
             if (Device.sys(svc, Device.perfKey) != null) row(ls, t("Leistung im Launcher", "Performance in the launcher"), null,
                 { Device.perfProfiles[svc.prefs.launcherPerf] ?: svc.prefs.launcherPerf }) {
                 svc.prefs.launcherPerf = cycle(Device.perfProfiles.keys.toList(), svc.prefs.launcherPerf)
@@ -1068,6 +1082,41 @@ class MainActivity : Activity() {
             t("YouTube, Netflix, Disney+, Prime Video und Crunchyroll werden komplett quer angezeigt, nicht nur Videos im Vollbild – auch Startseite, Suche und Menüs",
                 "YouTube, Netflix, Disney+, Prime Video and Crunchyroll are shown fully in landscape, not only full-screen videos – also home page, search and menus"),
             { if (prefs.landscapeOn) tr("An") else tr("Aus") }) { prefs.landscapeOn = !prefs.landscapeOn }
+        // the launcher: which one counts as the home screen, how well Hugminn works with it, ES-DE's start script, the check
+        val lch = section(t("Launcher", "Launcher"), "system")
+        val sysHome = runCatching {
+            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName?.takeIf { it != "android" }
+        }.getOrNull()
+        row(lch, t("Launcher", "Launcher"), t("Die App, die als Startbildschirm zählt", "The app that counts as the home screen"),
+            { prefs.launcherPkg.ifBlank { null }?.let { Apps.label(this, it) }
+                ?: t("Automatisch", "Automatic") + (sysHome?.let { " (${Apps.label(this, it)})" } ?: "") }) {
+            val apps = Apps.labels(this).entries.map { it.key to it.value }.filter { it.second != packageName }
+                .distinctBy { it.second }.sortedBy { it.first.lowercase() }
+            val names = listOf(t("Automatisch", "Automatic") + (sysHome?.let { " (${Apps.label(this, it)})" } ?: "")) + apps.map { it.first }
+            android.app.AlertDialog.Builder(this).setTitle(t("Launcher wählen", "Choose launcher"))
+                .setItems(names.toTypedArray()) { _, i ->
+                    prefs.launcherPkg = if (i == 0) "" else apps[i - 1].second
+                    prefs.launcherKind = when (LauncherSupport.home(this)) { LauncherSupport.ESDE -> "esde"; LauncherSupport.COCOON -> "cocoon"; else -> "other" }
+                    afterChange.forEach { it() }
+                }
+                .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+        }
+        row(lch, t("Unterstützung", "Support"), t("Voll: Wechselfrage mit beiden Spielen. Grund: Hinweis „RetroArch hat noch ein Spiel offen“.",
+            "Full: the change question with both games. Basic: the notice “RetroArch still has a game open”."),
+            { if (LauncherSupport.full(LauncherSupport.current(this))) t("Voll", "Full") else t("Grund", "Basic") }) { openLauncherCheck() }
+        row(lch, t("ES-DE-Skript", "ES-DE script"),
+            t("Meldet Hugminn sofort, welches Spiel ES-DE startet. In ES-DE muss „Custom Event Scripts“ an sein (START → Other Settings).",
+                "Tells Hugminn at once which game ES-DE starts. ES-DE needs “Custom Event Scripts” on (START → Other Settings)."),
+            { when (LauncherSupport.esdeScript) { true -> t("Eingerichtet", "Set up"); false -> t("Einrichten", "Set up now"); null -> "…" } }) {
+            Thread { val r = EsdeScript.install(); runOnUiThread { android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_LONG).show(); afterChange.forEach { it() } } }.start()
+        }.showIf { LauncherSupport.current(this) == LauncherSupport.ESDE }
+        link(lch, t("Launcher prüfen", "Check the launcher"),
+            t("Zeigt, was Hugminn von deinem Launcher sieht, und meldet ihn auf Wunsch öffentlich auf GitHub. Vorher am besten zwei Spiele nacheinander starten.",
+                "Shows what Hugminn sees of your launcher and, if you like, reports it publicly on GitHub. Best start two games one after the other first."),
+            value = t("Prüfen", "Check")) { openLauncherCheck() }
+        if (LauncherSupport.esdeScript == null && LauncherSupport.current(this) == LauncherSupport.ESDE)
+            Thread { LauncherSupport.checkEsdeScript(); runOnUiThread { afterChange.forEach { it() } } }.start()
         // external display: only while one is plugged in
         if (!Device.noSticks && ExternalDisplay.connected(this)) {
             val ext = section(t("Externer Bildschirm", "External display"))
@@ -1176,13 +1225,6 @@ class MainActivity : Activity() {
             t("Prüft alles, was Hugminn auf diesem Gerät braucht (Root-Dienst, Bildschirme, LEDs, Lüfter, Tasten), und erstellt einen Bericht für die Unterstützung neuer Geräte.",
                 "Checks everything Hugminn needs on this device (root service, screens, LEDs, fan, buttons) and makes a report for supporting new devices."),
             value = t("Starten", "Start")) { startActivity(Intent(this, DeviceTestActivity::class.java)) }
-        // test builds: ES-DE's start script (ES-DE writes its log too late for the Aufpasser)
-        if (dbg != null) link(dbg, t("ES-DE-Skript einrichten", "Set up the ES-DE script"),
-            t("Legt ein kleines Startskript in den ES-DE-Ordner. Damit erkennt Hugminn sofort, welches Spiel ES-DE startet. In ES-DE muss „Custom Event Scripts“ an sein.",
-                "Puts a small start script into the ES-DE folder, so Hugminn knows at once which game ES-DE starts. ES-DE needs “Custom Event Scripts” on."),
-            value = t("Einrichten", "Set up")) {
-            Thread { val r = EsdeScript.install(); runOnUiThread { android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_LONG).show() } }.start()
-        }
         note(a, tr("In der nordischen Sage hat Odin zwei Raben: Huginn (Gedanke) und Muninn (Erinnerung). ") +
             tr("Hugminn vereint beide: das Control Center denkt für dich mit, der Game Switcher merkt sich deine Spiele."))
 

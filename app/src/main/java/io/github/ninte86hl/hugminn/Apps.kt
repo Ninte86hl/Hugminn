@@ -137,9 +137,16 @@ object Apps {
     }
 
     /** Name of an app as the launcher shows it. */
-    fun label(ctx: Context, pkg: String): String =
+    /** The label exactly as Android shows it (to find the app in Android's own recents screen). */
+    fun rawLabel(ctx: Context, pkg: String): String =
         labels(ctx).entries.firstOrNull { it.value == pkg }?.key
             ?: runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+
+    fun label(ctx: Context, pkg: String): String =
+        (labels(ctx).entries.firstOrNull { it.value == pkg }?.key
+            ?: runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg))
+            // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information anywhere in Hugminn
+            .let { l -> if (RetroArch.isRa(pkg)) l.replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { l } else l }
 
     fun icon(ctx: Context, pkg: String?): Drawable? = pkg?.let {
         try {

@@ -603,6 +603,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getString("ledElState", "") ?: ""
         set(v) = p.edit().putString("ledElState", v).apply()
     /** On the home screen: performance Normal and fan Quiet (AppProfiles). */
+    /** The launcher chosen in the setup wizard: "cocoon", "esde", "other" or "" (not asked yet). */
+    var launcherKind: String
+        get() = p.getString("launcherKind", "") ?: ""
+        set(v) = p.edit().putString("launcherKind", v).apply()
+
     /** Launcher chosen by the person ("" = Android's home app). */
     var launcherPkg: String
         get() = p.getString("launcherPkg", "") ?: ""

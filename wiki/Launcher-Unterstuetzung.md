@@ -35,11 +35,11 @@ In beiden Fällen landen deine RetroArch-Spiele im [Game Switcher](Game-Switcher
 ## ES-DE einrichten
 ES-DE schreibt sein eigenes Protokoll erst einige Sekunden nach dem Start. Für die Wechselfrage ist das zu spät. Deshalb legt Hugminn ein kleines Skript in den ES-DE-Ordner, das ES-DE bei jedem Spielstart ausführt und das Spiel sofort an Hugminn meldet.
 
-1. In Hugminn **ES-DE-Skript einrichten** drücken (derzeit unter *Debugging*, nur in der Testversion). Hugminn legt die Datei `scripts/game-start/hugminn_game_start.sh` in deinen ES-DE-Ordner. Es ändert dabei keine bestehende Datei.
+1. In Hugminn unter **Einstellungen → System → Launcher** bei **ES-DE-Skript** auf **Einrichten** drücken – oder gleich im Einrichtungsassistenten, wenn du dort ES-DE wählst. Hugminn legt die Datei `scripts/game-start/hugminn_game_start.sh` in deinen ES-DE-Ordner. Es ändert dabei keine bestehende Datei.
 2. In ES-DE **START → Other Settings → Custom Event Scripts** einschalten.
 3. Das Menü ganz verlassen, damit ES-DE die Einstellung speichert.
 
 Ohne diese Einrichtung läuft ES-DE mit Grundunterstützung.
 
 ## Dein Launcher fehlt oder funktioniert nicht?
-Schick über den Feedback-Knopf einen Bericht, direkt nachdem du zwei Spiele hintereinander gestartet hast (siehe [Fehler melden](Fehler-melden)). Schreib dazu, welchen Launcher du benutzt.
+Starte zwei Spiele nacheinander und drück dann unter **Einstellungen → System → Launcher** auf **Launcher prüfen**. Hugminn zeigt, was es von deinem Launcher sieht, und öffnet mit **Melden** ein vorausgefülltes GitHub-Issue – ohne Spielnamen und ohne Logs. Du liest es und schickst es selbst ab.
