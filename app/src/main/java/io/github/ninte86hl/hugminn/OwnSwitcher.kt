@@ -1277,7 +1277,6 @@ class OwnSwitcher(private val svc: HugminnService) {
             if (h == null && pkg in idlePkgs && carousel?.idle?.contains(pkg) != true) parts += t("bereit", "ready")
         }
         if (h != null) parts += if (h.isGame) t("zuletzt gespielt", "recently played") else t("zuletzt benutzt", "recently used")
-        if (Hotkeys.isPinned(svc, pkg)) parts += t("angeheftet", "pinned")
         st.text = parts.joinToString(" · ")
     }
 
@@ -1608,7 +1607,6 @@ class OwnSwitcher(private val svc: HugminnService) {
         private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG)
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         /** The emulator's icon as a round mark on the covers. */
-        var badges = false
         private val tilt = android.graphics.Matrix()
 
         /** The cover's strongest colour (a few samples, once per picture). */
@@ -1798,6 +1796,20 @@ class OwnSwitcher(private val svc: HugminnService) {
             c.drawPath(Path().apply { moveTo(px - ps * 0.14f, py - ps * 0.22f); lineTo(px + ps * 0.24f, py); lineTo(px - ps * 0.14f, py + ps * 0.22f); close() }, badgeRing)
         }
 
+        /** Pinned (stays in the switcher): a pin on a round mark at the lower right corner, in the design's colour. */
+        private fun pinMark(c: Canvas, r: RectF, ps: Float) {
+            val px = r.right - ps * 0.5f - context.dp(5); val py = r.bottom - ps * 0.5f - context.dp(5)
+            badgeRing.color = 0x99000000.toInt(); c.drawCircle(px, py, ps / 2, badgeRing)
+            badgeRing.color = pal.primary
+            val u = ps * 0.1f
+            c.save(); c.rotate(45f, px, py)
+            c.drawRect(px - 1.6f * u, py - 3f * u, px + 1.6f * u, py - 2.2f * u, badgeRing)  // head
+            c.drawRect(px - 1f * u, py - 2.2f * u, px + 1f * u, py - 0.6f * u, badgeRing)    // body
+            c.drawRect(px - 2.2f * u, py - 0.6f * u, px + 2.2f * u, py + 0.2f * u, badgeRing) // collar
+            c.drawRect(px - 0.3f * u, py + 0.2f * u, px + 0.3f * u, py + 3f * u, badgeRing)   // needle
+            c.restore()
+        }
+
         /** Grid and list: every card at once, the selected one marked; scrolls to keep it in sight. */
         private fun drawTiles(c: Canvas) {
             val t = tiles()
@@ -1820,17 +1832,20 @@ class OwnSwitcher(private val svc: HugminnService) {
                     val tr = RectF(r.left + context.dp(5), r.top + context.dp(5), r.left + context.dp(5) + th, r.bottom - context.dp(5))
                     drawPicture(c, i, tr, rad * 0.6f)
                     val tx = tr.right + context.dp(14)
-                    val avail = r.right - tx - context.dp(14)
+                    // room for the pin at the right end
+                    val avail = r.right - tx - context.dp(14) - (if (Hotkeys.isPinned(context, a.pkg)) r.height() * 0.32f + context.dp(10) else 0f)
                     val name = a.hist?.title ?: GameTitle.titles[a.pkg] ?: Apps.label(context, a.pkg)
                     c.drawText(TextUtils.ellipsize(name, listName, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() - context.dp(2), listName)
                     val sub = (if (running) "▶ " else "") + Apps.label(context, a.pkg)
                     listSub.color = if (running) pal.primary else pal.onSurfaceVariant
                     c.drawText(TextUtils.ellipsize(sub, listSub, avail, TextUtils.TruncateAt.END).toString(), tx, r.centerY() + listSub.textSize + context.dp(2), listSub)
                     if (running) c.drawRoundRect(r, rad, rad, runEdge)
+                    if (Hotkeys.isPinned(context, a.pkg)) pinMark(c, r, (r.height() * 0.32f).coerceAtLeast(context.dp(18).toFloat()))
                 } else {
                     drawPicture(c, i, r, rad)
                     if (i != cur) { dim.color = 0x55000000; c.drawRoundRect(r, rad, rad, dim) }
                     if (running) { c.drawRoundRect(r, rad, rad, runEdge); playMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat())) }
+                    if (Hotkeys.isPinned(context, a.pkg)) pinMark(c, r, (min(r.width(), r.height()) * 0.2f).coerceAtLeast(context.dp(18).toFloat()))
                 }
                 if (i == cur && marked) {
                     val g = context.dp(5).toFloat()
@@ -1928,17 +1943,8 @@ class OwnSwitcher(private val svc: HugminnService) {
                     }
                     c.drawPath(tri, badgeRing)
                 }
-                // the emulator's own icon on a round mark at the lower right corner (games only)
-                if (badges && Apps.typeOf(pkg) != AppType.APP) {
-                    val bs = (r.width() * (if (near) 0.22f else 0.26f)).coerceAtLeast(context.dp(22).toFloat())
-                    val cx = r.right - bs * 0.32f; val cy = r.bottom - bs * 0.32f
-                    badgeRing.color = 0xFF1B1F27.toInt(); c.drawCircle(cx, cy, bs / 2 + context.dp(3), badgeRing)
-                    badgeRing.color = android.graphics.Color.WHITE; c.drawCircle(cx, cy, bs / 2, badgeRing)
-                    val ic = icons.getOrPut(pkg) { Apps.icon(context, pkg) }
-                    val isz = bs * 0.72f
-                    ic?.setBounds((cx - isz / 2).toInt(), (cy - isz / 2).toInt(), (cx + isz / 2).toInt(), (cy + isz / 2).toInt())
-                    ic?.draw(c)
-                }
+                // pinned: a pin at the lower right corner, on active and inactive cards alike
+                if (Hotkeys.isPinned(context, pkg)) pinMark(c, r, (r.width() * (if (near) 0.16f else 0.2f)).coerceAtLeast(context.dp(18).toFloat()))
                 c.restore()
                 // the others: no name – only the chosen card is named (the title above it)
                 if (!near) continue
