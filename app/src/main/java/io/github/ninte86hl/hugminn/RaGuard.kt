@@ -232,13 +232,15 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
         val at = l.getOrNull(0)?.trim()?.toLongOrNull() ?: return null
         val age = System.currentTimeMillis() / 1000 - at
         if (age > 15 || age < -5) { esdeWhy = "Skript: letzter Start vor $age s"; return null }
-        val rom = l.getOrNull(1)?.trim()?.trim('"')?.ifBlank { null } ?: return null
+        // ES-DE hands the arguments on shell-escaped ("F-Zero\\ \\(Europe\\).zip"): back to the plain name
+        fun plain(v: String?) = v?.trim()?.trim('"')?.replace(Regex("""\\(.)"""), "$1")?.ifBlank { null }
+        val rom = plain(l.getOrNull(1)) ?: return null
         val stamp = "esde-skript $at $rom"
         if (stamp == handled) return CocoonStart("", null, null, stamp, "ES-DE")
         // the core is in ES-DE's own log once it is written (a moment later) – Hugminn looks it up when needed
         val core = runCatching { esdeLast() }.getOrNull()?.takeIf { it.rom.substringAfterLast('/') == rom.substringAfterLast('/') }?.core
-        esdeWhy = "Skript gelesen: ${l.getOrNull(2)}"
-        return CocoonStart(rom, core, l.getOrNull(2)?.trim()?.ifBlank { null }, stamp, "ES-DE")
+        esdeWhy = "Skript gelesen: ${plain(l.getOrNull(2))}"
+        return CocoonStart(rom, core, plain(l.getOrNull(2)), stamp, "ES-DE")
     }
 
     private fun launcherLast(): CocoonStart? = runCatching { esdeScriptLast() }.getOrNull() ?: listOfNotNull(

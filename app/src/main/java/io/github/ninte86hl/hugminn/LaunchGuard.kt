@@ -189,7 +189,14 @@ object LaunchGuard {
                 unpause(svc)
                 Root.execNow("appops set ${Root.quote(pkg)} PLAY_AUDIO ignore")
                 cover(svc, t("Spiel wird beendet", "Closing the game"), pal, sub = oldGame?.let { "„$it“" }, icon = pkg)
-                svc.ui.postDelayed({
+                svc.ui.postDelayed({ Thread {
+                    // RetroArch's quit keys only work in front: after the Aufpasser's no the launcher is still there
+                    val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
+                    if (svc.topAppOn(display) != pkg && launch != null) {
+                        svc.ui.post { svc.startApp(android.content.Intent(launch).addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+                        for (i in 0 until 20) { Thread.sleep(150); if (svc.topAppOn(display) == pkg) break }
+                        Thread.sleep(250)
+                    }
                     RetroArch.quit(svc, pkg) { ok ->
                         Glyphs.note("aufpasser: unbekannter Launcher – altes Spiel beendet → $ok, zurück zum Launcher")
                         Thread { Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000) }.start()
@@ -198,7 +205,7 @@ object LaunchGuard {
                             sub = t("RetroArch ist frei – einfach im Launcher noch einmal starten", "RetroArch is free – just start it again in the launcher"), icon = home)
                         svc.ui.postDelayed({ hide(); hideChange() }, 2_500)
                     }
-                }, 300)
+                }.start() }, 300)
                 return
             }
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
