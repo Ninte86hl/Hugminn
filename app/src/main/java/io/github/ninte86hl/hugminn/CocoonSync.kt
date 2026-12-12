@@ -309,7 +309,11 @@ object CocoonArt {
     private var pendingAt = 0L
 
     /** Cocoon starts a game in [pkg] (from its start log): the companion comes up now, not when the emulator shows. */
+    /** When a launcher reported a start (per app): while loading, its own loading/menu screen doesn't count. */
+    private val startedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun launching(svc: HugminnService, pkg: String) {
+        startedAt[pkg] = System.currentTimeMillis()
         traceAt = System.currentTimeMillis(); lastTrace = ""; Glyphs.note("companion: Start gemeldet $pkg")
         pendingPkg = pkg; pendingAt = System.currentTimeMillis()
         dismissedKey = null; shownKey = null
@@ -373,10 +377,13 @@ object CocoonArt {
         }
         // the emulator's own menus (by its screen in front): icon and name at once, no game
         // RetroArch: menu and game are one screen – a game only while a core is loaded (looked up in the background)
-        val menu = inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false)
+        // a start just reported with its game (Cocoon, ES-DE's script): the emulator's loading screen is no menu
+        val starting = System.currentTimeMillis() - (startedAt[pkg] ?: 0L) < 6_000 && GameTitle.romPaths[pkg] != null
+        val menu = !starting && (inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false))
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
         if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
+        if (starting) needsFresh.remove(pkg)
         if (!menu && pkg in needsFresh) {
             trace("wartet: welches Spiel nach dem Menü ($pkg)")
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); needsFresh.remove(pkg); tick(svc) } } }.start()
@@ -970,7 +977,7 @@ object CocoonArt {
     fun hide() { hideArt(); hidePill() }
 
     private val gameScreen = Regex("(?i)emulat|game|retroactivity|nativeactivity|sdlactivity|ppsspp|player")
-    private val menuScreen = Regex("(?i)main|gallery|library|home|launcher|defaulticon|setting|browser|splash|menu|picker")
+    private val menuScreen = Regex("(?i)main|gallery|library|home|launcher|defaulticon|setting|browser|splash|menu|picker|romlist|gamelist")
 
     /** true: the emulator shows its own menus; false: a game; null: unknown (its screen names tell nothing). */
     // ARMSX1/2/3 show menu and game in the same screen ("Main"): its name tells nothing there (the open game file does)
@@ -1010,7 +1017,9 @@ object CocoonArt {
 
     /** Only DS/3DS emulators draw on both screens themselves: the others need no window check (faster start). */
     private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo")
-    private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) }
+    // forks under other package names too (io.github.rfandango.azahar …): by the emulator's name in the package
+    private val dualNames = Regex("(?i)melon|azahar|citra|lime3ds|borked3ds|mandarine|drastic|edenduo")
+    private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) } || dualNames.containsMatchIn(pkg)
     private val rechecked = HashMap<String, Long>()
     private val raState = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
 

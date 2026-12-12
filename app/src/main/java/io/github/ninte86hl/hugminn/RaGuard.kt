@@ -133,6 +133,16 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     /** Hugminn's own start of RetroArch: it touches this file just before (it decided itself already). */
     const val PASS = "/data/local/tmp/hugminn-pass"
     const val ACTION_BLOCKED = "io.github.ninte86hl.hugminn.AUFPASSER_BLOCKED"
+    /** A game start that goes through (ES-DE's script knows the game): the companion shows it at once. */
+    const val ACTION_LAUNCH = "io.github.ninte86hl.hugminn.AUFPASSER_LAUNCH"
+
+    /** Tells Hugminn the game ES-DE's script reported for this start (off the Aufpasser's thread). */
+    private fun tellLaunch(pkg: String) = Thread { runCatching {
+        val c = esdeScriptLast() ?: return@runCatching
+        if (c.rom.isEmpty()) return@runCatching
+        ProcessBuilder("am", "broadcast", "-a", ACTION_LAUNCH, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg,
+            "--es", "rom", c.rom, "--es", "title", c.title ?: "").redirectErrorStream(true).start().waitFor()
+    } }.start()
     const val ACTION_PARKED = "io.github.ninte86hl.hugminn.AUFPASSER_PARKED"
     /** A launcher Hugminn doesn't know started a game while RetroArch still has one: RetroArch keeps the old game – Hugminn says so. */
     const val ACTION_STUCK = "io.github.ninte86hl.hugminn.AUFPASSER_STUCK"
@@ -168,9 +178,9 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             val pass = File(PASS).lastModified()
             if (pass > 0 && System.currentTimeMillis() - pass < 5_000) { log("  → ja: Start von Hugminn"); return true }
             val pids = pidsOf(pkg)
-            if (pids.isEmpty()) { log("  → ja: RetroArch weg"); return true }
+            if (pids.isEmpty()) { log("  → ja: RetroArch weg"); tellLaunch(pkg); return true }
             val loaded = pids.any { p -> runCatching { File("/proc/$p/maps").useLines { l -> l.any { it.contains("_libretro") } } }.getOrDefault(false) }
-            if (!loaded) { log("  → ja: RetroArch inaktiv (kein Spiel geladen)"); return true }
+            if (!loaded) { log("  → ja: RetroArch inaktiv (kein Spiel geladen)"); tellLaunch(pkg); return true }
             // the launcher may write its start log a moment after asking for the start: look again for up to 0.8 s
             var c = launcherLast()
             var tries = 0

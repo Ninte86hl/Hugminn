@@ -76,12 +76,16 @@ object Apps {
 
     fun isFrontend(pkg: String?) = pkg != null && frontends.any { pkg.startsWith(it) }
 
+    private val emulatorNames = Regex("(?i)azahar|citra|lime3ds|borked3ds|mandarine3ds|melond|drastic|ppsspp|duckstation|aethersx2|nethersx2|armsx2|flycast|mupen64|vita3k|winlator")
+
     fun typeOf(pkg: String?): AppType = when {
         pkg == null -> AppType.APP
         pkg.startsWith("com.retroarch") -> AppType.RETROARCH
         // (not Android's own display-cutout overlays, whose names say "emulation")
         pkg.startsWith("com.android.") -> AppType.APP
         emulatorPackages.any { pkg.startsWith(it) } || Regex("emu(lator)?\\b|\\.emu").containsMatchIn(pkg) -> AppType.EMULATOR
+        // forks under other package names (io.github.rfandango.azahar …): known emulator names in the package
+        emulatorNames.containsMatchIn(pkg) -> AppType.EMULATOR
         else -> AppType.APP
     }
 

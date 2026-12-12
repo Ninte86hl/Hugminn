@@ -258,6 +258,14 @@ class HugminnService : AccessibilityService() {
         val guardRx = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {
                 val pkg = i.getStringExtra("pkg") ?: return
+                // a start that went through with a known game (ES-DE's script): the companion shows it right away
+                if (i.action == RaGuard.ACTION_LAUNCH) {
+                    val rom = i.getStringExtra("rom")?.ifBlank { null } ?: return
+                    GameTitle.romPaths = GameTitle.romPaths + (pkg to rom)
+                    i.getStringExtra("title")?.ifBlank { null }?.let { GameTitle.titles = GameTitle.titles + (pkg to it) }
+                    runCatching { CocoonArt.launching(this@HugminnService, pkg) }
+                    return
+                }
                 RaGuard.blockedAt = System.currentTimeMillis()
                 // RetroArch opened as an app while a game is parked in it
                 // a launcher Hugminn can't read started another game: RetroArch kept the old one – say so
@@ -275,7 +283,7 @@ class HugminnService : AccessibilityService() {
                 }.start()
             }
         }
-        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED); addAction(RaGuard.ACTION_STUCK) }
+        val guardFilter = android.content.IntentFilter(RaGuard.ACTION_BLOCKED).apply { addAction(RaGuard.ACTION_PARKED); addAction(RaGuard.ACTION_STUCK); addAction(RaGuard.ACTION_LAUNCH) }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(guardRx, guardFilter, android.content.Context.RECEIVER_EXPORTED)
         else registerReceiver(guardRx, guardFilter)
         // screen off during a video: stop and save it cleanly
