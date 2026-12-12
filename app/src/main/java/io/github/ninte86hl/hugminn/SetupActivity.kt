@@ -468,10 +468,14 @@ class SetupActivity : Activity() {
             ).apply { setPadding(0, d(6), 0, d(10)) })
             when (prefs.launcherKind) {
                 "esde" -> {
+                    // already in place: say so (looked up once in the background)
+                    if (LauncherSupport.esdeScript == null) Thread { LauncherSupport.checkEsdeScript(); runOnUiThread { if (!isFinishing && step == 8) build() } }.start()
+                    if (esdeResult == null && LauncherSupport.esdeScript == true) esdeResult = t("Skript eingerichtet ✓ – in ES-DE muss „Custom Event Scripts“ an sein.",
+                        "Script set up ✓ – ES-DE needs “Custom Event Scripts” on.")
                     c.addView(text(esdeResult ?: t("ES-DE braucht ein kleines Startskript. Danach in ES-DE unter START → Other Settings „Custom Event Scripts“ einschalten.",
                         "ES-DE needs a small start script. Then switch on “Custom Event Scripts” in ES-DE under START → Other Settings."), 13f, pal.onSurface)
                         .apply { setPadding(0, 0, 0, d(8)) })
-                    c.addView(button(t("Skript einrichten", "Set up the script")) {
+                    c.addView(button(if (LauncherSupport.esdeScript == true) t("Neu einrichten", "Set up again") else t("Skript einrichten", "Set up the script")) {
                         Thread { val r = EsdeScript.install(); runOnUiThread { esdeResult = r; if (!isFinishing) build() } }.start()
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(44)))
                 }
