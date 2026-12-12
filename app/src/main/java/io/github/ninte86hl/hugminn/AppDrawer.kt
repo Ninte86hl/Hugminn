@@ -124,7 +124,7 @@ object AppDrawer {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 val code = Glyphs.logical(e.keyCode)
                 // nothing chosen yet (after a touch): the first press of the D-pad or stick picks the first app
-                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocus(); return true }
+                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocusFromTouch(); return true }
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
                     KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X)
                 if (!mine) return super.dispatchKeyEvent(e)
@@ -196,7 +196,7 @@ object AppDrawer {
                 isClickable = true; setOnClickListener { buzz(svc); frame.removeView(shade); popup = null; act() }
                 selectable(10)
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            item(if (pinnedNow) t("Aus dem Schnellstart", "Remove from quick start") else t("Zum Schnellstart", "Add to quick start")) { setPin(svc, a.pkg, !pinnedNow); redraw(false) }
+            item(if (pinnedNow) t("Lösen", "Unpin") else t("Anpinnen", "Pin")) { setPin(svc, a.pkg, !pinnedNow); redraw(false) }
             item(t("App-Info", "App info")) {
                 runCatching { svc.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${a.pkg}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()) }
@@ -206,7 +206,7 @@ object AppDrawer {
             shade.addView(card, FrameLayout.LayoutParams((svc.resources.displayMetrics.widthPixels * 0.5f).toInt().coerceAtLeast(svc.dp(260)), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             frame.addView(shade, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             popup = shade
-            card.post { (card.getChildAt(1))?.requestFocus() }
+            card.post { (card.getChildAt(1))?.requestFocusFromTouch() }
         }
         fun togglePin(a: App) = options(a)
         fun tile(a: App, size: Int, pinned: Boolean): View = FrameLayout(svc).apply {
@@ -258,7 +258,8 @@ object AppDrawer {
         hint(listOf(KeyEvent.KEYCODE_BUTTON_X), t("Optionen", "Options")) { (focusedApp() ?: (first?.let { appOf[it] }))?.let { options(it) } }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Reiter", "Tabs")) { tab = (tab + 1) % 5; redraw(true) }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { setListView(svc, !listView(svc)); redraw(true) }
-        root.addView(HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(bar) })
+        bar.gravity = Gravity.CENTER
+        root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // only the parts that change: quick start, tab colours, the toggle's word and the apps of the tab
         redraw = { toTop ->
