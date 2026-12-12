@@ -405,7 +405,7 @@ object CocoonArt {
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
         // the game moved to the other screen: the companion follows it (and asks anew about both screens)
         val gameDisplay = if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id
-        if (gameScreen.put(pkg, gameDisplay).let { it != null && it != gameDisplay }) {
+        if (seenOn.put(pkg, gameDisplay).let { it != null && it != gameDisplay }) {
             dualUse.remove(pkg); changedAt[pkg] = System.currentTimeMillis()
             Glyphs.note("companion: $pkg jetzt auf #$gameDisplay, Companion auf #$target")
         }
@@ -1133,7 +1133,7 @@ object CocoonArt {
     private fun usesBothNow(svc: HugminnService, pkg: String, gameDisplay: Int) = if (AppScreens.preset(pkg)) usesBoth(svc, pkg, gameDisplay) else true
 
     /** The screen each game was last seen on (it can be moved to the other one). */
-    private val gameScreen = HashMap<String, Int>()
+    private val seenOn = HashMap<String, Int>()
 
     /** Screens per app changed: decide anew at once. */
     fun screensChanged(svc: HugminnService, pkg: String) {
