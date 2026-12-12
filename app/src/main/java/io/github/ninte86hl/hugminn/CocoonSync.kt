@@ -403,7 +403,13 @@ object CocoonArt {
         val starting = System.currentTimeMillis() - (startedAt[pkg] ?: 0L) < 6_000 && GameTitle.romPaths[pkg] != null
         val menu = !starting && (inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false))
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
-        if (!menu && dualCapable(svc, pkg) && usesBothNow(svc, pkg, target)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
+        // the game moved to the other screen: the companion follows it (and asks anew about both screens)
+        val gameDisplay = if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id
+        if (gameScreen.put(pkg, gameDisplay).let { it != null && it != gameDisplay }) {
+            dualUse.remove(pkg); changedAt[pkg] = System.currentTimeMillis()
+            Glyphs.note("companion: $pkg jetzt auf #$gameDisplay, Companion auf #$target")
+        }
+        if (!menu && dualCapable(svc, pkg) && usesBothNow(svc, pkg, gameDisplay)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
         if (starting) needsFresh.remove(pkg)
         if (!menu && pkg in needsFresh) {
@@ -1124,7 +1130,10 @@ object CocoonArt {
      * Uses [pkg] both screens right now? The DS/3DS emulators: by their windows (in their menus or
      * single-screen mode they don't). Any other app set to two screens: always (the user said so).
      */
-    private fun usesBothNow(svc: HugminnService, pkg: String, display: Int) = if (AppScreens.preset(pkg)) usesBoth(svc, pkg, display) else true
+    private fun usesBothNow(svc: HugminnService, pkg: String, gameDisplay: Int) = if (AppScreens.preset(pkg)) usesBoth(svc, pkg, gameDisplay) else true
+
+    /** The screen each game was last seen on (it can be moved to the other one). */
+    private val gameScreen = HashMap<String, Int>()
 
     /** Screens per app changed: decide anew at once. */
     fun screensChanged(svc: HugminnService, pkg: String) {
@@ -1154,7 +1163,7 @@ object CocoonArt {
      * Cocoon's screen)? Asked as root from the window list (by the app's user id), at most every 4 s;
      * until the first answer the app counts as using both, so nothing flashes up.
      */
-    private fun usesBoth(svc: HugminnService, pkg: String, display: Int): Boolean {
+    private fun usesBoth(svc: HugminnService, pkg: String, gameDisplay: Int): Boolean {
         val now = System.currentTimeMillis()
         val c = dualUse[pkg]
         // right after a change of screens look every second (the second screen comes a moment after the game)
@@ -1167,13 +1176,14 @@ object CocoonArt {
                 val both = if (pkg.contains("melondualds") || pkg.contains("edenduo")) true else if (uid == null) false else {
                     // the session shows the app as u0a10123 on some systems, u0a123 on others
                     val app = uid % 100_000
-                    // a window of the app on any screen other than the main one (the Thor's lower panel may not be #$display)
-                    val cmd = Root.script("dualuse3", "dumpsys window windows | grep -cE \"mDisplayId=[1-9][0-9]* .*mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\"\n")
-                    (cmd?.let { Root.exec("$it $display $app ${app - 10_000}") }?.trim()?.toIntOrNull() ?: 0) > 0
+                    // a window of the app on any screen other than the game's own (the game may be on the lower one;
+                    // the Thor's lower panel may not be the screen the companion uses)
+                    val cmd = Root.script("dualuse4", "dumpsys window windows | grep -E \"mSession=Session\\{[^ ]* [0-9]+:u[0-9]+a(\$2|\$3)\\}\" | grep -oE \"mDisplayId=[0-9]+\" | cut -d= -f2 | sort -u | grep -cvx \"\$1\"\n")
+                    (cmd?.let { Root.exec("$it $gameDisplay $app ${app - 10_000}") }?.trim()?.toIntOrNull() ?: 0) > 0
                 }
                 val before = dualUse[pkg]?.second
                 dualUse[pkg] = System.currentTimeMillis() to both
-                if (before != both || c == null) { Glyphs.note("beide Bildschirme: $pkg #$display → $both"); svc.ui.post { tick(svc) } }
+                if (before != both || c == null) { Glyphs.note("beide Bildschirme: $pkg (Spiel auf #$gameDisplay) → $both"); svc.ui.post { tick(svc) } }
                 else if (System.currentTimeMillis() - (changedAt[pkg] ?: 0L) < 8_000) { kickSvc = svc; svc.ui.removeCallbacks(kick); svc.ui.postDelayed(kick, 1_000) }
             }.start()
         }

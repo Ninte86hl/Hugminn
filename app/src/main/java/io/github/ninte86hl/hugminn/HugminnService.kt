@@ -113,11 +113,13 @@ class HugminnService : AccessibilityService() {
 
     fun topAppOn(id: Int): String? {
         if (android.os.Build.VERSION.SDK_INT < 30) return if (id != 0 || homeInFront) null else foregroundPkg
-        val wins = runCatching { windowsOnAllDisplays.get(id) }.getOrNull() ?: return lastTop[id]
-        val app = wins.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } ?: return lastTop[id]
-        val pkg = runCatching { app.root?.packageName?.toString() }.getOrNull() ?: return lastTop[id]
+        // the last app known on this screen – unless it has moved to another screen since (Duo: moved game)
+        fun last() = lastTop[id]?.takeIf { lastScreenOf[it] == id }
+        val wins = runCatching { windowsOnAllDisplays.get(id) }.getOrNull() ?: return last()
+        val app = wins.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } ?: return last()
+        val pkg = runCatching { app.root?.packageName?.toString() }.getOrNull() ?: return last()
         // Hugminn's own pause screen (switcher) lies over the app: keep the app
-        if (pkg == packageName) return lastTop[id]
+        if (pkg == packageName) return last()
         return (if (Apps.isHome(this, pkg) || pkg.contains("cocoon")) null else pkg).also { lastTop[id] = it; if (it != null) lastScreenOf[it] = id }
     }
 
