@@ -25,8 +25,8 @@ android {
         }
         create("beta") {
             dimension = "kind"
-            versionCode = 999 // beta
-            versionName = "1.14.1-test.670" // beta
+            versionCode = 1000 // beta
+            versionName = "1.14.1-test.671" // beta
             buildConfigField("boolean", "BETA", "true")
         }
     }

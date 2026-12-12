@@ -116,13 +116,17 @@ object AppDrawer {
     @Volatile private var focusPaused: String? = null
     @Volatile private var lastFocus = -1
     @Volatile private var watching = false
+    @Volatile private var sentAt = 0L
 
     /** Sends [combo] as a virtual gamepad to [display] only (no focus change); the result goes to the log. */
     private fun sendTo(display: Int, combo: IntArray, what: String): Boolean {
         if (combo.isEmpty()) { Glyphs.note("fokus-pause $what: kein Kürzel"); return false }
         val names = combo.joinToString(" ") { KeyEvent.keyCodeToString(it) }
         val out = Root.execNow("input gamepad -d $display keycombination $names 2>&1; echo rc=$?")?.trim()
-        Glyphs.note("fokus-pause $what: input gamepad -d $display keycombination $names → ${out?.replace('\n', ' ')}")
+        sentAt = android.os.SystemClock.uptimeMillis()
+        // does sending move the focus? (looked at once, right after)
+        Thread.sleep(150)
+        Glyphs.note("fokus-pause $what: input gamepad -d $display keycombination $names → ${out?.replace('\n', ' ')} · Fokus danach ${Displays.focusedNow()}")
         return out?.contains("rc=0") == true
     }
 
@@ -136,8 +140,11 @@ object AppDrawer {
         watching = true
         Thread {
             try {
+                // our own keys may move the focus for a moment: changes right after sending don't count
+                if (android.os.SystemClock.uptimeMillis() - sentAt < 1_500) return@Thread
                 val f = Displays.focusedNow() ?: return@Thread
                 if (f == lastFocus) return@Thread
+                Glyphs.note("fokus-pause: Fokus $lastFocus → $f")
                 lastFocus = f
                 val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
                 val low = svc.topAppOn(other.id)
