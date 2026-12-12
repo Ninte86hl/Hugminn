@@ -310,6 +310,7 @@ object CocoonArt {
 
     /** Cocoon starts a game in [pkg] (from its start log): the companion comes up now, not when the emulator shows. */
     fun launching(svc: HugminnService, pkg: String) {
+        traceAt = System.currentTimeMillis(); lastTrace = ""; Glyphs.note("companion: Start gemeldet $pkg")
         pendingPkg = pkg; pendingAt = System.currentTimeMillis()
         dismissedKey = null; shownKey = null
         runCatching { tick(svc) }
@@ -338,12 +339,28 @@ object CocoonArt {
     private val waitingSince = HashMap<String, Long>()
 
 
+    // timing in the log: what is in front since when, and what the companion did (only changes are written)
+    private var traceFront: String? = null
+    private var traceAt = 0L
+    private var lastTrace = ""
+    private fun trace(state: String) {
+        if (state == lastTrace) return
+        lastTrace = state
+        Glyphs.note("companion: $state (+${System.currentTimeMillis() - traceAt} ms)")
+    }
+
     fun tick(svc: HugminnService) {
         val mode = svc.prefs.cocoonDim
         val other = Displays.second(svc)
-        if (mode == 0 || other == null || svc.overlayBusy()) return hide()
+        if (mode == 0 || other == null) { trace("aus"); return hide() }
+        if (svc.overlayBusy()) { trace("Switcher/CC offen"); return hide() }
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
         val low = svc.topAppOn(other.id)
+        if ("$top|$low" != traceFront) {
+            traceFront = "$top|$low"
+            if (System.currentTimeMillis() - pendingAt > 8_000) { traceAt = System.currentTimeMillis(); lastTrace = "" }
+            Glyphs.note("companion: vorne oben=$top unten=$low")
+        }
         fun game(p: String?) = p != null && Apps.typeOf(p) != AppType.APP
         // a game Cocoon is just starting (its start log): the free screen already shows it during the start
         if (game(top) || game(low)) pendingPkg = null
@@ -352,15 +369,16 @@ object CocoonArt {
             game(top) && low == null -> top!! to other.id
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
             pend != null -> pend to other.id
-            else -> return hide()
+            else -> { trace("nichts: kein Spiel allein vorne"); return hide() }
         }
         // the emulator's own menus (by its screen in front): icon and name at once, no game
         // RetroArch: menu and game are one screen – a game only while a core is loaded (looked up in the background)
         val menu = inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false)
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
-        if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) return hide()
+        if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
         if (!menu && pkg in needsFresh) {
+            trace("wartet: welches Spiel nach dem Menü ($pkg)")
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); needsFresh.remove(pkg); tick(svc) } } }.start()
             return
         }
@@ -370,6 +388,7 @@ object CocoonArt {
         if (rom == null && !menu && mode == 1) {
             if (loading.add(pkg)) Thread { try { GameTitle.current(pkg) } finally { svc.ui.post { loading.remove(pkg); tick(svc) } } }.start()
             val first = waitingSince.getOrPut(pkg) { System.currentTimeMillis() }
+            trace("wartet: Spiel unbekannt ($pkg)")
             if (System.currentTimeMillis() - first < 1_500) return
         } else waitingSince.remove(pkg)
         // an emulator that keeps its game open: look again now and then, so leaving the game for its menus shows
@@ -380,7 +399,7 @@ object CocoonArt {
         val key = "$target|${rom ?: pkg}|$mode"
         // the launcher let through (⌂): a small game bar on it instead
         // ⌂ let the launcher through: nothing more is shown there (back to the game: the switcher)
-        if (key == dismissedKey) { hidePill(); hideArt(); return }
+        if (key == dismissedKey) { trace("weggeschickt (⌂)"); hidePill(); hideArt(); return }
         hidePill()
         dismissedKey = null
         if (key == shownKey) return
@@ -391,6 +410,7 @@ object CocoonArt {
             val hero = File(dir, "hero_$base")
             // once per game (also for older cached ones, which had no icon yet)
             if (!File(dir, "tried2_$base").exists()) {
+                trace("wartet: Bilder für $base")
                 // fetch the pictures first (root copies them out of the SD card), then show
                 if (loading.add(base)) Thread {
                     try {
@@ -404,6 +424,7 @@ object CocoonArt {
                 return
             }
         }
+        trace("gezeigt: " + (if (rom == null) "Icon${if (menu) " (Menü)" else ""}" else if (mode == 1 && base != null) "Artwork $base" else "dunkel") + " · $pkg auf #$target")
         show(svc, target, key, pkg, rom, if (target == other.id) android.view.Display.DEFAULT_DISPLAY else other.id, mode == 1 && base != null)
     }
 
