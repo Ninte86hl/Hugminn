@@ -261,8 +261,7 @@ class HugminnService : AccessibilityService() {
                 // a start that went through with a known game (ES-DE's script): the companion shows it right away
                 if (i.action == RaGuard.ACTION_LAUNCH) {
                     val rom = i.getStringExtra("rom")?.ifBlank { null } ?: return
-                    GameTitle.romPaths = GameTitle.romPaths + (pkg to rom)
-                    i.getStringExtra("title")?.ifBlank { null }?.let { GameTitle.titles = GameTitle.titles + (pkg to it) }
+                    GameTitle.setKnown(pkg, rom, i.getStringExtra("title")?.ifBlank { null } ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.'))
                     runCatching { CocoonArt.launching(this@HugminnService, pkg) }
                     return
                 }
