@@ -115,27 +115,43 @@ object AppDrawer {
             return this
         }
 
-        val root = object : LinearLayout(svc) {
+        // the options card of an app (long press or X), over the list while open
+        var popup: View? = null
+        var options: (App) -> Unit = {}
+        var focusedApp: () -> App? = { null }
+        val dpad = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        val frame = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 val code = Glyphs.logical(e.keyCode)
+                // nothing chosen yet (after a touch): the first press of the D-pad or stick picks the first app
+                if (code in dpad && findFocus() == null) { if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> (p as? android.view.ViewGroup)?.focusables(View.FOCUS_DOWN)?.firstOrNull() } ?: first)?.requestFocus(); return true }
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
-                    KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_Y)
+                    KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_X)
                 if (!mine) return super.dispatchKeyEvent(e)
                 if (e.action != KeyEvent.ACTION_UP) return true
+                if (popup != null) {
+                    when (code) {
+                        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> findFocus()?.performClick()
+                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_X -> { removeView(popup); popup = null; first?.requestFocus() }
+                    }
+                    return true
+                }
                 when (code) {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> findFocus()?.performClick()
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> back(svc)
                     KeyEvent.KEYCODE_BUTTON_L1 -> { tab = (tab + 4) % 5; refresh?.invoke(true) }
                     KeyEvent.KEYCODE_BUTTON_R1 -> { tab = (tab + 1) % 5; refresh?.invoke(true) }
                     KeyEvent.KEYCODE_BUTTON_SELECT -> { setListView(svc, !listView(svc)); refresh?.invoke(true) }
-                    KeyEvent.KEYCODE_BUTTON_Y -> findFocus()?.performLongClick()
+                    KeyEvent.KEYCODE_BUTTON_X -> focusedApp()?.let { options(it) }
                 }
                 return true
             }
-        }.apply {
+        }
+        val root = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; background = Look.ground(svc, pal); isClickable = true
             setPadding(svc.dp(18), svc.dp(10), svc.dp(18), svc.dp(12))
         }
+        frame.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         // header: "Muninn · Apps", battery and clock
         val head = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(label("Muninn", 18f, 0xFF2F7DF0.toInt(), true))
@@ -158,7 +174,41 @@ object AppDrawer {
             addView(IconView(svc, IconView.Kind.PIN, size - 8).styled(pal, px).apply { setColor(pal.primary) }, FrameLayout.LayoutParams(svc.dp(size - 8), svc.dp(size - 8), Gravity.CENTER))
         }
         var redraw: (Boolean) -> Unit = {}
-        fun togglePin(a: App) { buzz(svc, strong = true); setPin(svc, a.pkg, a.pkg !in pins(svc)); redraw(false) }
+        val appOf = HashMap<View, App>()
+        focusedApp = { var v: View? = frame.findFocus(); var a: App? = null; while (v != null && a == null) { a = appOf[v]; v = v.parent as? View }; a }
+        options = { a ->
+            buzz(svc, strong = true)
+            popup?.let { frame.removeView(it) }
+            val pinnedNow = a.pkg in pins(svc)
+            val shade = FrameLayout(svc).apply { setBackgroundColor(0x8C000000.toInt()); isClickable = true; setOnClickListener { frame.removeView(this); popup = null } }
+            val card = LinearLayout(svc).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(svc.dp(14), svc.dp(12), svc.dp(14), svc.dp(12))
+                background = Look.shape(svc, px, pal.surfaceHigh, svc.dp(16).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
+                isClickable = true
+            }
+            card.addView(LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, svc.dp(8))
+                addView(ImageView(svc).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(svc.dp(28), svc.dp(28)))
+                addView(label(a.label, 15f, pal.onSurface, true).apply { setPadding(svc.dp(10), 0, 0, 0) })
+            })
+            fun item(text: String, act: () -> Unit) = card.addView(label(text, 14f, pal.onSurface).apply {
+                setPadding(svc.dp(10), svc.dp(9), svc.dp(10), svc.dp(9))
+                isClickable = true; setOnClickListener { buzz(svc); frame.removeView(shade); popup = null; act() }
+                selectable(10)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            item(if (pinnedNow) t("Aus dem Schnellstart", "Remove from quick start") else t("Zum Schnellstart", "Add to quick start")) { setPin(svc, a.pkg, !pinnedNow); redraw(false) }
+            item(t("App-Info", "App info")) {
+                runCatching { svc.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${a.pkg}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()) }
+                close()
+            }
+            item(t("Abbrechen", "Cancel")) { first?.requestFocus() }
+            shade.addView(card, FrameLayout.LayoutParams((svc.resources.displayMetrics.widthPixels * 0.5f).toInt().coerceAtLeast(svc.dp(260)), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            frame.addView(shade, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            popup = shade
+            card.post { (card.getChildAt(1))?.requestFocus() }
+        }
+        fun togglePin(a: App) = options(a)
         fun tile(a: App, size: Int, pinned: Boolean): View = FrameLayout(svc).apply {
             val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(4), 0, svc.dp(4)) }
             col.addView(ImageView(svc).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(svc.dp(size), svc.dp(size)))
@@ -170,7 +220,7 @@ object AppDrawer {
             isClickable = true
             setOnClickListener { buzz(svc); start(a) }
             setOnLongClickListener { togglePin(a); true }
-        }.selectable(12, isFirst = true)
+        }.selectable(12, isFirst = true).also { appOf[it] = a }
 
         // quick start: the pinned apps (hidden while none is pinned)
         val qTitle = label(t("Schnellstart", "Quick start"), 12f, onGround).apply { setPadding(0, svc.dp(8), 0, svc.dp(4)) }
@@ -195,25 +245,26 @@ object AppDrawer {
         val scroll = ScrollView(svc).apply { isVerticalScrollBarEnabled = false; addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // below: back to the companion, grid ⇄ list, the hints
+        // below: only the button hints with the user's glyphs, like the switcher's – each can be tapped as well
         val bar = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, svc.dp(8), 0, 0) }
-        fun pill(s: String, act: () -> Unit) = label(s, 14f, pal.onSurface).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(14), 0, svc.dp(16), 0)
-            background = Look.shape(svc, px, pal.tile, svc.dp(20).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
+        fun hint(keys: List<Int>, text: String, act: () -> Unit) = bar.addView(LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            keys.forEach { addView(Glyphs.chip(svc, svc.prefs, pal, it, 22), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(3) }) }
+            addView(label(text, 12f, onGround).apply { setPadding(svc.dp(4), 0, svc.dp(14), 0) })
             isClickable = true; setOnClickListener { buzz(svc); act() }
-            selectable(20)
-        }
-        bar.addView(pill("‹  " + t("Zurück", "Back")) { back(svc) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)))
-        val tg = pill("") { setListView(svc, !listView(svc)); redraw(true) }
-        bar.addView(tg, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)).apply { marginStart = svc.dp(8) })
-        bar.addView(label(t("A öffnen · B zurück · L1/R1 Reiter · Select Ansicht · Y/lang: anheften", "A open · B back · L1/R1 tabs · Select view · Y/long: pin"), 11f, onGround)
-            .apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(bar)
+        })
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_A), t("Öffnen", "Open")) { frame.findFocus()?.performClick() ?: first?.requestFocus() }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_B), t("Zurück", "Back")) { back(svc) }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_X), t("Optionen", "Options")) { (focusedApp() ?: (first?.let { appOf[it] }))?.let { options(it) } }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Reiter", "Tabs")) { tab = (tab + 1) % 5; redraw(true) }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { setListView(svc, !listView(svc)); redraw(true) }
+        root.addView(HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(bar) })
 
         // only the parts that change: quick start, tab colours, the toggle's word and the apps of the tab
         redraw = { toTop ->
             val pinned = pins(svc)
             first = null
+            appOf.clear()
             qRow.removeAllViews()
             val quick = apps.filter { it.pkg in pinned }
             quick.forEach { qRow.addView(tile(it, 44, true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(8) }) }
@@ -225,7 +276,6 @@ object AppDrawer {
                 v.background = if (on) Look.shape(svc, px, pal.primary, svc.dp(14).toFloat()) else null
             }
             val asList = listView(svc)
-            tg.text = if (asList) t("Raster", "Grid") else t("Liste", "List")
             val keep = scroll.scrollY
             list.removeAllViews()
             val shown = if (tab == ALL) apps else apps.filter { it.cat == tab }
@@ -239,7 +289,7 @@ object AppDrawer {
                     isClickable = true
                     setOnClickListener { buzz(svc); start(a) }
                     setOnLongClickListener { togglePin(a); true }
-                }.selectable(10, isFirst = true))
+                }.selectable(10, isFirst = true).also { appOf[it] = a })
             } else shown.chunked(6).forEach { chunk ->
                 val r = LinearLayout(svc)
                 chunk.forEach { r.addView(tile(it, 40, it.pkg in pinned), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
@@ -260,6 +310,9 @@ object AppDrawer {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         val w = Displays.wmFor(svc, display)
-        runCatching { w.addView(root, lp); view = root; wm = w }.onFailure { Crash.note(svc, it); isOpen = false }
+        runCatching { w.addView(frame, lp); view = frame; wm = w }.onFailure { Crash.note(svc, it); isOpen = false }
+        // the feedback button of test builds stays on top
+        runCatching { FeedbackBubble.raise(svc) }
+        frame.post { first?.requestFocus() }
     }
 }
