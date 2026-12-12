@@ -171,7 +171,11 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             if (pids.isEmpty()) { log("  → ja: RetroArch weg"); return true }
             val loaded = pids.any { p -> runCatching { File("/proc/$p/maps").useLines { l -> l.any { it.contains("_libretro") } } }.getOrDefault(false) }
             if (!loaded) { log("  → ja: RetroArch inaktiv (kein Spiel geladen)"); return true }
-            val c = launcherLast()
+            // the launcher may write its start log a moment after asking for the start: look again for up to 0.8 s
+            var c = launcherLast()
+            var tries = 0
+            while (c == null && tries++ < 8) { Thread.sleep(100); c = launcherLast() }
+            if (c == null) log("  (ES-DE: $esdeWhy)")
             if (c == null || c.rom.isEmpty()) {
                 if (c != null) { log("  → ja: dieser Start wurde schon behandelt"); return true }
                 // a launcher Hugminn can't read: the start goes through, RetroArch keeps its old game – Hugminn tells the user
@@ -214,26 +218,48 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     /** A game start read from a launcher's own start log; [rom] empty = a start that already got its answer. */
     private class CocoonStart(val rom: String, val core: String?, val title: String?, val stamp: String, val from: String = "Cocoon")
 
-    private val esdeLogs: List<File> by lazy {
+    // looked up each time (cheap): ES-DE may be set up or its card put in after the Aufpasser started
+    private val esdeLogs: List<File> get() =
         ((File("/storage").listFiles()?.toList() ?: emptyList()) + File("/storage/emulated/0") + (File("/mnt/media_rw").listFiles()?.toList() ?: emptyList()))
             .map { File(it, "ES-DE/logs/es_log.txt") }.filter { it.exists() }
-    }
 
     /** The newest fresh game start of a launcher Hugminn can read (Cocoon, ES-DE), or null. */
     private fun launcherLast(): CocoonStart? = listOfNotNull(
         runCatching { cocoonLast() }.getOrNull()?.let { it to (cocoonLogs.maxOfOrNull { f -> f.lastModified() } ?: 0L) },
-        runCatching { esdeLast() }.getOrNull()?.let { it to (esdeLogs.maxOfOrNull { f -> f.lastModified() } ?: 0L) },
+        runCatching { esdeLast() }.getOrNull()?.let { it to System.currentTimeMillis() },
     ).maxByOrNull { it.second }?.first
 
-    /** ES-DE's game start in the last 5 seconds (es_log.txt: "Launching game …", the LIBRETRO and ROM extras). */
+    /** Why the last look at ES-DE's log found no start (written to the Aufpasser's log). */
+    @Volatile private var esdeWhy = "nicht angesehen"
+
+    /**
+     * ES-DE's game start in the last 15 seconds (es_log.txt: "Launching game …", the LIBRETRO and ROM extras).
+     * Fresh by the time in the line itself, not the file's time: on the SD card (FUSE) that time can lag behind.
+     */
     private fun esdeLast(): CocoonStart? {
-        val f = esdeLogs.maxByOrNull { it.lastModified() } ?: return null
-        if (System.currentTimeMillis() - f.lastModified() > 5_000) return null
-        val tail = java.io.RandomAccessFile(f, "r").use { r -> val n = r.length(); val from = maxOf(0L, n - 6_000); r.seek(from); ByteArray((n - from).toInt()).also { r.readFully(it) } }.toString(Charsets.UTF_8)
-        val stamp = "esde " + (tail.lines().lastOrNull { it.contains("Launching game \"") } ?: return null)
+        if (esdeLogs.isEmpty()) { esdeWhy = "kein es_log.txt gefunden"; return null }
+        val now = System.currentTimeMillis()
+        val fmt = SimpleDateFormat("yyyy MMM d HH:mm:ss", Locale.ENGLISH)
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        fun timeOf(line: String): Long? = Regex("^([A-Z][a-z]{2})\\s+(\\d{1,2}) (\\d{2}:\\d{2}:\\d{2})").find(line)?.let { m ->
+            runCatching { fmt.parse("$year ${m.groupValues[1]} ${m.groupValues[2]} ${m.groupValues[3]}")?.time }.getOrNull()
+        }
+        // the newest start over all copies of the log (the same file can be seen under /storage and /mnt/media_rw)
+        val found = esdeLogs.mapNotNull { f ->
+            runCatching {
+                val tail = java.io.RandomAccessFile(f, "r").use { r -> val n = r.length(); val from = maxOf(0L, n - 6_000); r.seek(from); ByteArray((n - from).toInt()).also { r.readFully(it) } }.toString(Charsets.UTF_8)
+                val line = tail.lines().lastOrNull { it.contains("Launching game \"") } ?: return@runCatching null
+                Triple(tail, line, timeOf(line) ?: f.lastModified())
+            }.getOrNull()
+        }.maxByOrNull { it.third }
+        if (found == null) { esdeWhy = "kein Spielstart im Log (${esdeLogs.joinToString { it.path }})"; return null }
+        val (tail, line, at) = found
+        val age = (now - at) / 1000
+        if (age > 15 || age < -60) { esdeWhy = "letzter Start vor $age s: ${line.substringAfter("Launching game ").take(60)}"; return null }
+        val stamp = "esde $line"
         val block = tail.substringAfterLast("Launching game \"")
         // an Android app started from ES-DE (RetroArch itself among them): no game
-        if (block.contains("Game entry is an Android app")) return null
+        if (block.contains("Game entry is an Android app")) { esdeWhy = "Android-App gestartet"; return null }
         if (stamp == handled) return CocoonStart("", null, null, stamp, "ES-DE")
         val title = block.substringBefore('"')
         val lines = block.lines()
@@ -242,8 +268,10 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             return if (i < 0) null else lines.getOrNull(i + 1)?.substringAfter("Extra value: ", "")?.trim()?.ifBlank { null }
         }
         val rom = lines.lastOrNull { it.contains("%ROM% expanded: ") }?.substringAfter("%ROM% expanded: ")?.trim()
-            ?: extra("ROM")?.takeUnless { it.contains('%') } ?: return null
+            ?: extra("ROM")?.takeUnless { it.contains('%') }
+        if (rom == null) { esdeWhy = "Start ohne Spieldatei (noch nicht fertig geschrieben?): $title"; return null }
         val core = extra("LIBRETRO")?.substringAfterLast('/')?.substringBefore("_libretro")?.ifBlank { null }
+        esdeWhy = "gelesen: $title"
         return CocoonStart(rom, core, title, stamp, "ES-DE")
     }
     /** Cocoon's start that already got its no (a second try of the same start – e.g. RetroArch's own menu – passes). */
