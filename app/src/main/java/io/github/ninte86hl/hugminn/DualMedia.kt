@@ -106,6 +106,8 @@ class DualMedia(private val svc: HugminnService) {
         top = topApp()
         val fg = top
         if (fg == null) { hide(); diag = "oben: Startbildschirm"; return }
+        // the launcher's own view or Hugminn's app list on the second screen (companion button): keep away
+        if (CocoonArt.freeScreenBusy) { hide(); diag = "unten: Launcher/App-Liste"; return }
         if (busy) return
         busy = true
         thread {

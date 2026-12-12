@@ -1009,6 +1009,12 @@ class MainActivity : Activity() {
             val afters = listOf(5, 10, 15, 30, 60, 0)
             row(cp, t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"),
                 { if (prefs.cocoonShadeAfter == 0) t("Nie", "Never") else "${prefs.cocoonShadeAfter} s" }) { prefs.cocoonShadeAfter = cycle(afters, prefs.cocoonShadeAfter) }
+            row(cp, t("Knopf auf dem freien Bildschirm", "Button on the free screen"),
+                t("Automatisch: die eigene Ansicht deines Launchers für den zweiten Bildschirm, wenn er eine hat (Cocoon), sonst Hugminns App-Liste. Das Spiel läuft weiter.",
+                    "Automatic: your launcher's own view for the second screen if it has one (Cocoon), else Hugminn's app list. The game goes on."),
+                { when (prefs.companionButton) { 1 -> t("Launcher", "Launcher"); 2 -> t("Apps", "Apps"); else -> t("Automatisch", "Automatic") } }) {
+                prefs.companionButton = cycle(listOf(0, 1, 2), prefs.companionButton); redrawCompanion()
+            }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),

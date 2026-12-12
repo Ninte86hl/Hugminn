@@ -474,6 +474,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getInt("cocoonShadeAfter", 60)
         set(v) = p.edit().putInt("cocoonShadeAfter", v).apply()
 
+    /** Two screens: the companion's button – 0 automatic (the launcher's own second-screen view if it has one, else Hugminn's app list), 1 launcher, 2 app list. */
+    var companionButton: Int
+        get() = p.getInt("companionButton", 0)
+        set(v) = p.edit().putInt("companionButton", v).apply()
+
     /** Two screens: an app on one screen – the other shows its icon (with the launcher button). */
     var companionApps: Boolean
         get() = p.getBoolean("companionApps", true)

@@ -360,6 +360,15 @@ object CocoonArt {
         if (svc.overlayBusy()) { trace("Switcher/CC offen"); return hide() }
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
         val low = svc.topAppOn(other.id)
+        // Hugminn's app list is open on the free screen: nothing over it
+        if (AppDrawer.isOpen) { trace("App-Liste offen"); hideArt(); hidePill(); return }
+        // the launcher's own view below (companion button): away until an app started there closes, or the top changes
+        if (launcherBelow) {
+            if (top != launcherBelowTop) launcherBelow = false
+            else if (low != null) { lowerAppSince = true; trace("unten: $low"); return hide() }
+            else if (lowerAppSince) launcherBelow = false
+            else { trace("unten: Launcher"); return hide() }
+        }
         if ("$top|$low" != traceFront) {
             traceFront = "$top|$low"
             if (System.currentTimeMillis() - pendingAt > 8_000) { traceAt = System.currentTimeMillis(); lastTrace = "" }
@@ -761,7 +770,7 @@ object CocoonArt {
             }
         }, blp())
         // like the Home key: the launcher in its normal view (to start another app on this screen too)
-        bar.addView(button("⌂", t("Launcher", "Launcher")) { hideArt(); svc.perform(Action.HOME) }, blp())
+        bar.addView(launcherButton(svc, pal), android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)).apply { setMargins(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3)) })
         bar.addView(button("✚", t("Tasten", "Buttons")) {
             // like the game info: a card over everything, each shortcut with its glyphs, its name and a word on what it does
             showSheet("keys") {
@@ -957,17 +966,35 @@ object CocoonArt {
     }
 
     /** The emulator is in its own menus (no game): black, its icon and name in the middle, nothing else (like WatermelonDS does it). */
-    /** The companion's launcher button: like the Home key, the launcher in its normal view. */
+    /** The launcher's own view is on the free screen (companion button): the companion keeps away until an app there closes again. */
+    private var launcherBelow = false
+    /** The free screen is taken by the launcher's view or Hugminn's app list (the media companion keeps away too). */
+    val freeScreenBusy get() = launcherBelow || AppDrawer.isOpen
+    private var lowerAppSince = false
+    private var launcherBelowTop: String? = null
+
+    /**
+     * The companion's button on the free screen: the launcher's own view for that screen (Cocoon …), else
+     * Hugminn's app list – either way the game on the other screen goes on. Settable (automatic, launcher, apps).
+     */
     fun launcherButton(svc: HugminnService, pal: Palette): View = android.widget.LinearLayout(svc).apply {
+        val apps = when (svc.prefs.companionButton) { 1 -> false; 2 -> true; else -> !svc.launcherHasLower() }
         gravity = Gravity.CENTER_VERTICAL
         val px = svc.prefs.uiStyle == UiStyle.PIXEL
         background = Look.shape(svc, px, pal.primary, svc.dp(20).toFloat())
         setPadding(svc.dp(14), 0, svc.dp(16), 0)
         addView(android.widget.TextView(svc).apply {
-            text = "⌂  " + t("Launcher", "Launcher"); textSize = 14f; setTextColor(pal.onPrimary); typeface = Look.font(svc, px, true)
+            text = if (apps) "▦  " + t("Apps", "Apps") else "⌂  " + t("Launcher", "Launcher"); textSize = 14f; setTextColor(pal.onPrimary); typeface = Look.font(svc, px, true)
         })
         isClickable = true
-        setOnClickListener { CocoonArt.hide(); svc.perform(Action.HOME) }
+        setOnClickListener {
+            val d = Displays.second(svc)?.id ?: return@setOnClickListener
+            svc.mediaKick()
+            if (apps) { AppDrawer.open(svc, d); return@setOnClickListener }
+            launcherBelow = true; lowerAppSince = false; launcherBelowTop = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
+            hide()
+            svc.lowerLauncherOnly(d)
+        }
     }
 
     /**

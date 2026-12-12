@@ -716,6 +716,15 @@ class HugminnService : AccessibilityService() {
         }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
 
+    /** The chosen launcher has a view of its own for the second screen (Cocoon …). */
+    fun launcherHasLower(): Boolean {
+        val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName ?: return false
+        return packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_SECONDARY_HOME), 0).any { it.activityInfo.packageName == home }
+    }
+
+    /** Only the launcher's view on the second screen (the game on the top screen goes on). */
+    fun lowerLauncherOnly(display: Int) = lowerHome(display, 0)
+
     private fun lowerHome(display: Int, tries: Int, then: (() -> Unit)? = null) {
         ui.postDelayed({
             val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_SECONDARY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -972,6 +981,8 @@ class HugminnService : AccessibilityService() {
 
     /** The media companion is on the second screen. */
     fun mediaShowing() = dualMedia?.showing == true
+    /** The media companion looks again (after the companion button handed the free screen over). */
+    fun mediaKick() { ui.postDelayed({ dualMedia?.kick() }, 50) }
 
     /** The Control Center or a switcher is open. */
     fun overlayBusy() = controlCenterOpen() || anySwitcherOpen
