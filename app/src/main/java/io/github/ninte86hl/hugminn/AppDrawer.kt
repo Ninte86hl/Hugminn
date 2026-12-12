@@ -308,7 +308,7 @@ object AppDrawer {
         })
         hint(listOf(KeyEvent.KEYCODE_BUTTON_A), t("Öffnen", "Open")) { frame.findFocus()?.performClick() ?: first?.requestFocus() }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_B), t("Zurück", "Back")) { back(svc) }
-        hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Reiter", "Tabs")) { tab = (tab + 1) % 5; redraw(true) }
+        hint(listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1), t("Kategorie wechseln", "Change category")) { tab = (tab + 1) % 5; redraw(true) }
         hint(listOf(KeyEvent.KEYCODE_BUTTON_SELECT), t("Ansicht", "View")) { nextView(svc); redraw(true) }
         bar.gravity = Gravity.CENTER
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
