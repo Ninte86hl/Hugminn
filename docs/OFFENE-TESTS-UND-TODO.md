@@ -58,9 +58,12 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Kategorien, vier Ansichten (Raster, Liste, Karussell, Coverflow), kein Flackern (test.673)
 - [x] Vibration bei Touch
 - [x] Spiel pausiert beim Öffnen, „⏸ Pause“; weiter nach B / wenn oben wieder Fokus (test.669)
-- [ ] Steuerkreuz sofort nach dem Öffnen (ohne Kategoriewechsel) – zuletzt gemeldet: erst nach Kategoriewechsel; seit test.667 als Achse abgefangen, Bestätigung steht aus
+- [x] Steuerkreuz sofort nach dem Öffnen (bestätigt 12.12.)
 - [ ] Schließt bei Home
 - [ ] Feedback-Knopf bleibt erreichbar
+
+### Bildschirme pro App (test.675)
+- [x] Seite, Voreinstellung DS/3DS, Filter, Suche, Emulator auf „Ein“ → Artwork, Switcher-Schnellweg, App auf „Zwei“ → kein Icon (13.12.)
 
 ### Offen auf Dual Screen
 - [ ] Switcher und CC als Einheit über beide Bildschirme
@@ -94,7 +97,6 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 ## To-do
 
 ### Als Nächstes
-- „Bildschirme pro App“ (Ein/Zwei Bildschirme je App, DS/3DS voreingestellt, Filter, Suche) + Schnellweg im Switcher-Optionsmenü; ersetzt `dualPrefixes`
 - Dual Screen: Switcher + CC als Einheit, Companion-Verhalten bei Bildschirmwechsel
 
 ### Einstellungsmenü verschlanken (Rest)
