@@ -58,8 +58,10 @@ object TestUpdate {
             try {
                 val name = tag.removePrefix("test-v")
                 val apk = java.io.File(a.cacheDir, "test-update.apk")
-                val c = URL("https://github.com/$REPO/releases/download/$tag/hugminn_test_v$name.apk").openConnection() as HttpURLConnection
-                c.connectTimeout = 15_000; c.readTimeout = 60_000; c.instanceFollowRedirects = true
+                // since test.647 the APK is called hugminn.apk (older test builds: hugminn_test_v<version>.apk)
+                fun open(file: String) = (URL("https://github.com/$REPO/releases/download/$tag/$file").openConnection() as HttpURLConnection)
+                    .apply { connectTimeout = 15_000; readTimeout = 60_000; instanceFollowRedirects = true }
+                val c = open("hugminn.apk").takeIf { runCatching { it.responseCode == 200 }.getOrDefault(false) } ?: open("hugminn_test_v$name.apk")
                 val total = c.contentLengthLong
                 c.inputStream.use { inp -> apk.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024); var n: Int; var got = 0L; var last = -1
