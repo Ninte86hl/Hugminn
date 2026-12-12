@@ -29,6 +29,16 @@ object AppDrawer {
 
     private const val ALL = 0; private const val MEDIA = 1; private const val GAMES = 2; private const val EMUS = 3; private const val TOOLS = 4
     private var tab = ALL
+    private var focusFirst = true
+
+    /** Back to the companion; the buttons go back to the app on the top screen. */
+    private fun back(svc: HugminnService) {
+        close()
+        runCatching { CocoonArt.refresh(svc) }
+        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
+        val task = svc.taskOf(top)
+        if (task > 0) runCatching { svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0) }
+    }
     private var apps: List<App> = emptyList()
 
     private fun pins(svc: HugminnService): Set<String> = svc.getSharedPreferences("drawer", 0).getStringSet("pins", emptySet()) ?: emptySet()
@@ -59,6 +69,7 @@ object AppDrawer {
     fun open(svc: HugminnService, display: Int) {
         close()
         isOpen = true
+        focusFirst = true
         CocoonArt.hide()
         Thread {
             val list = runCatching { load(svc) }.getOrDefault(emptyList())
@@ -84,7 +95,34 @@ object AppDrawer {
             text = s; textSize = sp; setTextColor(c); typeface = if (b) bold else face; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val onGround = if (Backdrop.active(svc)) pal.onSurface else pal.onSurfaceVariant
-        val root = LinearLayout(svc).apply {
+        var first: View? = null
+        // controller: what has the focus gets a ring in the design's colour
+        fun View.selectable(r: Int, isFirst: Boolean = false): View {
+            isFocusable = true
+            setOnFocusChangeListener { v, has -> v.foreground = if (has) Look.shape(svc, px, 0, svc.dp(r).toFloat(), svc.dp(2), pal.primary) else null }
+            if (isFirst && first == null) first = this
+            return this
+        }
+        // the controller works only the list while it is open (its window takes the buttons of this screen)
+        val root = object : LinearLayout(svc) {
+            override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+                val code = Ui.logical(e.keyCode)
+                val mine = code in setOf(android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_BUTTON_L1, android.view.KeyEvent.KEYCODE_BUTTON_R1,
+                    android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_Y)
+                if (!mine) return super.dispatchKeyEvent(e)
+                if (e.action != android.view.KeyEvent.ACTION_UP) return true
+                when (code) {
+                    android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> findFocus()?.performClick()
+                    android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK -> back(svc)
+                    android.view.KeyEvent.KEYCODE_BUTTON_L1 -> { tab = (tab + 4) % 5; focusFirst = true; show(svc, display) }
+                    android.view.KeyEvent.KEYCODE_BUTTON_R1 -> { tab = (tab + 1) % 5; focusFirst = true; show(svc, display) }
+                    android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> { setListView(svc, !listView(svc)); focusFirst = true; show(svc, display) }
+                    android.view.KeyEvent.KEYCODE_BUTTON_Y -> findFocus()?.performLongClick()
+                }
+                return true
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL; background = Look.ground(svc, pal); isClickable = true
             setPadding(svc.dp(18), svc.dp(10), svc.dp(18), svc.dp(12))
         }
@@ -120,7 +158,7 @@ object AppDrawer {
             isClickable = true
             setOnClickListener { start(a) }
             setOnLongClickListener { setPin(svc, a.pkg, a.pkg !in pinned); show(svc, display); true }
-        }
+        }.selectable(12, isFirst = true)
 
         // quick start: the pinned apps (gone while none is pinned)
         val quick = apps.filter { it.pkg in pinned }
@@ -139,8 +177,8 @@ object AppDrawer {
             tabs.addView(label(n, 13f, if (on) pal.onPrimary else onGround, on).apply {
                 gravity = Gravity.CENTER; setPadding(svc.dp(12), svc.dp(5), svc.dp(12), svc.dp(5))
                 if (on) background = Look.shape(svc, px, pal.primary, svc.dp(14).toFloat())
-                isClickable = true; setOnClickListener { tab = i; show(svc, display) }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(4) })
+                isClickable = true; setOnClickListener { tab = i; focusFirst = true; show(svc, display) }
+            }.selectable(14), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = svc.dp(4) })
         }
         root.addView(HorizontalScrollView(svc).apply { isHorizontalScrollBarEnabled = false; addView(tabs) })
 
@@ -157,7 +195,7 @@ object AppDrawer {
                 isClickable = true
                 setOnClickListener { start(a) }
                 setOnLongClickListener { setPin(svc, a.pkg, a.pkg !in pinned); show(svc, display); true }
-            })
+            }.selectable(10, isFirst = true))
         } else shown.chunked(6).forEach { chunk ->
             val r = LinearLayout(svc).apply { setPadding(0, svc.dp(4), 0, svc.dp(4)) }
             chunk.forEach { r.addView(tile(it, 40, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
@@ -172,21 +210,24 @@ object AppDrawer {
             gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(14), 0, svc.dp(16), 0)
             background = Look.shape(svc, px, pal.tile, svc.dp(20).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else 0, pal.tileEdge)
             isClickable = true; setOnClickListener { act() }
-        }
-        bar.addView(pill("‹  " + t("Zurück", "Back")) { close(); runCatching { CocoonArt.refresh(svc) } }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)))
+        }.selectable(20)
+        bar.addView(pill("‹  " + t("Zurück", "Back")) { back(svc) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)))
         bar.addView(pill(if (listView(svc)) t("Raster", "Grid") else t("Liste", "List")) { setListView(svc, !listView(svc)); show(svc, display) },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)).apply { marginStart = svc.dp(8) })
-        bar.addView(label(t("Lang drücken: anheften", "Long press: pin"), 12f, onGround).apply { gravity = Gravity.END },
+        bar.addView(label(t("A öffnen · B zurück · L1/R1 Reiter · Select Ansicht · Y/lang: anheften", "A open · B back · L1/R1 tabs · Select view · Y/long: pin"), 11f, onGround).apply { gravity = Gravity.END },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar)
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         val w = Displays.wmFor(svc, display)
         runCatching { w.addView(root, lp); view = root; wm = w }.onFailure { Crash.note(svc, it); isOpen = false }
+        // the controller starts on the first app (again after a tab change)
+        if (focusFirst || root.findFocus() == null) root.post { first?.requestFocus() }
+        focusFirst = false
     }
 }
