@@ -117,7 +117,7 @@ object AppDrawer {
 
         val root = object : LinearLayout(svc) {
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-                val code = Ui.logical(e.keyCode)
+                val code = Glyphs.logical(e.keyCode)
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
                     KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_Y)
                 if (!mine) return super.dispatchKeyEvent(e)
