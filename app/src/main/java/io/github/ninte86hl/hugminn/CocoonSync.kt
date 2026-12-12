@@ -988,6 +988,12 @@ object CocoonArt {
         })
         isClickable = true
         setOnClickListener {
+            // touch feedback: a short click
+            runCatching {
+                val vib = if (android.os.Build.VERSION.SDK_INT >= 31) svc.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+                else @Suppress("DEPRECATION") svc.getSystemService(android.os.Vibrator::class.java)
+                vib?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
+            }
             val d = Displays.second(svc)?.id ?: return@setOnClickListener
             svc.mediaKick()
             if (apps) { AppDrawer.open(svc, d); return@setOnClickListener }
