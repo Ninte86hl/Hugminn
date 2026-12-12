@@ -183,6 +183,7 @@ class MainActivity : Activity() {
     private val subPages = listOf(
         Page("hotkeys", IconView.Kind.GAMEPAD, "Emulator-Kürzel", "Emulator shortcuts", "keys"),
         Page("lookMore", IconView.Kind.PALETTE, "Anpassen", "Customise", "look"),
+        Page("screens", IconView.Kind.SCREEN, "Bildschirme pro App", "Screens per app", "play"),
     )
 
     private fun pageById(id: String) = pages.firstOrNull { it.id == id } ?: subPages.firstOrNull { it.id == id } ?: pages.first()
@@ -427,6 +428,131 @@ class MainActivity : Activity() {
                     .show()
             }
         }
+    }
+
+    // ---- Screens per app (sub-page of Companion & media, two built-in screens only) ----
+
+    /** Filter of the screens page: false games & emulators, true all apps. */
+    private var screensAll = false
+    /** Search text of the screens page (part of the app's name). */
+    private var screensQuery = ""
+
+    private fun buildScreensPage() {
+        class A(val pkg: String, val label: String, val gameLike: Boolean)
+        val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.packageName }.distinct()
+            .filter { it != packageName && !Apps.isFrontend(it) && !Apps.isHome(this, it) }
+            .map { A(it, Apps.label(this, it), Apps.isGameLike(this, it)) }
+            .sortedBy { it.label.lowercase() }
+        val top = section(t("Bildschirme pro App", "Screens per app"), "screens")
+        note(top, t("Zwei Bildschirme: Die App nutzt beide, der Companion lässt den anderen Bildschirm frei. Ein Bildschirm: Auf dem anderen erscheint der Companion. Im Game Switcher geht das auch über West → Optionen.",
+            "Two screens: the app uses both, the companion leaves the other screen free. One screen: the companion shows on the other one. In the game switcher this works via West → Options too."))
+        row(top, t("Zeigen", "Show"), t("Nur Spiele und Emulatoren oder alle Apps", "Only games and emulators, or all apps"),
+            { if (screensAll) t("Alle Apps", "All apps") else t("Spiele & Emulatoren", "Games & emulators") }) { screensAll = !screensAll }
+        row(top, t("Suchen", "Search"), t("Nach dem Namen einer App suchen. Leer zeigt wieder alle.", "Search by an app's name. Empty shows all again."),
+            { screensQuery.ifEmpty { t("Eingeben", "Type") } }) {
+            askSearch(screensQuery) { q -> screensQuery = q; afterChange.forEach { it() } }
+        }
+        link(top, t("Alle zurücksetzen", "Reset all"), t("DS- und 3DS-Emulatoren wieder zwei Bildschirme, alle anderen Apps einer", "DS and 3DS emulators two screens again, every other app one")) {
+            AppScreens.reset(this)
+            afterChange.forEach { it() }
+            Toast.makeText(this, t("Zurückgesetzt", "Reset"), Toast.LENGTH_SHORT).show()
+        }
+        val box = section(t("Apps", "Apps"), "screens")
+        fun shown(a: A) = (screensAll || a.gameLike) && (screensQuery.isBlank() || a.label.contains(screensQuery.trim(), ignoreCase = true))
+        list.forEach { a ->
+            row(box, a.label,
+                if (AppScreens.preset(a.pkg)) t("Standard: zwei Bildschirme (DS/3DS-Emulator)", "Default: two screens (DS/3DS emulator)") else t("Standard: ein Bildschirm", "Default: one screen"),
+                { if (AppScreens.two(this, a.pkg)) t("Zwei", "Two") else t("Ein", "One") }) {
+                AppScreens.set(this, a.pkg, !AppScreens.two(this, a.pkg))
+            }.showIf { shown(a) }
+        }
+        box.addView(text(t("Keine passende App", "No matching app"), 14f, pal.onSurface).apply {
+            setPadding(0, d(10), 0, d(6))
+            showIf { list.none { shown(it) } }
+        })
+    }
+
+    /**
+     * A small search window with Hugminn's own keyboard (controller; Select or ⌨ switches to Android's).
+     * [live] gets the text with every letter; A on OK, Start or B closes it.
+     */
+    private fun askSearch(start: String, live: (String) -> Unit) {
+        val input = android.widget.EditText(this).apply {
+            setText(start)
+            setSelection(text.length)
+            hint = t("Name der App", "Name of the app")
+            setHintTextColor(pal.onSurfaceVariant)
+            setTextColor(pal.onSurface)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            isSingleLine = true
+            showSoftInputOnFocus = false
+            background = Look.shape(this@MainActivity, pixel, pal.surface, d(14).toFloat())
+            setPadding(d(14), d(12), d(14), d(12))
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { live(e?.toString() ?: "") }
+        })
+        var dlg: android.app.Dialog? = null
+        val kbd = PadKeyboard(this, pal, input) { dlg?.dismiss() }
+        kbd.onHide = {
+            val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            if (kbd.visibility == View.VISIBLE) {
+                kbd.visibility = View.GONE
+                input.showSoftInputOnFocus = true
+                input.requestFocus()
+                imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            } else {
+                imm?.hideSoftInputFromWindow(input.windowToken, 0)
+                input.showSoftInputOnFocus = false
+                kbd.visibility = View.VISIBLE
+            }
+        }
+        val hat = HatInput(android.os.Handler(mainLooper)) { code -> if (kbd.visibility == View.VISIBLE) kbd.onKey(code) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Look.shape(this@MainActivity, pixel, pal.surfaceHigh, d(24).toFloat())
+            setPadding(d(20), d(14), d(20), d(14))
+            addView(text(t("Bildschirme pro App – suchen", "Screens per app – search"), 16f, pal.onSurface, bold = true).apply { setPadding(0, 0, 0, d(10)) })
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(text(t("Start oder OK: fertig · B: schließen · Select: Android-Tastatur", "Start or OK: done · B: close · Select: Android keyboard"), 12f, pal.onSurfaceVariant).apply { setPadding(0, d(8), 0, d(10)) })
+            addView(kbd, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val dialog = object : android.app.Dialog(this) {
+            override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean = hat.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                val code = event.keyCode
+                if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP && !kbd.back()) dismiss()
+                    return true
+                }
+                if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+                if (kbd.visibility != View.VISIBLE) {
+                    if (code == KeyEvent.KEYCODE_BUTTON_SELECT) { if (event.action == KeyEvent.ACTION_UP) kbd.onHide(); return true }
+                    return super.dispatchKeyEvent(event)
+                }
+                if (code == KeyEvent.KEYCODE_BUTTON_START) { if (event.action == KeyEvent.ACTION_UP) dismiss(); return true }
+                if (kbd.onKeyEvent(event)) return true
+                return if (event.action == KeyEvent.ACTION_UP) true else super.dispatchKeyEvent(event)
+            }
+        }
+        dlg = dialog
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.setContentView(box)
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        dialog.setOnDismissListener {
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+            afterChange.forEach { it() }
+        }
+        dialog.show()
+        input.requestFocus()
     }
 
     /** Next value – or the previous one while ◀ is pressed. */
@@ -1019,6 +1145,11 @@ class MainActivity : Activity() {
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),
                 { if (prefs.companionApps) t("Icon", "Icon") else t("Nichts", "Nothing") }) { prefs.companionApps = !prefs.companionApps; redrawCompanion() }
+            link(cp, t("Bildschirme pro App", "Screens per app"),
+                t("Für jede App: ein oder zwei Bildschirme. Mit zwei lässt der Companion den anderen Bildschirm frei. DS- und 3DS-Emulatoren sind schon auf zwei gestellt.",
+                    "For each app: one or two screens. With two the companion leaves the other screen free. DS and 3DS emulators are already set to two."),
+                target = "screens")
+            buildScreensPage()
         }
         row(cp, t("Medien-Ordner", "Media folder"),
             t("Der Ordner von Cocoon oder ES-DE (mit „downloaded_media“ und „gamelists“). Hugminn holt daraus Bilder und Spielinfos.", "Cocoon's or ES-DE's folder (with “downloaded_media” and “gamelists”). Hugminn takes pictures and game info from it."),

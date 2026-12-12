@@ -37,6 +37,7 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 **Settings**
 - New layout with seven areas; on wide screens a side list with names, on 4:3 symbols only.
 - Button glyphs: Xbox, PlayStation and Retro with colour sets (SNES, Game Boy, GameCube, Classic); Start, Select, Home and Back as symbols.
+- Two screens: "Screens per app" (Companion & media) – one or two screens for each app, DS/3DS emulators preset to two; also in the switcher's options.
 
 **External display**
 - Monitor/TV detected on every device (not the Pocket Classic): resolution and refresh rate (incl. 50 Hz) to choose.
@@ -79,6 +80,7 @@ Each release on GitHub shows its section of this file. / Jede Version auf GitHub
 **Einstellungen**
 - Neue Gliederung in sieben Bereiche; auf breiten Bildschirmen Seitenliste mit Namen, auf 4:3 nur Symbole.
 - Tastensymbole: Xbox, PlayStation und Retro mit Farbsets (SNES, Game Boy, GameCube, Classic); Start, Select, Home und Zurück als Symbole.
+- Zwei Bildschirme: „Bildschirme pro App“ (Companion & Medien) – ein oder zwei Bildschirme je App, DS/3DS-Emulatoren auf zwei voreingestellt; auch in den Optionen des Switchers.
 
 **Externer Monitor**
 - Monitor/TV auf jedem Gerät erkannt (außer Pocket Classic): Auflösung und Bildwiederholrate (auch 50 Hz) wählbar.

@@ -634,6 +634,15 @@ class OwnSwitcher(private val svc: HugminnService) {
             Notice.show(svc, if (!pinned) t("Angeheftet – wird nicht mehr geschlossen", "Pinned – no longer closed") else t("Gelöst", "Unpinned"), corner = true)
             renderBar()
         }
+        // Screens per app (two built-in screens): the emulator or app of this card
+        if (Displays.second(svc) != null) {
+            val two = AppScreens.two(svc, a.pkg)
+            val name = Apps.label(svc, a.pkg)
+            items += (if (two) t("Nur ein Bildschirm", "One screen only") else t("Beide Bildschirme", "Both screens")) to {
+                AppScreens.set(svc, a.pkg, !two)
+                Notice.show(svc, if (!two) t("$name nutzt jetzt beide Bildschirme", "$name now uses both screens") else t("$name nutzt jetzt einen Bildschirm", "$name now uses one screen"), corner = true)
+            }
+        }
         items += tr("App-Info") to {
             close(back = false)
             svc.startApp(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))

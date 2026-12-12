@@ -381,13 +381,15 @@ object CocoonArt {
         fun game(p: String?) = p != null && Apps.typeOf(p) != AppType.APP
         // a game Cocoon is just starting (its start log): the free screen already shows it during the start
         if (game(top) || game(low)) pendingPkg = null
-        val pend = pendingPkg?.takeIf { System.currentTimeMillis() - pendingAt < 8_000 && !dualCapable(it) }
+        val pend = pendingPkg?.takeIf { System.currentTimeMillis() - pendingAt < 8_000 && !dualCapable(svc, it) }
         val (pkg, target) = when {
             game(top) && low == null -> top!! to other.id
             game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
             pend != null -> pend to other.id
             // an app alone on the top screen: its icon below (unless switched off, or the media companion shows it)
             top != null && low == null && top != svc.packageName && svc.prefs.companionApps -> {
+                // set to two screens (Screens per app): the other screen belongs to it
+                if (dualCapable(svc, top)) { trace("nichts: $top nutzt beide Bildschirme (Einstellung)"); return hide() }
                 if (svc.mediaShowing()) { trace("nichts: Medien-Companion zeigt $top"); return hide() }
                 val k = "${other.id}|$top|app"
                 if (k != shownKey) { trace("gezeigt: App-Icon · $top auf #${other.id}"); hideArt(); showApp(svc, Displays.wmFor(svc, other.id), k, top, android.view.Display.DEFAULT_DISPLAY) }
@@ -401,7 +403,7 @@ object CocoonArt {
         val starting = System.currentTimeMillis() - (startedAt[pkg] ?: 0L) < 6_000 && GameTitle.romPaths[pkg] != null
         val menu = !starting && (inMenu(svc, pkg) == true || (RetroArch.isRa(pkg) && raLoaded(svc, pkg) == false))
         // apps that draw on both screens themselves (DS/3DS emulators in dual mode): no artwork, no pill
-        if (!menu && dualCapable(pkg) && usesBoth(svc, pkg, target)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
+        if (!menu && dualCapable(svc, pkg) && usesBothNow(svc, pkg, target)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
         if (starting) needsFresh.remove(pkg)
         if (!menu && pkg in needsFresh) {
@@ -1115,11 +1117,20 @@ object CocoonArt {
 
     private val dualUse = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
 
-    /** Only DS/3DS emulators draw on both screens themselves: the others need no window check (faster start). */
-    private val dualPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo")
-    // forks under other package names too (io.github.rfandango.azahar …): by the emulator's name in the package
-    private val dualNames = Regex("(?i)melon|azahar|citra|lime3ds|borked3ds|mandarine|drastic|edenduo")
-    private fun dualCapable(pkg: String) = dualPrefixes.any { pkg.startsWith(it) } || dualNames.containsMatchIn(pkg)
+    /** "Screens per app": set to two screens (DS/3DS emulators unless changed). The others need no window check (faster start). */
+    private fun dualCapable(svc: HugminnService, pkg: String) = AppScreens.two(svc, pkg)
+
+    /**
+     * Uses [pkg] both screens right now? The DS/3DS emulators: by their windows (in their menus or
+     * single-screen mode they don't). Any other app set to two screens: always (the user said so).
+     */
+    private fun usesBothNow(svc: HugminnService, pkg: String, display: Int) = if (AppScreens.preset(pkg)) usesBoth(svc, pkg, display) else true
+
+    /** Screens per app changed: decide anew at once. */
+    fun screensChanged(svc: HugminnService, pkg: String) {
+        dualUse.remove(pkg)
+        refresh(svc)
+    }
     private val rechecked = HashMap<String, Long>()
     private val raState = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
 
