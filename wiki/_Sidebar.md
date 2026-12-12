@@ -7,6 +7,7 @@
 - [External controller](External-Controller)
 - [Devices](Devices)
 - [Device test](Device-Test)
+- [Launcher support](Launcher-Support)
 
 **Features**
 - [Game Switcher](Game-Switcher)
@@ -36,6 +37,7 @@
 - [Externer Controller](Externer-Controller)
 - [Geräte](Geraete)
 - [Gerätetest](Geraetetest)
+- [Launcher-Unterstützung](Launcher-Unterstuetzung)
 - [Game Switcher](Game-Switcher-DE)
 - [Control Center](Control-Center-DE)
 - [Control Center bearbeiten](Control-Center-bearbeiten)
