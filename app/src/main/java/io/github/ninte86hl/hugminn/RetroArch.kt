@@ -179,6 +179,26 @@ rm -f /data/local/tmp/hugminn-ra.cfg
     /** Looks the controller up ahead of time (service start), so a quit does not wait for it. */
     fun warmUp() = Thread { runCatching { nodeFor(padName()) } }.start()
 
+    /**
+     * Presses an emulator shortcut on the real controller (sendevent), on the screen [display] (the focus is
+     * moved there first). Only face, shoulder and Start/Select buttons. Root; off the main thread.
+     */
+    fun pressCombo(svc: HugminnService, combo: IntArray, display: Int, what: String): Boolean {
+        if (combo.isEmpty() || !combo.all { it in BTN }) { Glyphs.note("taste $what: kein passendes Kürzel (${Hotkeys.text(combo)})"); return false }
+        val node = nodeFor(padName())?.takeIf { it.startsWith("/dev/input/") } ?: run { Glyphs.note("taste $what: kein Controller"); return false }
+        val focused = Displays.focusedNow()
+        if (focused != display) { Displays.focusTo(display); Thread.sleep(250) }
+        val codes = combo.map { BTN.getValue(it) }
+        injecting = true
+        try {
+            Root.execNow(codes.joinToString("; ") { "sendevent $node 1 $it 1; sendevent $node 0 0 0" } + "; sleep 0.15; " +
+                codes.reversed().joinToString("; ") { "sendevent $node 1 $it 0; sendevent $node 0 0 0" })
+            Thread.sleep(200)
+        } finally { injecting = false }
+        Glyphs.note("taste $what: ${Hotkeys.text(combo)} auf Bildschirm $display (Fokus vorher $focused)")
+        return true
+    }
+
     /** A quit is under way: other root work (Cocoon play time) waits, the root queue is serial. */
     @Volatile var quitting = false
     private var nodeOf: Pair<String, String>? = null

@@ -69,17 +69,38 @@ object AppDrawer {
             }.sortedBy { it.label.lowercase() }
     }
 
+    /** The game paused with its own shortcut when the list opened (resumed when it closes). */
+    @Volatile private var pausedPkg: String? = null
+
+    /** The game on the top screen: paused with the emulator's pause shortcut (before the list takes the buttons). */
+    private fun pauseTop(svc: HugminnService) {
+        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
+        if (Apps.typeOf(top) == AppType.APP) return
+        val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
+        if (RetroArch.pressCombo(svc, combo, android.view.Display.DEFAULT_DISPLAY, "Pause")) pausedPkg = top
+    }
+
+    /** Resumes the game paused by [pauseTop] if it is still on top (the same toggle again). */
+    private fun resumeTop(svc: HugminnService) {
+        val p = pausedPkg ?: return
+        pausedPkg = null
+        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != p) return
+        Thread { runCatching { RetroArch.pressCombo(svc, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), android.view.Display.DEFAULT_DISPLAY, "Weiter") } }.start()
+    }
+
     fun open(svc: HugminnService, display: Int) {
         close()
         isOpen = true
         CocoonArt.hide()
         Thread {
+            runCatching { pauseTop(svc) }
             val list = runCatching { load(svc) }.getOrDefault(emptyList())
             svc.ui.post { apps = list; if (isOpen) build(svc, display) }
         }.start()
     }
 
     fun close() {
+        pausedPkg = null
         isOpen = false
         refresh = null
         val v = view ?: return
@@ -90,7 +111,10 @@ object AppDrawer {
 
     /** Back to the companion; the buttons go back to the app on the top screen. */
     private fun back(svc: HugminnService) {
+        val p = pausedPkg
         close()
+        pausedPkg = p
+        resumeTop(svc)
         runCatching { CocoonArt.refresh(svc) }
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
         val task = svc.taskOf(top)
@@ -174,7 +198,7 @@ object AppDrawer {
             val r = runCatching { svc.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()) }
             Glyphs.note("apps: ${a.pkg} auf #$display · ${r.exceptionOrNull() ?: "ok"}")
             if (r.isFailure) Notice.show(svc, t("${a.label} startet nicht auf diesem Bildschirm", "${a.label} won't start on this screen"), corner = true)
-            else close()
+            else { val p = pausedPkg; close(); pausedPkg = p; resumeTop(svc) }
         }
         fun pinMark(size: Int) = FrameLayout(svc).apply {
             background = Look.shape(svc, px, 0xCC000000.toInt(), svc.dp(size / 2 + 2).toFloat())
