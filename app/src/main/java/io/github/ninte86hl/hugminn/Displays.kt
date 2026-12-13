@@ -204,8 +204,23 @@ object Displays {
      * A game Hugminn started on [display] (not the launcher's): the controller's buttons go there once it is in
      * front – Android leaves them with the screen of the launcher otherwise. Off the main thread.
      */
+    /**
+     * Do the controller's buttons reach [display]? Retroid's screen focus (screen_focus_lock): 0 follows touch
+     * (Hugminn's corner touch moves them), 1 locks them to the top screen, 2 to the lower one.
+     */
+    fun keysReach(svc: HugminnService, display: Int): Boolean = when (Device.sys(svc, "screen_focus_lock")?.trim()) {
+        "1" -> display == android.view.Display.DEFAULT_DISPLAY
+        "2" -> display == second(svc)?.id
+        else -> true
+    }
+
     fun focusGame(svc: HugminnService, pkg: String, display: Int) {
         if (second(svc) == null) return
+        if (!keysReach(svc, display)) {
+            Glyphs.note("fokus: $pkg auf #$display – Bildschirm-Fokus ist fest auf dem anderen (screen_focus_lock=${Device.sys(svc, "screen_focus_lock")})")
+            svc.ui.post { Notice.show(svc, t("Bildschirm-Fokus ist fest eingestellt – die Tasten bleiben auf dem anderen Bildschirm", "Screen focus is locked – the buttons stay on the other screen"), corner = true) }
+            return
+        }
         for (i in 0 until 100) { if (svc.topAppOn(display) == pkg) break; Thread.sleep(50) }
         val f = focusedNow()
         if (f != display) { focusTo(display); Glyphs.note("fokus: $pkg auf #$display – Tasten dorthin (war #$f)") }

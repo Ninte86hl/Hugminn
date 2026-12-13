@@ -83,7 +83,7 @@ object AppDrawer {
     private fun pauseTop(svc: HugminnService) {
         // the pause keys reach only a game on the top screen (Duo: the controller's buttons stay up there) –
         // sent for a game below they would land in the launcher on top (a stray A starts a game there)
-        if (gameDisplay != android.view.Display.DEFAULT_DISPLAY) { Glyphs.note("apps: Spiel unten – keine Pause-Tasten (kämen oben an)"); return }
+        if (!Displays.keysReach(svc, gameDisplay)) { Glyphs.note("apps: Bildschirm-Fokus fest auf dem anderen – keine Pause-Tasten für #$gameDisplay"); return }
         val top = svc.topAppOn(gameDisplay) ?: run { Glyphs.note("apps: kein Spiel auf #$gameDisplay zum Pausieren"); return }
         if (Apps.typeOf(top) == AppType.APP) return
         val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
