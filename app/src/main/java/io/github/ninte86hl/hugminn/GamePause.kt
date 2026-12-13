@@ -59,6 +59,8 @@ object GamePause {
 
     /** No pause by focus for a moment after a touch on the cover (the game takes the focus back first). */
     @Volatile private var quietUntil = 0L
+    /** The screen with the focus at the last check: a pause comes only when the focus MOVES away from the game. */
+    @Volatile private var lastFocus = -1
 
     /**
      * Focus check on every window change (two screens): an emulator in a game on one screen and an app on the
@@ -75,6 +77,8 @@ object GamePause {
             if (wins.valueAt(i).any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }) focusDisplay = id
         }
         if (focusDisplay < 0) return
+        val moved = focusDisplay != lastFocus
+        lastFocus = focusDisplay
         val displays = listOf(android.view.Display.DEFAULT_DISPLAY, sec.id)
         // the game: an emulator in front on one of the screens (Hugminn's cover over it counts as its own)
         val game = displays.firstNotNullOfOrNull { d ->
@@ -84,7 +88,8 @@ object GamePause {
         val (gamePkg, gameDisplay) = game
         val focusPkg = svc.topAppOn(focusDisplay)
         if (focusDisplay != gameDisplay && focusPkg != null && focusPkg != svc.packageName && focusPkg != gamePkg) {
-            if (!owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
+            // only when the focus has just moved there (after a touch on the cover it may still be reported there)
+            if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
                 Glyphs.note("pause: Fokus auf #$focusDisplay ($focusPkg), Spiel auf #$gameDisplay")
                 hold(svc, "focus", gamePkg, gameDisplay)
             }
@@ -93,7 +98,14 @@ object GamePause {
 
     fun touched(svc: HugminnService) {
         quietUntil = System.currentTimeMillis() + 1_500
+        val d = coverDisplay
         releaseAll(svc, "Berührung")
+        // the touch went to the cover, not the game: the focus (and the buttons) to the game's screen
+        Thread { runCatching {
+            Thread.sleep(250)
+            if (Displays.keysReach(svc, d) && Displays.focusedNow() != d) { Displays.focusTo(d); Glyphs.note("pause: Fokus zurück aufs Spiel #$d") }
+            lastFocus = d
+        } }.start()
     }
 }
 
