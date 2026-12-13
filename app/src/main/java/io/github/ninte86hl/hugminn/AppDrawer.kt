@@ -81,6 +81,9 @@ object AppDrawer {
 
     /** The game on the top screen: paused with the emulator's pause shortcut (before the list takes the buttons). */
     private fun pauseTop(svc: HugminnService) {
+        // the pause keys reach only a game on the top screen (Duo: the controller's buttons stay up there) –
+        // sent for a game below they would land in the launcher on top (a stray A starts a game there)
+        if (gameDisplay != android.view.Display.DEFAULT_DISPLAY) { Glyphs.note("apps: Spiel unten – keine Pause-Tasten (kämen oben an)"); return }
         val top = svc.topAppOn(gameDisplay) ?: run { Glyphs.note("apps: kein Spiel auf #$gameDisplay zum Pausieren"); return }
         if (Apps.typeOf(top) == AppType.APP) return
         val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
@@ -122,6 +125,9 @@ object AppDrawer {
      * A button from Hugminn's key watch while the list is open: the game on the other screen would get it
      * otherwise (Duo: the focus stays with the game's screen for the controller). The D-pad moves the choice here.
      */
+    /** A game was started: a pause from an earlier list doesn't belong to it (no "resume" keys into it or the launcher). */
+    fun forget(pkg: String) { if (pausedPkg == pkg) { pausedPkg = null; Glyphs.note("apps: Pause von $pkg vergessen (neuer Start)") } }
+
     fun onKey(e: KeyEvent): Boolean {
         val fr = view ?: return false
         if (e.keyCode in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_POWER)) return false

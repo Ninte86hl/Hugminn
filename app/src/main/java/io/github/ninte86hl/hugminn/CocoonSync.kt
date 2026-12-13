@@ -317,6 +317,7 @@ object CocoonArt {
         traceAt = System.currentTimeMillis(); lastTrace = ""; Glyphs.note("companion: Start gemeldet $pkg")
         pendingPkg = pkg; pendingAt = System.currentTimeMillis()
         dismissedKey = null; shownKey = null
+        AppDrawer.forget(pkg)
         runCatching { tick(svc) }
     }
 
