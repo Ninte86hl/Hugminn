@@ -61,6 +61,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Steuerkreuz sofort nach dem Öffnen (bestätigt 12.12.)
 - [ ] Schließt bei Home
 - [ ] Feedback-Knopf bleibt erreichbar
+- [ ] Pause beim Öffnen, auch mit Spiel unten (test.682) – Log 01:48: Tasten gesendet, Wirkung unklar
 
 ### Bildschirme pro App (test.675)
 - [x] Seite, Voreinstellung DS/3DS, Filter, Suche, Emulator auf „Ein“ → Artwork, Switcher-Schnellweg, App auf „Zwei“ → kein Icon (13.12.)
@@ -100,6 +101,7 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 ## To-do
 
 ### Als Nächstes
+- Spielwechsel als Brücke Launcher ↔ Emulator (Absprache 13.12.): Einstellung „Spielwechsel abfragen: Nur RetroArch / Alle Emulatoren“. Zuerst Dolphin (stürzt ab, wenn Cocoon ein laufendes Spiel auf den anderen Bildschirm holt; Log 01:59). Ablauf: Aufpasser blockiert Cocoons Start → Wechselfrage → Beenden-Kürzel, nach Wartezeit hartes Beenden → neues Spiel aus Cocoons Startdaten (History) auf dem gewünschten Bildschirm (`--display`, LaunchWatch.wantedDisplay). Danach Emulator für Emulator dazunehmen und einzeln testen.
 - Dual Screen: Switcher + CC als Einheit, Companion-Verhalten bei Bildschirmwechsel
 
 ### Einstellungsmenü verschlanken (Rest)
