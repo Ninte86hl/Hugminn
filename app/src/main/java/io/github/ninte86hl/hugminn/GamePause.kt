@@ -79,11 +79,23 @@ object GamePause {
         if (AppDrawer.isOpen) return
         if (svc.own.isOpen) return
         val wins = runCatching { svc.windowsOnAllDisplays }.getOrNull() ?: return
-        var focusDisplay = -1
+        // the screen the buttons go to: Android's one focused screen (each screen may report a focused window of
+        // its own – the active window, then the system's answer, decide)
+        val flags = StringBuilder()
+        val focused = ArrayList<Int>(); val activeOn = ArrayList<Int>()
         for (i in 0 until wins.size()) {
             val id = wins.keyAt(i)
-            if (wins.valueAt(i).any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }) focusDisplay = id
+            val apps = wins.valueAt(i).filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            if (apps.any { it.isFocused }) focused += id
+            if (apps.any { it.isActive }) activeOn += id
+            flags.append("#$id f=${apps.any { it.isFocused }} a=${apps.any { it.isActive }} ")
         }
+        val focusDisplay = when {
+            focused.size == 1 -> focused[0]
+            activeOn.size == 1 -> activeOn[0]
+            else -> Displays.focusedNow() ?: -1
+        }
+        if (focusDisplay != lastFocus) Glyphs.note("pause: Fokus jetzt #$focusDisplay ($flags)")
         if (focusDisplay < 0) return
         val moved = focusDisplay != lastFocus
         lastFocus = focusDisplay
