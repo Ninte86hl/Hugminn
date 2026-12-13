@@ -95,7 +95,6 @@ object LaunchWatch {
         // the screen Cocoon starts it on (two screens: the lower one is its "external display")
         wantPkg = pkg; wantAt = System.currentTimeMillis()
         wantLower = lines.lastOrNull { it.contains("External display: ") }?.substringAfter("External display: ")?.trim()?.startsWith("true") == true
-        wantedDisplay(svc, pkg)?.let { d -> Glyphs.note("start: Cocoon startet $pkg auf #$d"); CocoonArt.startScreen(pkg, d) }
         // a game started: its slot counts from 0 again, no fast forward
         ShortcutFeedback.restarted(svc, pkg)
         M64Layer.restarted(pkg)
@@ -103,6 +102,13 @@ object LaunchWatch {
             lines.lastOrNull { it.contains("Intent extras: ") }?.substringAfter("Intent extras: ")?.trim(),
             lines.lastOrNull { it.contains("ROM URI: ") }?.substringAfter("ROM URI: ")?.trim()))
         Glyphs.note("start erkannt: $title in $pkg${if (alive) " (lief schon)" else ""}")
+        // where the companion goes during the start: a fresh start shows where Cocoon starts it; an emulator that
+        // runs already changes the game itself and may stay on its screen – that screen then (its next window
+        // event corrects it if it moves); RetroArch is restarted by Hugminn on Cocoon's screen (LaunchGuard)
+        val want = wantedDisplay(svc, pkg)
+        val startOn = if (alive && !RetroArch.isRa(pkg)) svc.lastScreenOf[pkg] else want
+        Glyphs.note("start: Cocoon will $pkg auf #${want ?: "?"}${if (alive) ", läuft auf #${svc.lastScreenOf[pkg] ?: "?"}" else ""}")
+        startOn?.let { CocoonArt.startScreen(pkg, it) }
         if (!alive) StartTiming.started(svc, pkg, at)
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
