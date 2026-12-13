@@ -112,6 +112,9 @@ object LaunchWatch {
         val startOn = if (alive && !RetroArch.isRa(pkg)) svc.lastScreenOf[pkg] else want
         Glyphs.note("start: Cocoon will $pkg auf #${want ?: "?"}${if (alive) ", läuft auf #${svc.lastScreenOf[pkg] ?: "?"}" else ""}")
         startOn?.let { CocoonArt.startScreen(pkg, it) }
+        // a fresh start on the lower screen: the buttons follow the game there (they stay with the launcher's screen otherwise)
+        val sec = Displays.second(svc)
+        if (!alive && sec != null && want == sec.id) Thread { Displays.focusGame(svc, pkg, sec.id) }.start()
         if (!alive) StartTiming.started(svc, pkg, at)
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
