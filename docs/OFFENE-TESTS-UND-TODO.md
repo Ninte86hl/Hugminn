@@ -74,6 +74,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Dolphin (test.690–695); im Emulator gestartetes Spiel aus dem Switcher startbar (test.703: Dolphin öffnet die Datei als /mnt/user/0/…)
 - [x] Azahar: Wechselfrage aus Cocoon und Switcher, Abbrechen ohne Switcher, im Emulator gestartete Spiele im Switcher, Companion im Spiel aus / im Menü Icon (test.696–701)
 - [x] Abbrechen holt den Emulator unverändert nach vorn, kein Emulator-Menü dazwischen (test.707, 13.12.)
+- [ ] ES-DE: Brücke für Dolphin/Azahar/melonDS (test.715) – braucht ES-DE-Startskript; Startweg aus früherem Cocoon-Start (ohne den: KEIN EINTRAG)
 - [x] Watermelon DS: Wechselfrage aus Cocoon und Switcher, Abbrechen, Artwork; im Emulator gewählte Spiele über rom_data.json (lastPlayed) im Switcher (test.696–714, 13.12.)
 - [ ] Entscheidung offen (Michel): Dolphin-Pause beim Öffnen der App-Liste – Select + A gibt A (Ost) ans Spiel weiter. Vorschlag: Dolphin-Kürzel Select + R3 (GameCube kennt weder Select noch R3); Alternativen: Dolphin einfrieren / nicht pausieren
 
@@ -112,7 +113,7 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 ## To-do
 
 ### Als Nächstes
-- Spielwechsel als Brücke Launcher ↔ Emulator (Absprache 13.12.): Einstellung „Spielwechsel abfragen: Nur RetroArch / Alle Emulatoren“. Zuerst Dolphin (stürzt ab, wenn Cocoon ein laufendes Spiel auf den anderen Bildschirm holt; Log 01:59). Ablauf: Aufpasser blockiert Cocoons Start → Wechselfrage → Beenden-Kürzel, nach Wartezeit hartes Beenden → neues Spiel aus Cocoons Startdaten (History) auf dem gewünschten Bildschirm (`--display`, LaunchWatch.wantedDisplay). Danach Emulator für Emulator dazunehmen und einzeln testen.
+- Spielwechsel als Brücke Launcher ↔ Emulator (Absprache 13.12.): immer für alle unterstützten Emulatoren an, keine Einstellung (Michel 16:54 – gerade für ES-DE, das laufende Spiele nicht beenden kann). Zuerst Dolphin (stürzt ab, wenn Cocoon ein laufendes Spiel auf den anderen Bildschirm holt; Log 01:59). Ablauf: Aufpasser blockiert Cocoons Start → Wechselfrage → Beenden-Kürzel, nach Wartezeit hartes Beenden → neues Spiel aus Cocoons Startdaten (History) auf dem gewünschten Bildschirm (`--display`, LaunchWatch.wantedDisplay). Danach Emulator für Emulator dazunehmen und einzeln testen.
 - Dual Screen: Switcher + CC als Einheit, Companion-Verhalten bei Bildschirmwechsel
 
 ### Einstellungsmenü verschlanken (Rest)
