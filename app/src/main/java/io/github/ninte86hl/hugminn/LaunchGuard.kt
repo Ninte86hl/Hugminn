@@ -338,7 +338,8 @@ object LaunchGuard {
             if (guarded) History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
-            if (backToOld()) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+            // its task to the front as it is (the launcher intent showed Dolphin's own menu for a moment first)
+            if (backToOld()) Unit else if (taskToFront(svc, pkg)) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
             // two screens: just the old game again, the companion on the other screen as before;
             // one screen: the switcher (it is the screen there)
             if (sec != null) { Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, kein Switcher (zwei Bildschirme)"); return }
@@ -595,11 +596,20 @@ object LaunchGuard {
         if (inGame && oldRom != null && oldRom.substringAfterLast('/') == rom.substringAfterLast('/')) {
             Glyphs.note("brücke: gleiches Spiel – zurück zu $pkg")
             RaGuard.pass()
+            if (taskToFront(svc, pkg)) return
             svc.packageManager.getLaunchIntentForPackage(pkg)?.let { l -> svc.ui.post { runCatching { svc.startApp(l.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } } }
             return
         }
         if (!inGame) { startBridged(svc, pkg, rom, newGame, closeFirst = true); return }
         svc.ui.post { guarded = fromLauncher; ask(svc, pkg, old, newGame, oldRom, rom, null) }
+    }
+
+    /** [pkg]'s task to the front unchanged (game screen stays on top) – false: no task known or refused. */
+    private fun taskToFront(svc: HugminnService, pkg: String): Boolean {
+        val task = svc.taskOf(pkg)
+        if (task <= 0) return false
+        return runCatching { svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0); true }.getOrDefault(false)
+            .also { Glyphs.note("doppelstart: $pkg nach vorne (Aufgabe $task) → $it") }
     }
 
     /** Closes [pkg] (if asked) and starts [rom] the way Cocoon started it (its history entry), on Cocoon's screen. Off the main thread. */
