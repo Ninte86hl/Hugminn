@@ -107,18 +107,30 @@ object History {
      * a card too. To start it again later Hugminn takes how the launcher last started a game in this emulator and
      * swaps the file (same folder only); without such a start the card has no way to start (it still shows).
      */
+    /**
+     * A way to start [rom] in [pkg]: how a launcher last started a game of the same folder there, with the file
+     * swapped (plain and URL-encoded). null: no such start known.
+     */
+    fun derived(ctx: Context, pkg: String, rom: String, title: String?): Entry? {
+        val name = rom.substringAfterLast('/')
+        val t = all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null &&
+            it.rom.substringBeforeLast('/') == rom.substringBeforeLast('/') && it.rom != rom } ?: return null
+        val old = t.rom!!.substringAfterLast('/')
+        fun swap(v: String?): String? = v?.replace(old, name)?.replace(android.net.Uri.encode(old), android.net.Uri.encode(name))
+            ?.replace(old.replace(" ", "%20"), name.replace(" ", "%20"))
+        return Entry(pkg, rom, title ?: GameTitle.fromPath(rom), null, t.action, swap(t.data), t.component, swap(t.extras), swap(t.romUri))
+    }
+
+    /** A card without a way to start (seen in its emulator before any launcher start): one derived now, if possible. */
+    fun withStart(ctx: Context, e: Entry): Entry =
+        if (e.isGame && e.component == null && !RetroArch.isRa(e.pkg)) derived(ctx, e.pkg, e.rom!!, e.title)?.copy(at = e.at) ?: e else e
+
     @Synchronized fun fromEmulator(ctx: Context, pkg: String, rom: String, title: String?) {
         if (RetroArch.isRa(pkg)) return
         val name = rom.substringAfterLast('/')
         val known = all(ctx).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
         if (known != null) { known.rom?.let { touchGame(ctx, it) }; return }
-        val tpl = all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null }
-        val e = tpl?.takeIf { it.rom!!.substringBeforeLast('/') == rom.substringBeforeLast('/') }?.let { t ->
-            val old = t.rom!!.substringAfterLast('/')
-            fun swap(v: String?): String? = v?.replace(old, name)?.replace(android.net.Uri.encode(old), android.net.Uri.encode(name))
-                ?.replace(old.replace(" ", "%20"), name.replace(" ", "%20"))
-            Entry(pkg, rom, title ?: GameTitle.fromPath(rom), null, t.action, swap(t.data), t.component, swap(t.extras), swap(t.romUri))
-        } ?: Entry(pkg, rom, title ?: GameTitle.fromPath(rom))
+        val e = derived(ctx, pkg, rom, title) ?: Entry(pkg, rom, title ?: GameTitle.fromPath(rom))
         addGame(ctx, e)
         Glyphs.note("verlauf: im Emulator gestartet: ${e.title ?: name} (${if (e.component != null) "startbar wie zuletzt aus dem Launcher" else "ohne Startweg"})")
     }

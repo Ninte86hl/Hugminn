@@ -397,7 +397,8 @@ class OwnSwitcher(private val svc: HugminnService) {
             thread { val c = RetroArch.coreFromHistory(e0.pkg, e0.rom); svc.ui.post { startFromHistory(e0.copy(core = c ?: "?"), closeFirst = false) } }
             return
         }
-        val e = if (e0.core == "?") e0.copy(core = null) else e0
+        // a card seen in its emulator before any launcher start there: the start way of a launcher start since
+        val e = History.withStart(svc, if (e0.core == "?") e0.copy(core = null) else e0)
         if (!History.canStart(e) || !Root.available()) {
             Glyphs.note("verlauf: ${e.title} nicht startbar (Core=${e.core}, Start=${e.component})")
             Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return
