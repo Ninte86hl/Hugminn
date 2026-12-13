@@ -584,8 +584,10 @@ object LaunchGuard {
         // in a game: its game screen exists (asked Android – the window events can miss it on the lower screen)
         val inGame = Root.execLong("dumpsys activity activities | grep -cE ${Root.quote("$pkg/[^ ]*(EmulationActivity|EmulatorActivity)")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
             ?: (CocoonArt.inMenu(svc, pkg) == false)
+        // the running game: from the emulator's open files (it may have been started in the emulator itself, not via Cocoon)
+        val now = if (inGame) runCatching { GameTitle.current(pkg) }.getOrNull() else null
         val oldRom = GameTitle.romPaths[pkg]
-        val old = GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
+        val old = now ?: GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
         Glyphs.note("brücke: $pkg ${if (inGame) "im Spiel (${old ?: "?"})" else "im Menü"} – Cocoon will $newGame")
         if (inGame && oldRom != null && oldRom.substringAfterLast('/') == rom.substringAfterLast('/')) {
             Glyphs.note("brücke: gleiches Spiel – zurück zu $pkg")
