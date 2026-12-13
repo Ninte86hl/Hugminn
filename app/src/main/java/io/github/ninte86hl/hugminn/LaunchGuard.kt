@@ -220,6 +220,12 @@ object LaunchGuard {
                 Thread { val r = start(svc, pkg, core, newRom, LaunchWatch.wantedDisplay(svc, pkg)); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
                 return
             }
+            // Dolphin & co.: closed, then the new game started by Hugminn the way Cocoon started it, on Cocoon's screen
+            if (!RetroArch.isRa(pkg) && RaGuard.bridged(pkg) && newRom != null) {
+                cover(svc, t("Spiel wird gewechselt …", "Changing game …"), pal)
+                Thread { startBridged(svc, pkg, newRom, newGame, closeFirst = true) }.start()
+                return
+            }
             if (!RetroArch.isRa(pkg)) {
                 hide()
                 Thread { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); svc.ui.post { hideChange(); svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } }.start()
@@ -564,6 +570,49 @@ object LaunchGuard {
         val newGame = title ?: rom.substringAfterLast('/').substringBeforeLast('.')
         Glyphs.note("aufpasser: frage – ${old ?: "?"} läuft, Cocoon will $newGame")
         svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, GameTitle.romPaths[pkg] ?: RetroArch.lastContent(pkg), rom, core) }
+    }
+
+    /**
+     * The Aufpasser stopped Cocoon's start of a bridged emulator (Dolphin) that runs already: in a game → the
+     * question; in its menus → the new game starts at once; the same game → just back to it.
+     */
+    fun askBridged(svc: HugminnService, pkg: String, rom: String, title: String?) {
+        if (view != null) return
+        val newGame = title ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.')
+        val inGame = CocoonArt.inMenu(svc, pkg) == false
+        val oldRom = GameTitle.romPaths[pkg]
+        val old = GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
+        Glyphs.note("brücke: $pkg ${if (inGame) "im Spiel (${old ?: "?"})" else "im Menü"} – Cocoon will $newGame")
+        if (inGame && oldRom != null && oldRom.substringAfterLast('/') == rom.substringAfterLast('/')) {
+            Glyphs.note("brücke: gleiches Spiel – zurück zu $pkg")
+            RaGuard.pass()
+            svc.packageManager.getLaunchIntentForPackage(pkg)?.let { l -> svc.ui.post { runCatching { svc.startApp(l.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) } } }
+            return
+        }
+        if (!inGame) { startBridged(svc, pkg, rom, newGame, closeFirst = true); return }
+        svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, oldRom, rom, null) }
+    }
+
+    /** Closes [pkg] (if asked) and starts [rom] the way Cocoon started it (its history entry), on Cocoon's screen. Off the main thread. */
+    private fun startBridged(svc: HugminnService, pkg: String, rom: String, title: String, closeFirst: Boolean) {
+        val want = LaunchWatch.wantedDisplay(svc, pkg)
+        if (closeFirst) { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); Thread.sleep(500) }
+        // Cocoon's start (from its log) may reach the history a moment after the Aufpasser's no: wait for it (2 s)
+        fun entry() = History.all(svc).firstOrNull { it.isGame && it.pkg == pkg && it.rom?.substringAfterLast('/') == rom.substringAfterLast('/') && History.canStart(it) }
+        var e = entry()
+        var n = 0
+        while (e == null && n++ < 20) { Thread.sleep(100); e = entry() }
+        val r = if (e == null) "KEIN EINTRAG" else { RaGuard.pass(); History.start(svc, e, want) }
+        Glyphs.note("brücke: starte $title in $pkg auf #${want ?: "?"} → $r")
+        if (r == "OK") {
+            GameTitle.setKnown(pkg, rom, title)
+            want?.let { CocoonArt.startScreen(pkg, it) }
+            svc.ui.post { runCatching { CocoonArt.launching(svc, pkg) } }
+            // the change screen goes once the emulator is in front (at most 5 s)
+            val sec = Displays.second(svc)
+            for (i in 0 until 50) { Thread.sleep(100); if (listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).any { svc.topAppOn(it) == pkg }) break }
+        } else svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
+        svc.ui.post { hideChange(); hide() }
     }
 
     /** RetroArch opened as an app (from the launcher) while a game is parked in it: carry on, or close it? */

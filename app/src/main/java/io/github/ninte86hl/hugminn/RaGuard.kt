@@ -173,6 +173,25 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             } }.start()
             false
         }.getOrElse { log("  → ja: Fehler $it"); true }
+        // emulators bridged like RetroArch (Dolphin): a start from Cocoon while the emulator runs → no; Hugminn asks,
+        // closes it and starts the new game itself on the screen Cocoon wanted (Dolphin fails moving a running game)
+        if (pkg != null && bridged(pkg) && (cls?.endsWith("MainActivity") == true || cls?.endsWith("EmulationActivity") == true)) return runCatching {
+            val pass = File(PASS).lastModified()
+            if (pass > 0 && System.currentTimeMillis() - pass < 5_000) { log("  → ja: Start von Hugminn"); return true }
+            if (pidsOf(pkg).isEmpty()) { log("  → ja: $pkg läuft nicht"); return true }
+            var c = runCatching { cocoonLast() }.getOrNull()
+            var tries = 0
+            while (c == null && tries++ < 8) { Thread.sleep(100); c = runCatching { cocoonLast() }.getOrNull() }
+            if (c == null) { log("  → ja: kein frischer Cocoon-Start"); return true }
+            if (c.rom.isEmpty()) { log("  → ja: dieser Start wurde schon behandelt"); return true }
+            handled = c.stamp
+            log("  → NEIN: $pkg läuft, Cocoon will ${c.rom} – Hugminn übernimmt")
+            Thread { runCatching {
+                ProcessBuilder("am", "broadcast", "-a", ACTION_BLOCKED, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg,
+                    "--es", "rom", c.rom, "--es", "core", "", "--es", "title", c.title ?: "").redirectErrorStream(true).start().waitFor()
+            } }.start()
+            false
+        }.getOrElse { log("  → ja: Fehler $it"); true }
         if (pkg == null || !pkg.contains("retroarch") || cls?.endsWith("RetroActivityFuture") != true) return true
         return runCatching {
             val pass = File(PASS).lastModified()
@@ -215,6 +234,9 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
             false
         }.getOrElse { log("  → ja: Fehler $it"); true }
     }
+
+    /** Emulators whose game change goes through Hugminn (question, close, start anew): Dolphin for now. */
+    fun bridged(pkg: String) = pkg.startsWith("org.dolphinemu")
 
     private fun pidsOf(pkg: String): List<String> =
         File("/proc").list()?.filter { it.all(Char::isDigit) }?.filter { p ->

@@ -134,7 +134,7 @@ object History {
         return mine.any { m -> want == m || want.startsWith(m.trimEnd('/') + "%2F") || want.startsWith(m.trimEnd('/') + "/") || (m.endsWith(":") && want.startsWith(m)) }
     }
 
-    private fun startGranted(svc: HugminnService, e: Entry, comp: String, rom: String): String {
+    private fun startGranted(svc: HugminnService, e: Entry, comp: String, rom: String, display: Int? = null): String {
         val u = e.romUri ?: e.data!!
         if (!covered(svc, u)) { Glyphs.note("verlauf: ROM-Ordner nicht freigegeben – ${treeOf(u)}"); return "NOGRANT" }
         val ex = e.extras.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "none" }
@@ -155,18 +155,19 @@ object History {
             addFlags(flags or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         Glyphs.note("verlauf: Start mit Freigabe ${e.pkg} · Zusätze=${ex.joinToString().ifEmpty { "keine" }} · Datei=$u")
-        return runCatching { svc.startActivity(i, Displays.onTop(svc)); "OK" }.getOrElse { Glyphs.note("verlauf: Start ✗ $it"); "FAIL" }
+        val opts = display?.let { d -> runCatching { android.app.ActivityOptions.makeBasic().setLaunchDisplayId(d).toBundle() }.getOrNull() } ?: Displays.onTop(svc)
+        return runCatching { svc.startActivity(i, opts); "OK" }.getOrElse { Glyphs.note("verlauf: Start ✗ $it"); "FAIL" }
     }
 
-    fun start(svc: HugminnService, e: Entry): String {
+    fun start(svc: HugminnService, e: Entry, display: Int? = null): String {
         val rom = e.rom ?: return "NOROM"
         if (RetroArch.isRa(e.pkg) && e.core != null) return LaunchGuard.startRa(svc, e.pkg, e.core, rom)
         val comp = e.component ?: return "NOSTART"
         // content:// game files: started by Hugminn itself with read access for the emulator, as Cocoon does it –
         // possible once the ROM folder is granted to Hugminn too (a start as root can't hand that access on)
         val uris = listOfNotNull(e.data?.takeIf { it.startsWith("content://") }, e.romUri?.takeIf { it.startsWith("content://") })
-        if (uris.isNotEmpty()) return startGranted(svc, e, comp, rom)
-        val parts = mutableListOf("am start -n ${Root.quote(comp)}")
+        if (uris.isNotEmpty()) return startGranted(svc, e, comp, rom, display)
+        val parts = mutableListOf("am start${display?.let { " --display $it" } ?: ""} -n ${Root.quote(comp)}")
         e.action?.let { parts += "-a ${Root.quote(it)}" }
         e.data?.takeIf { it != "null" }?.let { parts += "-d ${Root.quote(it)}" }
         val ex = e.extras.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "none" }

@@ -275,6 +275,8 @@ class HugminnService : AccessibilityService() {
                 val rom = i.getStringExtra("rom"); val core = i.getStringExtra("core"); val title = i.getStringExtra("title")
                 // stage 2: the question (A changes, B / Home keep the old game, which RetroArch never left)
                 if (rom.isNullOrBlank()) Glyphs.note("aufpasser: Nein, aber Spiel fehlt (core=$core)")
+                // Dolphin & co.: asked, closed and started anew by Hugminn
+                else if (RaGuard.bridged(pkg)) Thread { LaunchGuard.askBridged(this@HugminnService, pkg, rom, title?.ifBlank { null }) }.start()
                 else if (!core.isNullOrBlank()) Thread { LaunchGuard.askGuarded(this@HugminnService, pkg, rom, core, title) }.start()
                 // ES-DE's start script knows no core: from ES-DE's log once written, else RetroArch's own history
                 else Thread {

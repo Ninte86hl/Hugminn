@@ -113,6 +113,8 @@ object LaunchWatch {
         svc.ui.post {
             // RetroArch keeps its open game (asked about); the others load the new one themselves
             if (alive && RetroArch.isRa(pkg)) LaunchGuard.check(svc, pkg, now = true)
+            // Dolphin & co. running: the Aufpasser stops this start, Hugminn asks (the old game is still the one in front)
+            else if (alive && RaGuard.bridged(pkg)) Glyphs.note("start: $pkg läuft – Wechsel über Hugminn")
             else {
                 // a fresh start: the game shows on the screen until the emulator is there (no Cocoon list in between)
                 GameTitle.setKnown(pkg, rom, title)
