@@ -72,6 +72,20 @@ object GamePause {
         runCatching { overlayWm?.removeViewImmediate(v) }
     }
 
+    /** A game paused by its key that was left while paused: it gets the key when it is in front again. */
+    @Volatile private var resumeLater: Pair<String, Int>? = null
+
+    private fun leftGame(svc: HugminnService, now: String?) {
+        owners.clear()
+        val k = keyPaused; keyPaused = null
+        if (k != null) resumeLater = k to coverDisplay
+        Glyphs.note("pause: Spiel nicht mehr vorne (${now ?: "Startbildschirm"}), Anzeige weg${if (k != null) " – Pausetaste, sobald es zurück ist" else ""}")
+        svc.ui.post { cover?.end(); hideOverlay() }
+    }
+
+    /** A new start of [pkg]: no key left over for it. */
+    fun started(pkg: String) { if (resumeLater?.first == pkg) resumeLater = null }
+
     /** Everything ends: veil off, and a game paused by its key gets the key again. */
     private fun ended(svc: HugminnService) {
         val k = keyPaused; keyPaused = null
@@ -141,6 +155,16 @@ object GamePause {
         val sec = Displays.second(svc) ?: return
         if (AppDrawer.isOpen) return
         if (svc.own.isOpen) return
+        // a game paused by its key, left meanwhile (Home …): its key again once it is back in front
+        resumeLater?.let { (p, _) ->
+            val d = listOf(android.view.Display.DEFAULT_DISPLAY, sec.id).firstOrNull { svc.topAppOn(it) == p }
+            if (d != null && !active && CocoonArt.inMenu(svc, p) != true) { resumeLater = null; pauseKey(svc, p, d, "aus (zurück im Spiel)") }
+        }
+        // the game is no longer in front under the veil (Home, launcher, an app on its screen): the veil goes
+        if (active) {
+            val real = svc.topAppOn(coverDisplay)
+            if (real != pkg) { leftGame(svc, real); return }
+        }
         val wins = runCatching { svc.windowsOnAllDisplays }.getOrNull() ?: return
         // the screen the buttons go to: Android's one focused screen (each screen may report a focused window of
         // its own – the active window, then the system's answer, decide)

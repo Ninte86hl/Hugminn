@@ -317,6 +317,7 @@ object CocoonArt {
 
     fun launching(svc: HugminnService, pkg: String) {
         startedAt[pkg] = System.currentTimeMillis()
+        GamePause.started(pkg)
         traceAt = System.currentTimeMillis(); lastTrace = ""; Glyphs.note("companion: Start gemeldet $pkg")
         pendingPkg = pkg; pendingAt = System.currentTimeMillis()
         dismissedKey = null; shownKey = null
