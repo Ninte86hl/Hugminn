@@ -34,6 +34,11 @@ object GameTitle {
 
     /** melonDS's last start time per game file (rom_data.json "lastPlayed"): the one that changed is the game just started. */
     private val melonSeen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** The game melonDS runs (from its rom_data.json): path and title – the other lookups find nothing for it. */
+    private val melonNow = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
+    /** melonDS's running game as found at its last game screen (sets [lastRom]). */
+    private fun fromMelon(pkg: String): String? = melonNow[pkg]?.let { (p, t) -> lastRom = p; t }
 
     /** "lastPlayed" as a time: a number, or a date in one of the usual forms; 0 when not readable. */
     private fun melonTime(raw: String): Long {
@@ -65,16 +70,20 @@ object GameTitle {
             val pick = (changed.ifEmpty { all }).maxByOrNull { melonTime(it.third) } ?: return@runCatching
             val o = pick.first
             val path = o.optString("uri").ifEmpty { null }?.let { pathOfIntent(it) } ?: return@runCatching
-            val name = o.optString("name").ifEmpty { null } ?: fromPath(path)
+            // the file's name reads better than the cartridge's header name (MARIO KART DS)
+            val name = fromPath(path) ?: o.optString("name").ifEmpty { null }
             Glyphs.note("melon: läuft ${name ?: path.substringAfterLast('/')} (zuletzt gespielt ${pick.third}${if (changed.isEmpty()) ", neueste" else ", geändert"})")
             if (declined[pkg] == path.substringAfterLast('/')) return@runCatching
-            setKnown(pkg, path, name ?: path.substringAfterLast('/').substringBeforeLast('.'))
+            val title = name ?: path.substringAfterLast('/').substringBeforeLast('.')
+            melonNow[pkg] = path to title
+            setKnown(pkg, path, title)
             History.fromEmulator(svc, pkg, path, name)
         }.onFailure { Glyphs.note("melon: rom_data.json nicht lesbar – $it") } }.start()
     }
 
     fun setKnown(pkg: String, rom: String, title: String) {
         declined.remove(pkg)
+        if (pkg.startsWith("me.magnum.melon")) melonNow[pkg] = rom to title
         startedName[pkg] = java.net.URLDecoder.decode(rom, "UTF-8").substringAfterLast('/').substringAfterLast("%2F")
         romPaths = romPaths + (pkg to rom)
         titles = titles + (pkg to title)
@@ -112,6 +121,7 @@ object GameTitle {
             val title = if (menu) null.also { d.append("  (im eigenen Menü: ").append(svc.activityOf[pkg]).append(")\n") }
                 else if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
                 else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
+                    ?: fromMelon(pkg)
                     ?: fromCocoonLaunch(pkg, d)?.let { t ->
                         // Cocoon's last start was stopped and cancelled (bridge): the game before it runs
                         if (declined[pkg] != null && lastRom?.substringAfterLast('/')?.substringAfterLast("%2F") == declined[pkg]) {
@@ -142,7 +152,7 @@ object GameTitle {
             if (romPaths.containsKey(pkg)) romPaths = romPaths - pkg
             return null
         }
-        val t = open ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
+        val t = open ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: fromMelon(pkg) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
         lastRom?.let { r -> (pathOfIntent(r) ?: r).let { p ->
             if (romPaths[pkg] != p) romPaths = romPaths + (pkg to p)
