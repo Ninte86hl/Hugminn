@@ -103,24 +103,30 @@ object LaunchGuard {
     private fun ask(svc: HugminnService, pkg: String, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, core: String?, ready: Boolean = false, parked: Boolean = false, stuck: Boolean = false) {
         hide()
         CocoonMute.on(svc, "guard")
+        // the screen RetroArch is in front on right now (two screens: it may have moved since it was last seen –
+        // Cocoon's start brings its task to the screen of the start); null: not in front anywhere
+        val sec = Displays.second(svc)
+        fun raOn(): Int? = listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).firstOrNull { svc.topAppOn(it) == pkg }
+        fun raScreen(): Int = raOn() ?: svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
         // the old game pauses (and goes quiet) while the question is open: Hugminn's black pause screen over it
         // (RetroArch may come to the front only a moment after the question: look again for a while)
         if (RetroArch.isRa(pkg)) {
-            val scr = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
-            // as long as the question is open: RetroArch may come to the front any time
+            // as long as the question is open: RetroArch may come to the front any time (on either screen)
             fun tryPause() {
                 if (view == null || covering || paused) return
-                if (svc.topAppOn(scr) == pkg) { paused = true; PauseActivity.hold(svc, "launchguard") }
+                if (raOn() != null) { paused = true; PauseActivity.hold(svc, "launchguard") }
                 else svc.ui.postDelayed({ tryPause() }, 200)
             }
             svc.ui.post { tryPause() }
         }
         val pal = Palette(svc)
         val pixel = Look.pixel(svc)
-        val display = svc.lastScreenOf[pkg] ?: android.view.Display.DEFAULT_DISPLAY
-        // two screens: the question on the other screen (where the launcher is), the change with both games' pictures
-        // over the game's own screen – it stays there while the game changes (and lets the keys through to RetroArch)
-        val other = if (parked || stuck) null else Displays.second(svc)?.let { sec -> if (display == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id }
+        // two screens: always the change with both games' pictures on top and the question below – wherever the old
+        // game ran (it may be below, the new one starts on top); the pictures stay while the game changes and let the
+        // keys through to RetroArch. One screen: everything there.
+        val display = if (sec != null && !parked && !stuck) android.view.Display.DEFAULT_DISPLAY else raScreen()
+        val other = if (parked || stuck) null else sec?.id
+        Glyphs.note("doppelstart: Frage · RetroArch auf #${raOn() ?: "?"} (zuletzt #${svc.lastScreenOf[pkg]}) · Bilder #$display · Frage #${other ?: display}")
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
         val ctx = Displays.wmFor(svc, other ?: display)
         // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information here
@@ -192,9 +198,9 @@ object LaunchGuard {
                 svc.ui.postDelayed({ Thread {
                     // RetroArch's quit keys only work in front: after the Aufpasser's no the launcher is still there
                     val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
-                    if (svc.topAppOn(display) != pkg && launch != null) {
+                    if (raOn() == null && launch != null) {
                         svc.ui.post { svc.startApp(android.content.Intent(launch).addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
-                        for (i in 0 until 20) { Thread.sleep(150); if (svc.topAppOn(display) == pkg) break }
+                        for (i in 0 until 20) { Thread.sleep(150); if (raOn() != null) break }
                         Thread.sleep(250)
                     }
                     RetroArch.quit(svc, pkg) { ok ->
@@ -234,7 +240,8 @@ object LaunchGuard {
             Thread {
                 val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
                 // really in front (a window event of RetroArch alone does not say so: Cocoon was in front again)
-                fun front() = svc.topAppOn(display) == pkg
+                // on whichever screen: it may have come up on the other one (Cocoon's start moved its task)
+                fun front() = raOn() != null
                 if (!front() && launch != null) {
                     svc.ui.post { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
                     for (i in 0 until 20) { Thread.sleep(150); if (front()) break }
@@ -242,8 +249,9 @@ object LaunchGuard {
                     for (i in 0 until 10) { Thread.sleep(150); if (front()) break }
                     Thread.sleep(250)
                 }
-                Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg})")
-                RetroArch.quit(svc, pkg, display = display, inBackground = true) { ok ->
+                val raAt = raScreen()
+                Glyphs.note("doppelstart: beende ${oldGame ?: "?"} (vorne: ${svc.windowPkg}, RetroArch auf #$raAt)")
+                RetroArch.quit(svc, pkg, display = raAt, inBackground = true) { ok ->
                     if (ok && newRom != null && core != null) Thread {
                         // RetroArch is gone: until the new game is up the cover takes the keys (Cocoon behind it gets none)
                         svc.ui.post { keysToCover(true) }
@@ -258,7 +266,7 @@ object LaunchGuard {
                             svc.ui.post { CocoonArt.launching(svc, pkg) }
                         }
                         // away as soon as the new game is in front (at most 4 s)
-                        if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (svc.topAppOn(display) == pkg) break }
+                        if (r == "OK") for (i in 0 until 40) { Thread.sleep(100); if (raOn() != null) break }
                         // the new game may be heard again
                         Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
@@ -317,10 +325,11 @@ object LaunchGuard {
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
             if (backToOld()) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
-            Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher auf #${other ?: display}")
             svc.ui.postDelayed({
-                // two screens: old game on top, the switcher alone on the lower screen (no info pane there)
-                if (other != null) svc.own.open(swipe = false, display = other) else svc.perform(Action.SWITCHER)
+                // two screens: the switcher alone on the screen the old game is not on (no info pane there)
+                val sw = if (other != null && sec != null) (if (raScreen() == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id) else null
+                Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne auf #${raScreen()}, Switcher auf #${sw ?: display}")
+                if (sw != null) svc.own.open(swipe = false, display = sw) else svc.perform(Action.SWITCHER)
             }, 450)
         }
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
