@@ -113,17 +113,25 @@ object History {
      */
     fun derived(ctx: Context, pkg: String, rom: String, title: String?): Entry? {
         val name = rom.substringAfterLast('/')
+        // the same folder – by its last two names: the emulator's open file may show another mount of the card
+        // (/mnt/media_rw/… or /mnt/user/0/… for /storage/…)
+        fun folder(p: String) = p.substringBeforeLast('/').split('/').takeLast(2)
         val t = all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null &&
-            it.rom.substringBeforeLast('/') == rom.substringBeforeLast('/') && it.rom != rom } ?: return null
+            folder(it.rom) == folder(rom) && it.rom.substringAfterLast('/') != name } ?: return null
         val old = t.rom!!.substringAfterLast('/')
+        val path = t.rom.substringBeforeLast('/') + "/" + name
         fun swap(v: String?): String? = v?.replace(old, name)?.replace(android.net.Uri.encode(old), android.net.Uri.encode(name))
             ?.replace(old.replace(" ", "%20"), name.replace(" ", "%20"))
-        return Entry(pkg, rom, title ?: GameTitle.fromPath(rom), null, t.action, swap(t.data), t.component, swap(t.extras), swap(t.romUri))
+        return Entry(pkg, path, title ?: GameTitle.fromPath(rom), null, t.action, swap(t.data), t.component, swap(t.extras), swap(t.romUri))
     }
 
     /** A card without a way to start (seen in its emulator before any launcher start): one derived now, if possible. */
-    fun withStart(ctx: Context, e: Entry): Entry =
-        if (e.isGame && e.component == null && !RetroArch.isRa(e.pkg)) derived(ctx, e.pkg, e.rom!!, e.title)?.copy(at = e.at) ?: e else e
+    fun withStart(ctx: Context, e: Entry): Entry {
+        if (!e.isGame || e.component != null || RetroArch.isRa(e.pkg)) return e
+        val d = derived(ctx, e.pkg, e.rom!!, e.title)
+        Glyphs.note("verlauf: ${e.title} ohne Startweg – ${if (d != null) "abgeleitet aus einem Launcher-Start im selben Ordner" else "kein Launcher-Start im selben Ordner"} · ${e.rom}")
+        return d?.copy(at = e.at) ?: e
+    }
 
     @Synchronized fun fromEmulator(ctx: Context, pkg: String, rom: String, title: String?) {
         if (RetroArch.isRa(pkg)) return
@@ -132,7 +140,7 @@ object History {
         if (known != null) { known.rom?.let { touchGame(ctx, it) }; return }
         val e = derived(ctx, pkg, rom, title) ?: Entry(pkg, rom, title ?: GameTitle.fromPath(rom))
         addGame(ctx, e)
-        Glyphs.note("verlauf: im Emulator gestartet: ${e.title ?: name} (${if (e.component != null) "startbar wie zuletzt aus dem Launcher" else "ohne Startweg"})")
+        Glyphs.note("verlauf: im Emulator gestartet: ${e.title ?: name} (${if (e.component != null) "startbar wie zuletzt aus dem Launcher" else "ohne Startweg"}) · $rom")
     }
 
     /**
