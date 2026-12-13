@@ -118,7 +118,27 @@ object AppDrawer {
         }.start()
     }
 
+    /**
+     * A button from Hugminn's key watch while the list is open: the game on the other screen would get it
+     * otherwise (Duo: the focus stays with the game's screen for the controller). The D-pad moves the choice here.
+     */
+    fun onKey(e: KeyEvent): Boolean {
+        val fr = view ?: return false
+        if (e.keyCode in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_POWER)) return false
+        if (!forwardNoted) { forwardNoted = true; Glyphs.note("apps: Tasten kommen über Hugminn (${KeyEvent.keyCodeToString(e.keyCode)})") }
+        if (fr.dispatchKeyEvent(e)) return true
+        val dir = when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP; KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT; KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return true
+        }
+        if (e.action == KeyEvent.ACTION_DOWN) fr.findFocus()?.let { cur -> cur.focusSearch(dir)?.let { it.requestFocusFromTouch(); it.requestFocus() } }
+        return true
+    }
+    private var forwardNoted = false
+
     fun open(svc: HugminnService, display: Int) {
+        forwardNoted = false
         close()
         isOpen = true
         gameDisplay = Displays.second(svc)?.let { s -> if (display == s.id) android.view.Display.DEFAULT_DISPLAY else s.id } ?: android.view.Display.DEFAULT_DISPLAY

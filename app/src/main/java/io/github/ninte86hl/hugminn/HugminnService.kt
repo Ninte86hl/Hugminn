@@ -529,7 +529,6 @@ class HugminnService : AccessibilityService() {
         if (event.keyCode in systemKeys) return false
         // the overlays go by button position (north, west …), the same on every layout
         val ev = Glyphs.logical(event)
-        if (AppDrawer.isOpen && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) Glyphs.note("apps: Dienst sieht ${KeyEvent.keyCodeToString(event.keyCode)} bei offener Liste")
         return try {
             when {
                 // the "game still open" question (may sit on the other screen, which gets no keys of its own)
@@ -537,6 +536,9 @@ class HugminnService : AccessibilityService() {
                 comboMode -> comboKey(ev)
                 controlCenter.isOpen -> controlCenter.onKey(ev)
                 own.isOpen -> own.onKey(ev)
+                // Hugminn's app list on the free screen: a game in front on the other screen keeps the buttons
+                // there (Duo), so they come to the list from here (the raw key: the list maps the layout itself)
+                AppDrawer.isOpen -> AppDrawer.onKey(event)
                 // M64Plus AE: Select + button → its hidden function keys (raw codes, as the shortcuts are stored);
                 // otherwise a used emulator shortcut only shows its sign
                 else -> (StartTiming.key(this, event) == Unit && M64Layer.onKey(this, event) || ShortcutFeedback.take(this, event)).also { if (!it) ShortcutFeedback.onKey(this, event) }
