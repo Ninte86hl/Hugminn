@@ -380,7 +380,7 @@ object CocoonArt {
         // a game paused for the app list: on again once its screen has the focus
         AppDrawer.checkResume(svc)
         // back at the launcher (Home …): the app list closes by itself
-        if (AppDrawer.isOpen && top == null) { AppDrawer.close(); trace("App-Liste zu (Launcher)") }
+        if (AppDrawer.isOpen && svc.topAppOn(AppDrawer.gameDisplay) == null) { AppDrawer.close(); trace("App-Liste zu (Launcher)") }
         if (AppDrawer.isOpen) { trace("App-Liste offen"); hideArt(); hidePill(); return }
         // the launcher's own view below (companion button): away until an app started there closes, or the top changes
         if (launcherBelow) {
@@ -1026,7 +1026,8 @@ object CocoonArt {
             }
             val d = Displays.second(svc)?.id ?: return@setOnClickListener
             svc.mediaKick()
-            if (apps) { AppDrawer.open(svc, d); return@setOnClickListener }
+            // the list on the companion's own screen (the top one when the game runs below)
+            if (apps) { AppDrawer.open(svc, display?.displayId ?: d); return@setOnClickListener }
             launcherBelow = true; lowerAppSince = false; launcherBelowTop = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
             hide()
             svc.lowerLauncherOnly(d)

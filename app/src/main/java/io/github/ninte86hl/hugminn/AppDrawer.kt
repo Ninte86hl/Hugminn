@@ -74,14 +74,17 @@ object AppDrawer {
 
     /** The game paused with its own shortcut when the list opened: resumed once its screen has the focus again. */
     @Volatile private var pausedPkg: String? = null
+    /** The screen of the game behind the list: the other one (the game may run on the lower screen, the list on top). */
+    @Volatile var gameDisplay = android.view.Display.DEFAULT_DISPLAY
+        private set
     @Volatile private var resuming = false
 
     /** The game on the top screen: paused with the emulator's pause shortcut (before the list takes the buttons). */
     private fun pauseTop(svc: HugminnService) {
-        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
+        val top = svc.topAppOn(gameDisplay) ?: run { Glyphs.note("apps: kein Spiel auf #$gameDisplay zum Pausieren"); return }
         if (Apps.typeOf(top) == AppType.APP) return
         val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
-        if (RetroArch.pressCombo(svc, combo, android.view.Display.DEFAULT_DISPLAY, "Pause")) {
+        if (RetroArch.pressCombo(svc, combo, gameDisplay, "Pause")) {
             pausedPkg = top
             // Hugminn's own pause sign, as for a pause pressed by hand
             svc.ui.post { runCatching { ShortcutFeedback.act(svc, top, Hotkeys.Act.PAUSE) } }
@@ -90,7 +93,7 @@ object AppDrawer {
 
     /** The top screen's app window has the focus (no root: the accessibility window list). */
     private fun topHasFocus(svc: HugminnService): Boolean = runCatching {
-        val w = svc.windowsOnAllDisplays.get(android.view.Display.DEFAULT_DISPLAY)?.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val w = svc.windowsOnAllDisplays.get(gameDisplay)?.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
         w != null && (w.isFocused || w.isActive)
     }.getOrDefault(false)
 
@@ -101,13 +104,13 @@ object AppDrawer {
     fun checkResume(svc: HugminnService) {
         val p = pausedPkg ?: return
         if (isOpen || resuming) return
-        if (svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) != p || !topHasFocus(svc)) return
+        if (svc.topAppOn(gameDisplay) != p || !topHasFocus(svc)) return
         resuming = true
         Thread {
             try {
                 // the focus really on top (the list's screen may still hold it a moment)
-                if (Displays.focusedNow() != android.view.Display.DEFAULT_DISPLAY) return@Thread
-                if (RetroArch.pressCombo(svc, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), android.view.Display.DEFAULT_DISPLAY, "Weiter")) {
+                if (Displays.focusedNow() != gameDisplay) return@Thread
+                if (RetroArch.pressCombo(svc, Hotkeys.comboOf(svc, p, Hotkeys.Act.PAUSE), gameDisplay, "Weiter")) {
                     pausedPkg = null
                     svc.ui.post { runCatching { ShortcutFeedback.act(svc, p, Hotkeys.Act.PAUSE) } }
                 }
@@ -118,6 +121,8 @@ object AppDrawer {
     fun open(svc: HugminnService, display: Int) {
         close()
         isOpen = true
+        gameDisplay = Displays.second(svc)?.let { s -> if (display == s.id) android.view.Display.DEFAULT_DISPLAY else s.id } ?: android.view.Display.DEFAULT_DISPLAY
+        Glyphs.note("apps: Liste auf #$display, Spiel auf #$gameDisplay")
         CocoonArt.hide()
         Thread {
             runCatching { pauseTop(svc) }
@@ -139,11 +144,11 @@ object AppDrawer {
     private fun back(svc: HugminnService) {
         close()
         runCatching { CocoonArt.refresh(svc) }
-        val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY) ?: return
+        val top = svc.topAppOn(gameDisplay) ?: return
         val task = svc.taskOf(top)
         if (task > 0) runCatching { svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0) }
         // the buttons back to the game; it goes on once the focus is there
-        Thread { runCatching { if (Displays.focusedNow() != android.view.Display.DEFAULT_DISPLAY) Displays.focusTo(android.view.Display.DEFAULT_DISPLAY) } }.start()
+        Thread { runCatching { if (Displays.focusedNow() != gameDisplay) Displays.focusTo(gameDisplay) } }.start()
         svc.ui.postDelayed({ checkResume(svc) }, 500)
         svc.ui.postDelayed({ checkResume(svc) }, 1200)
     }
