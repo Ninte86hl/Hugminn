@@ -384,7 +384,8 @@ object CocoonArt {
         val pend = pendingPkg?.takeIf { System.currentTimeMillis() - pendingAt < 8_000 && !dualCapable(svc, it) }
         val (pkg, target) = when {
             game(top) && low == null -> top!! to other.id
-            game(low) && top == null -> low!! to android.view.Display.DEFAULT_DISPLAY
+            // a game started on the lower screen (Cocoon, ES-DE …): the launcher on top gets the companion
+            game(low) && (top == null || Apps.isFrontend(top)) -> low!! to android.view.Display.DEFAULT_DISPLAY
             pend != null -> pend to other.id
             // an app alone on the top screen: its icon below (unless switched off, or the media companion shows it)
             top != null && low == null && top != svc.packageName && svc.prefs.companionApps -> {
