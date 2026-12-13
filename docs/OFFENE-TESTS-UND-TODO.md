@@ -75,7 +75,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Spiel unten starten → Companion oben, ohne Verzögerung (test.678, 13.12.)
 - [x] Wechsel: Spiel unten → neues oben: Bilder oben, Frage unten, altes beendet in 1,3 s, neues startet oben (test.679, 13.12.)
 - [x] Wechsel oben → unten und unten → oben: neues Spiel auf dem Bildschirm, den Cocoon wollte („External display“ im Startlog), Companion gegenüber (test.680, 13.12.)
-- [ ] DS-Emulator im Ein-Bildschirm-Modus unten → Companion oben (test.676)
+- DS/3DS-Emulator im Ein-Bildschirm-Modus: entfällt (test.701, Absprache 13.12.: auf Dual-Geräten im Spiel immer beide Bildschirme, Companion nur im Emulator-Menü; wer es anders will: „Bildschirme pro App“ → Ein)
 - [x] Spiel unten und Launcher oben → Companion oben (test.678)
 - [ ] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm
 - [ ] Wechselfrage auf beiden Bildschirmen (Duo)
