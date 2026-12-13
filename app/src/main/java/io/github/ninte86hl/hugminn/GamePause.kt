@@ -92,7 +92,10 @@ object GamePause {
     private fun ended(svc: HugminnService) {
         val k = keyPaused; keyPaused = null
         val d = coverDisplay
-        svc.ui.post { cover?.end(); hideOverlay() }
+        svc.ui.post { hideOverlay() }
+        // the window over RetroArch/Dolphin a moment later: if the list closed because of Home, the launcher comes
+        // first and the game doesn't run meanwhile
+        svc.ui.postDelayed({ if (!active) cover?.end() }, if (k == null) 500L else 0L)
         // a moment first: the list closing because of Home – the launcher comes, the game must not run meanwhile
         if (k != null) pendingOff = true
         if (k != null) Thread { runCatching {
@@ -109,6 +112,8 @@ object GamePause {
         val first = owners.isEmpty()
         owners += who
         if (!first && (cover != null || overlay != null)) return
+        // the window of the last pause is still there (its end waits a moment): it simply stays
+        if (cover != null && !pausesByKey(game) && coverDisplay == display && pkg == game) { Glyphs.note("pause: $game auf #$display bleibt angehalten ($who)"); return }
         pkg = game; coverDisplay = display
         if (pausesByKey(game)) {
             if (!M64Layer.active(svc, game)) {

@@ -360,10 +360,16 @@ class OwnSwitcher(private val svc: HugminnService) {
         val launch = svc.packageManager.getLaunchIntentForPackage(a.pkg)
         if (!moved) launch?.let { svc.startApp(it.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
         // check: if the app did not come up, ask the system shell (root) to start it
+        // (moving the task can take longer: RetroArch with a game – look on both screens, and again a bit later,
+        // otherwise its menu start makes the Aufpasser ask about a game change)
+        fun up() = svc.foregroundPkg == a.pkg || listOfNotNull(0, Displays.second(svc)?.id).any { svc.topAppOn(it) == a.pkg }
         svc.ui.postDelayed({
-            if (svc.foregroundPkg != a.pkg && launch?.component != null && Root.available()) {
-                Root.run("am start -n ${launch.component!!.flattenToShortString()} -f 0x10200000")
-            }
+            if (!up()) svc.ui.postDelayed({
+                if (!up() && launch?.component != null && Root.available()) {
+                    Glyphs.note("switcher: ${a.pkg} kam nicht nach vorne – Start über die Shell")
+                    thread { RaGuard.pass(); Root.run("am start -n ${launch.component!!.flattenToShortString()} -f 0x10200000") }
+                }
+            }, 600)
         }, 450)
     }
 
