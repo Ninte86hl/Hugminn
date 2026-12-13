@@ -95,6 +95,9 @@ object GamePause {
             activeOn.size == 1 -> activeOn[0]
             else -> Displays.focusedNow() ?: -1
         }
+        // the cover itself, started on the game's screen, pulls Android's focus there: that is no return to the game
+        // (the game goes on only by a touch on the cover)
+        if (owners.contains("focus") && focusDisplay == coverDisplay) { lastFocus = focusDisplay; return }
         if (focusDisplay != lastFocus) Glyphs.note("pause: Fokus jetzt #$focusDisplay ($flags)")
         if (focusDisplay < 0) return
         val moved = focusDisplay != lastFocus
@@ -112,6 +115,12 @@ object GamePause {
             if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
                 Glyphs.note("pause: Fokus auf #$focusDisplay ($focusPkg), Spiel auf #$gameDisplay")
                 hold(svc, "focus", gamePkg, gameDisplay)
+                // the cover's start pulls the buttons to the game's screen: back to the app being used
+                val back = focusDisplay
+                Thread { runCatching {
+                    Thread.sleep(500)
+                    if (owners.contains("focus") && Displays.keysReach(svc, back) && Displays.focusedNow() != back) { Displays.focusTo(back); Glyphs.note("pause: Tasten zurück an #$back") }
+                } }.start()
             }
         } else if (focusDisplay == gameDisplay && focusPkg == gamePkg && owners.contains("focus")) release(svc, "focus")
     }
