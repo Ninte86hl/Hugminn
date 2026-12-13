@@ -42,6 +42,14 @@ object GamePause {
         }.onFailure { Glyphs.note("pause: Fenster ging nicht – $it") }
     }
 
+    /** [from]'s pause goes on as [to]'s, without a moment of play in between; the focus is on [focusDisplay] now. */
+    fun handOver(svc: HugminnService, from: String, to: String, focusDisplay: Int) {
+        if (!owners.contains(from)) return
+        owners += to; owners -= from
+        lastFocus = focusDisplay
+        Glyphs.note("pause: bleibt angehalten ($from → $to)")
+    }
+
     fun release(svc: HugminnService, who: String) {
         if (!owners.remove(who)) return
         if (owners.isNotEmpty()) return

@@ -370,7 +370,11 @@ object AppDrawer {
             val r = runCatching { svc.startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()) }
             Glyphs.note("apps: ${a.pkg} auf #$display · ${r.exceptionOrNull() ?: "ok"}")
             if (r.isFailure) Notice.show(svc, t("${a.label} startet nicht auf diesem Bildschirm", "${a.label} won't start on this screen"), corner = true)
-            else close()  // the game stays paused until its screen has the focus again
+            else {
+                // the game stays paused: the app on this screen has the focus now (hand the pause on, no gap)
+                GamePause.handOver(svc, "apps", "focus", display)
+                close()
+            }
         }
         fun pinMark(size: Int) = FrameLayout(svc).apply {
             background = Look.shape(svc, px, 0xCC000000.toInt(), svc.dp(size / 2 + 2).toFloat())

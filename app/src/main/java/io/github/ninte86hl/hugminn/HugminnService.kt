@@ -393,6 +393,10 @@ class HugminnService : AccessibilityService() {
     private val notApps = setOf("com.android.systemui", "com.android.launcher3", "com.google.android.inputmethod.latin", "com.rp.gameassistant")
 
         override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        // the focus moved between the screens: pause the game or let it go on (two screens)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
+            (event.windowChanges and (AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE)) != 0)
+            runCatching { GamePause.check(this) }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg != null && pkg != packageName && pkg != "com.android.systemui") windowPkg = pkg
