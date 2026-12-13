@@ -339,11 +339,12 @@ object LaunchGuard {
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
             if (backToOld()) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+            // two screens: just the old game again, the companion on the other screen as before;
+            // one screen: the switcher (it is the screen there)
+            if (sec != null) { Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, kein Switcher (zwei Bildschirme)"); return }
             svc.ui.postDelayed({
-                // two screens: the switcher alone on the screen the old game is not on (no info pane there)
-                val sw = if (other != null && sec != null) (if (raScreen() == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id) else null
-                Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne auf #${raScreen()}, Switcher auf #${sw ?: display}")
-                if (sw != null) svc.own.open(swipe = false, display = sw) else svc.perform(Action.SWITCHER)
+                Glyphs.note("doppelstart: abgebrochen – ${Apps.label(svc, pkg)} wieder vorne, Switcher")
+                svc.perform(Action.SWITCHER)
             }, 450)
         }
         // Home: stay in the launcher – its game list closes (one Back there), the old game stays in the background
@@ -411,7 +412,8 @@ object LaunchGuard {
                 addView(LinearLayout(svc).apply {
                     addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = svc.dp(10) })
-                    addView(col(stayBtn!!, if (RetroArch.isRa(pkg) && !guarded) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
+                    addView(col(stayBtn!!, if (sec != null) (if (RetroArch.isRa(pkg) && !guarded) t("Zurück zum Spiel,\nes wird neu geladen", "Back to the game,\nit reloads") else t("Zurück zum Spiel,\nes läuft weiter", "Back to the game,\nit keeps running"))
+                        else if (RetroArch.isRa(pkg) && !guarded) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
                 addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
