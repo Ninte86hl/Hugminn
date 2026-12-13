@@ -241,6 +241,9 @@ object AppDrawer {
             }
             Thread.sleep(400)
             if (!isOpen) return@Thread
+            // test: Hugminn's see-through pause screen over the game (no keys, nothing frozen) instead of pause keys
+            val g = svc.topAppOn(gameDisplay)
+            if (g != null && g != svc.packageName && Apps.typeOf(g) != AppType.APP) { GamePause.hold(svc, "apps", g, gameDisplay); return@Thread }
             runCatching { pauseTop(svc) }
             // the pause keys took the focus to the game's screen: back to the list (touch-following screen focus)
             if (pausedPkg != null && Displays.second(svc) != null && Displays.keysReach(svc, display) && Displays.focusedNow() != display) Displays.focusTo(display)
@@ -254,6 +257,7 @@ object AppDrawer {
     fun close(linger: Long = 0) {
         isOpen = false
         thaw()
+        HugminnService.instance?.let { GamePause.release(it, "apps") }
         refresh = null
         val v = view ?: return
         view = null

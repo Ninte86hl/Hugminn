@@ -374,6 +374,8 @@ object CocoonArt {
     }
 
     fun tick(svc: HugminnService) {
+        // game paused while another app on the other screen has the focus (test)
+        runCatching { GamePause.check(svc) }
         val mode = svc.prefs.cocoonDim
         val other = Displays.second(svc)
         if (mode == 0 || other == null) { trace("aus"); return hide() }
