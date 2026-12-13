@@ -330,6 +330,9 @@ object CocoonArt {
         if (pkg == pendingPkg && before != display) { Glyphs.note("companion: Start von $pkg auf #$display"); runCatching { tick(svc) } }
     }
 
+    /** A launcher said where it starts [pkg] (Cocoon's log): the companion goes to the other screen right away. */
+    fun startScreen(pkg: String, display: Int) { windowOn[pkg] = display to System.currentTimeMillis() }
+
     /** The screen a start just reported shows on: the screen its window came up on since then, else the top one. */
     private fun pendingScreen(pkg: String): Int = windowOn[pkg]?.takeIf { it.second >= pendingAt - 1_000 }?.first ?: android.view.Display.DEFAULT_DISPLAY
 

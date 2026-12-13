@@ -12,6 +12,21 @@ object LaunchWatch {
     private var running = false
     private var lastStamp: String? = null
 
+    /** The last start Cocoon logged: app, when, and whether on the external (lower) screen ("External display: true"). */
+    @Volatile private var wantPkg: String? = null
+    @Volatile private var wantAt = 0L
+    @Volatile private var wantLower = false
+
+    /**
+     * The screen Cocoon started [pkg] on (its log, last 60 s): the second screen for "External display: true",
+     * else the top one; null when not known (no such start, or one screen only).
+     */
+    fun wantedDisplay(svc: HugminnService, pkg: String): Int? {
+        if (pkg != wantPkg || System.currentTimeMillis() - wantAt > 60_000) return null
+        val sec = Displays.second(svc) ?: return null
+        return if (wantLower) sec.id else android.view.Display.DEFAULT_DISPLAY
+    }
+
     fun start(svc: HugminnService) {
         if (running) return
         running = true
@@ -52,7 +67,7 @@ object LaunchWatch {
         if (size < 0 || now < size) { size = now; return }          // first look, or a new log: from here on
         if (now == size) return
         // the new part: the start's lines, one per field, tab-separated in one line
-        val out = Root.execLong("tail -c +${size + 1} ${Root.quote(p)} | grep -E 'Launch: |Game: |Player: |Resolved file: |ROM URI: |Intent: |Intent extras: ' | tr '\\n' '\\t'", 2_000) ?: return
+        val out = Root.execLong("tail -c +${size + 1} ${Root.quote(p)} | grep -E 'Launch: |Game: |Player: |External display: |Resolved file: |ROM URI: |Intent: |Intent extras: ' | tr '\\n' '\\t'", 2_000) ?: return
         val lines = out.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
         val launch = lines.lastOrNull { it.contains("Launch: ") }
         val resolved = lines.lastOrNull { it.contains("Resolved file: ") }
@@ -77,6 +92,10 @@ object LaunchWatch {
         val intent = lines.lastOrNull { it.contains("Intent: ") && !it.contains("Intent extras") }?.substringAfter("Intent: ")
         fun field(k: String) = intent?.let { Regex("$k=([^,]+)").find(it)?.groupValues?.get(1)?.trim() }
         val comp = intent?.let { Regex("ComponentInfo\\{([^}]+)\\}").find(it)?.groupValues?.get(1) }
+        // the screen Cocoon starts it on (two screens: the lower one is its "external display")
+        wantPkg = pkg; wantAt = System.currentTimeMillis()
+        wantLower = lines.lastOrNull { it.contains("External display: ") }?.substringAfter("External display: ")?.trim()?.startsWith("true") == true
+        wantedDisplay(svc, pkg)?.let { d -> Glyphs.note("start: Cocoon startet $pkg auf #$d"); CocoonArt.startScreen(pkg, d) }
         // a game started: its slot counts from 0 again, no fast forward
         ShortcutFeedback.restarted(svc, pkg)
         M64Layer.restarted(pkg)

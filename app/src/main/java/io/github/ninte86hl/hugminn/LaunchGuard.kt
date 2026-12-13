@@ -217,7 +217,7 @@ object LaunchGuard {
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
             if (ready && newRom != null && core != null) {
                 hide(); hideChange()
-                Thread { val r = start(svc, pkg, core, newRom); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
+                Thread { val r = start(svc, pkg, core, newRom, LaunchWatch.wantedDisplay(svc, pkg)); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
                 return
             }
             if (!RetroArch.isRa(pkg)) {
@@ -256,13 +256,16 @@ object LaunchGuard {
                         // RetroArch is gone: until the new game is up the cover takes the keys (Cocoon behind it gets none)
                         svc.ui.post { keysToCover(true) }
                         val t0 = android.os.SystemClock.uptimeMillis()
-                        val r = start(svc, pkg, core, newRom)
-                        Glyphs.note("doppelstart: starte $newGame mit $core → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
+                        // on the screen Cocoon wanted it (its log: lower screen or not)
+                        val want = LaunchWatch.wantedDisplay(svc, pkg)
+                        val r = start(svc, pkg, core, newRom, want)
+                        Glyphs.note("doppelstart: starte $newGame mit $core auf #${want ?: "?"} → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
                         if (r == "OK") {
                             // the companion shows the new game at once; the old game's minutes go to Cocoon, the new one's count from now
                             GameTitle.setKnown(pkg, newRom, newGame)
                             svc.ui.post { CocoonSync.switched(svc, pkg, newRom) }
                             // the companion of the new game lies ready under the change screen (no Cocoon in between)
+                            want?.let { CocoonArt.startScreen(pkg, it) }
                             svc.ui.post { CocoonArt.launching(svc, pkg) }
                         }
                         // away as soon as the new game is in front (at most 4 s)
@@ -271,9 +274,11 @@ object LaunchGuard {
                         Root.exec("appops set ${Root.quote(pkg)} PLAY_AUDIO allow", 3_000)
                         svc.ui.post { hideChange(); hide() }
                         // the launcher on the other screen leaves its game list (one Back, as if pressed there) – once our cover is gone
-                        if (r == "OK" && other != null) {
+                        // (the screen without the new game – never Back into the game itself)
+                        val launcherAt = sec?.let { s -> if ((want ?: raScreen()) == s.id) android.view.Display.DEFAULT_DISPLAY else s.id }
+                        if (r == "OK" && other != null && launcherAt != null) {
                             Thread.sleep(400)
-                            Root.exec("input -d $other keyevent 4", 3_000); Glyphs.note("doppelstart: Zurück an den Launcher (#$other)")
+                            Root.exec("input -d $launcherAt keyevent 4", 3_000); Glyphs.note("doppelstart: Zurück an den Launcher (#$launcherAt)")
                         }
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
@@ -350,9 +355,11 @@ object LaunchGuard {
         }
         fun toStart() {
             hide(); hideChange(); unpause(svc)
-            if (other != null) Thread {
+            if (other != null && sec != null) Thread {
                 Thread.sleep(250)
-                Root.exec("input -d $other keyevent 4", 3_000); Glyphs.note("doppelstart: Startbildschirm – Zurück an den Launcher (#$other)")
+                // the screen without the old game (never Back into the game)
+                val to = if (raScreen() == sec.id) android.view.Display.DEFAULT_DISPLAY else sec.id
+                Root.exec("input -d $to keyevent 4", 3_000); Glyphs.note("doppelstart: Startbildschirm – Zurück an den Launcher (#$to)")
             }.start()
             // one screen: straight to the launcher (the old game stays in the background)
             else svc.ui.postDelayed({ svc.perform(Action.HOME); Glyphs.note("doppelstart: zurück zum Launcher") }, 150)
@@ -587,7 +594,7 @@ object LaunchGuard {
         }
     }
 
-    private fun start(svc: HugminnService, pkg: String, core: String, rom: String): String {
+    private fun start(svc: HugminnService, pkg: String, core: String, rom: String, display: Int? = null): String {
         val cmd = Root.script("rastart", """
             P="${'$'}1"; C=${'$'}(ls /data/data/${'$'}P/cores/ 2>/dev/null | grep -i "^${'$'}2_libretro" | head -n1)
             [ -z "${'$'}C" ] && { echo NOCORE; exit 0; }
@@ -595,11 +602,12 @@ object LaunchGuard {
             CFG=${'$'}EXT/retroarch.cfg; [ -f "${'$'}CFG" ] || CFG=/data/data/${'$'}P/retroarch.cfg
             APK="${'$'}4"
             touch /data/local/tmp/hugminn-pass 2>/dev/null
-            am start -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
+            D=""; [ -n "${'$'}5" ] && D="--display ${'$'}5"
+            am start ${'$'}D -n ${'$'}P/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM "${'$'}3" -e LIBRETRO "/data/data/${'$'}P/cores/${'$'}C" -e CONFIGFILE "${'$'}CFG" -e IME com.android.inputmethod.latin/.LatinIME -e DATADIR /data/data/${'$'}P -e APK "${'$'}APK" -e SDCARD /storage/emulated/0 -e EXTERNAL "${'$'}EXT" >/dev/null 2>&1 && echo OK || echo FAIL
         """.trimIndent() + "\n") ?: return "NOROOT"
         // the APK path from Android directly (pm path in the shell costs a second)
         val apk = runCatching { svc.packageManager.getApplicationInfo(pkg, 0).sourceDir }.getOrNull() ?: ""
-        val r = Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)} ${Root.quote(apk)}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
+        val r = Root.execLong("$cmd ${Root.quote(pkg)} ${Root.quote(core.lowercase().replace(' ', '_').replace('-', '_'))} ${Root.quote(rom)} ${Root.quote(apk)}${display?.let { " $it" } ?: ""}", 8_000)?.trim()?.lines()?.lastOrNull() ?: "?"
         // a game Hugminn started itself (game change, switcher): into the switcher's history right away
         if (r == "OK") History.started(svc, pkg, rom, core)
         return r
