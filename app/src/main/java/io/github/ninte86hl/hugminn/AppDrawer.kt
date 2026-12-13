@@ -176,10 +176,13 @@ object AppDrawer {
         var options: (App) -> Unit = {}
         var focusedApp: () -> App? = { null }
         val dpad = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        var sawMotion = false
+        var sawKey = false
         val frame = object : FrameLayout(svc) {
             override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); Glyphs.note("apps: Fensterfokus=$has") }
             // the D-pad of some pads comes as a hat axis, not as keys: with nothing chosen, the first move picks the first app
             override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {
+                if (!sawMotion) { sawMotion = true; Glyphs.note("apps: erste Bewegung kommt an (Quelle 0x${Integer.toHexString(e.source)}, Auswahl=${findFocus()?.javaClass?.simpleName})") }
                 val moved = kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.5f ||
                     kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_Y)) > 0.5f
                 if (moved && findFocus() == null) { Glyphs.note("apps: Achse ohne Auswahl → erste App"); first?.requestFocusFromTouch(); return true }
@@ -187,6 +190,7 @@ object AppDrawer {
             }
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                 val code = Glyphs.logical(e.keyCode)
+                if (!sawKey) { sawKey = true; Glyphs.note("apps: erste Taste kommt an: ${KeyEvent.keyCodeToString(e.keyCode)} (Auswahl=${findFocus()?.javaClass?.simpleName})") }
                 // nothing chosen yet (after a touch): the first press of the D-pad or stick picks the first app
                 if (code in dpad && findFocus() == null) { Glyphs.note("apps: Steuerkreuz ohne Auswahl → erste App"); if (e.action == KeyEvent.ACTION_DOWN) (popup?.let { p -> p.getFocusables(View.FOCUS_DOWN).firstOrNull() } ?: first)?.requestFocusFromTouch(); return true }
                 val mine = code in setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK,
@@ -377,6 +381,12 @@ object AppDrawer {
             Thread.sleep(150)
             val f = Displays.focusedNow()
             if (view === frame && f != display) { Displays.focusTo(display); Glyphs.note("apps: Fokus zurück auf die Liste #$display (war #$f)") }
+            // check: where the buttons go a moment later
+            Thread.sleep(1_200)
+            if (view === frame) {
+                val now = Displays.focusedNow()
+                svc.ui.post { Glyphs.note("apps: nach 1,2 s Fokus auf #$now · Fenster hat Fokus=${frame.hasWindowFocus()} · Auswahl=${frame.findFocus()?.javaClass?.simpleName} · Touch-Modus=${frame.isInTouchMode}") }
+            }
         }.start()
         // the feedback button of test builds stays on top
         runCatching { FeedbackBubble.raise(svc) }
