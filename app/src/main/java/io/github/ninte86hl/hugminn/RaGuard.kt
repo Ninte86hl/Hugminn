@@ -105,13 +105,17 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
                         val intent = if (data.readInt() != 0) Intent.CREATOR.createFromParcel(data) else null
                         val pkg = data.readString()
                         intent?.setExtrasClassLoader(RaGuard::class.java.classLoader)
-                        val full = if (pkg?.contains("retroarch") == true || pkg?.contains("cocoon") == true) {
+                        val full = if (pkg?.contains("retroarch") == true || pkg?.contains("cocoon") == true || pkg != null && bridged(pkg)) {
                             val ex = runCatching { intent?.extras?.let { b -> b.keySet().joinToString { k -> "$k=${b.get(k)}" } } }
                                 .getOrElse { "(nicht lesbar: $it)" }
                             " · data=${intent?.dataString} · flags=0x${Integer.toHexString(intent?.flags ?: 0)} · extras: $ex"
                         } else ""
                         log("start → $pkg · ${intent?.component?.className ?: intent?.action}$full")
                         val ok = decide(pkg, intent?.component?.className)
+                        // a bridged emulator opens its game screen by itself (a game picked in its own list): tell Hugminn
+                        // the game, for the switcher's history (melonDS keeps no file open – this is the only place to see it)
+                        if (ok && pkg != null && bridged(pkg) && intent?.component?.className?.let { Regex("(Emulation|Emulator)Activity$").containsMatchIn(it) } == true)
+                            runCatching { romIn(intent) }.getOrNull()?.let { tellInternal(pkg, it) }
                         reply?.writeNoException(); reply?.writeInt(if (ok) 1 else 0)
                     }
                     2 -> { data.readString(); reply?.writeNoException(); reply?.writeInt(1) }   // activityResuming
@@ -135,6 +139,24 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     const val ACTION_BLOCKED = "io.github.ninte86hl.hugminn.AUFPASSER_BLOCKED"
     /** A game start that goes through (ES-DE's script knows the game): the companion shows it at once. */
     const val ACTION_LAUNCH = "io.github.ninte86hl.hugminn.AUFPASSER_LAUNCH"
+    /** A bridged emulator started a game screen itself (its own game list): the game for the switcher's history. */
+    const val ACTION_INTERNAL = "io.github.ninte86hl.hugminn.AUFPASSER_INTERNAL"
+
+    private val romRx = Regex("""((?:content://|/storage/|/sdcard/|/mnt/)[^\s,;)\]}]+?\.(?:nds|zip|7z|3ds|cci|cia|cxi|3dsx|app|iso|rvz|gcm|gcz|wbfs|ciso|wia|elf|dol|nkit\.iso))(?=[\s,;)\]}]|$)""", RegexOption.IGNORE_CASE)
+
+    /** The game file in a start: its data, else any extra that names one (strings and the text of objects). */
+    private fun romIn(intent: Intent): String? {
+        intent.dataString?.let { d -> romRx.find(d)?.let { return it.groupValues[1] } }
+        val b = intent.extras ?: return null
+        val txt = b.keySet().joinToString(" ") { k -> "$k=${runCatching { b.get(k) }.getOrNull()}" }
+        return romRx.find(txt)?.groupValues?.get(1)
+    }
+
+    private fun tellInternal(pkg: String, rom: String) = Thread { runCatching {
+        log("  → Spiel im Emulator: $rom")
+        ProcessBuilder("am", "broadcast", "-a", ACTION_INTERNAL, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg, "--es", "rom", rom)
+            .redirectErrorStream(true).start().waitFor()
+    } }.start()
 
     /** Tells Hugminn the game ES-DE's script reported for this start (off the Aufpasser's thread). */
     private fun tellLaunch(pkg: String) = Thread { runCatching {

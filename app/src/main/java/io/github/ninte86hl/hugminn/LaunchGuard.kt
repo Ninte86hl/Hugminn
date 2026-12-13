@@ -593,6 +593,9 @@ object LaunchGuard {
         val oldRom = GameTitle.romPaths[pkg]
         val old = now ?: GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
         Glyphs.note("brücke: $pkg ${if (inGame) "im Spiel (${old ?: "?"})" else "im Menü"} – Cocoon will $newGame")
+        // until it starts, Cocoon's start of the new one doesn't count as the running game (cancel keeps the old one)
+        GameTitle.declined[pkg] = rom.substringAfterLast('/')
+        if (inGame && now != null) oldRom?.let { GameTitle.setKnown(pkg, it, now); GameTitle.declined[pkg] = rom.substringAfterLast('/') }
         if (inGame && oldRom != null && oldRom.substringAfterLast('/') == rom.substringAfterLast('/')) {
             Glyphs.note("brücke: gleiches Spiel – zurück zu $pkg")
             RaGuard.pass()

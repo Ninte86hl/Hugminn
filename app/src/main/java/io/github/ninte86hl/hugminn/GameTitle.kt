@@ -29,7 +29,11 @@ object GameTitle {
     /** The start intent's game file per emulator, while the lookup runs. */
     private var datName: String? = null
 
+    /** A launcher start Hugminn stopped and that was cancelled (bridge): its file is not the running game. */
+    val declined = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun setKnown(pkg: String, rom: String, title: String) {
+        declined.remove(pkg)
         startedName[pkg] = java.net.URLDecoder.decode(rom, "UTF-8").substringAfterLast('/').substringAfterLast("%2F")
         romPaths = romPaths + (pkg to rom)
         titles = titles + (pkg to title)
@@ -66,7 +70,13 @@ object GameTitle {
             val menu = CocoonArt.inMenu(svc, pkg) == true || (pkg.startsWith("com.retroarch") && !raCore(pkg).also { d.append("  RetroArch-Core geladen: ").append(it).append('\n') })
             val title = if (menu) null.also { d.append("  (im eigenen Menü: ").append(svc.activityOf[pkg]).append(")\n") }
                 else if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
-                else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d) ?: fromCocoonLaunch(pkg, d)
+                else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
+                    ?: fromCocoonLaunch(pkg, d)?.let { t ->
+                        // Cocoon's last start was stopped and cancelled (bridge): the game before it runs
+                        if (declined[pkg] != null && lastRom?.substringAfterLast('/')?.substringAfterLast("%2F") == declined[pkg]) {
+                            d.append("  (Cocoon-Start abgelehnt – bleibt beim laufenden)\n"); lastRom = romPaths[pkg]; titles[pkg]
+                        } else t
+                    }
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
