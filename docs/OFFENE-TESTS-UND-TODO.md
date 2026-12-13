@@ -76,7 +76,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Abbrechen holt den Emulator unverändert nach vorn, kein Emulator-Menü dazwischen (test.707, 13.12.)
 - [ ] ES-DE: Brücke für Dolphin/Azahar/melonDS (test.715) – braucht ES-DE-Startskript; Startweg aus früherem Cocoon-Start (ohne den: KEIN EINTRAG)
 - [x] Watermelon DS: Wechselfrage aus Cocoon und Switcher, Abbrechen, Artwork; im Emulator gewählte Spiele über rom_data.json (lastPlayed) im Switcher (test.696–714, 13.12.)
-- [ ] App-Liste pausiert nur Emulatoren mit sauberem Pause-Kürzel – Dolphin und Emulatoren ohne Pause-Kürzel nicht (Entscheidung 13.12., test.716)
+- [ ] Spiel-Pause über halbtransparentes Hugminn-Fenster (GamePause, test.726): pausiert bei offener App-Liste und wenn eine App auf dem anderen Bildschirm den Fokus hat; weiter per Tippen aufs Fenster. RetroArch bestätigt 13.12.; Dolphin, M64Plus AE offen; danach Design in den 5 Stilen (Mockup: Design-Canvas „Hugminn – Spiel pausiert“)
 
 ### Offen auf Dual Screen
 - [ ] Switcher und CC als Einheit über beide Bildschirme
