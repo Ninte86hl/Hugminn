@@ -91,7 +91,13 @@ object GamePause {
         val k = keyPaused; keyPaused = null
         val d = coverDisplay
         svc.ui.post { cover?.end(); hideOverlay() }
-        if (k != null) pauseKey(svc, k, d, "aus")
+        // a moment first: the list closing because of Home – the launcher comes, the game must not run meanwhile
+        if (k != null) Thread { runCatching {
+            Thread.sleep(500)
+            if (active) return@runCatching
+            if (svc.topAppOn(d) == k) pauseKey(svc, k, d, "aus")
+            else { resumeLater = k to d; Glyphs.note("pause: $k nicht mehr vorne – bleibt angehalten, Pausetaste, sobald es zurück ist") }
+        } }.start()
     }
 
     /** Pauses [game] on [display] for [who]. */
