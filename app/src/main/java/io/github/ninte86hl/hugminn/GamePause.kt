@@ -158,7 +158,15 @@ object GamePause {
         // a game paused by its key, left meanwhile (Home …): its key again once it is back in front
         resumeLater?.let { (p, _) ->
             val d = listOf(android.view.Display.DEFAULT_DISPLAY, sec.id).firstOrNull { svc.topAppOn(it) == p }
-            if (d != null && !active && CocoonArt.inMenu(svc, p) != true) { resumeLater = null; pauseKey(svc, p, d, "aus (zurück im Spiel)") }
+            if (d != null && !active && CocoonArt.inMenu(svc, p) != true) {
+                resumeLater = null
+                // M64Plus AE needs a moment after coming back before it takes keys (at once, the key got lost)
+                Thread { runCatching {
+                    Thread.sleep(1_200)
+                    if (!active && svc.topAppOn(d) == p) pauseKey(svc, p, d, "aus (zurück im Spiel)")
+                    else Glyphs.note("pause: $p nicht mehr vorne – Pausetaste bleibt aus")
+                } }.start()
+            }
         }
         // the game is no longer in front under the veil (Home, launcher, an app on its screen): the veil goes
         if (active) {
