@@ -67,7 +67,9 @@ object History {
     /** A game was started (Cocoon's log): to the top; an older entry of the same file goes. */
     @Synchronized fun addGame(ctx: Context, e: Entry) {
         if (e.component != null && e.rom != null && !RetroArch.isRa(e.pkg)) saveTemplate(ctx, e)
-        val list = all(ctx).filter { it.key() != e.key() }
+        // the same game under another path of the card (/mnt/user/0/… from the emulator, /storage/… from the launcher): one card
+        val name = e.rom?.substringAfterLast('/')
+        val list = all(ctx).filter { it.key() != e.key() && !(name != null && it.isGame && it.pkg == e.pkg && it.rom?.substringAfterLast('/') == name) }
         save(ctx, capped(listOf(e) + list))
     }
 
