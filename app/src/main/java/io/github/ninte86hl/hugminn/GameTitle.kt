@@ -93,7 +93,11 @@ object GameTitle {
         }
         val t = open ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
-        lastRom?.let { r -> (pathOfIntent(r) ?: r).let { if (romPaths[pkg] != it) romPaths = romPaths + (pkg to it) } }
+        lastRom?.let { r -> (pathOfIntent(r) ?: r).let { p ->
+            if (romPaths[pkg] != p) romPaths = romPaths + (pkg to p)
+            // the switcher's history: a game started in the emulator itself gets its card as well (known ones go to the top)
+            if (open != null && p.startsWith("/")) HugminnService.instance?.let { svc -> runCatching { History.fromEmulator(svc, pkg, p, t) } }
+        } }
         return t
     }
 

@@ -103,6 +103,27 @@ object History {
     }
 
     /**
+     * A game running in an emulator that was started in the emulator itself (not by a launcher – its file is open):
+     * a card too. To start it again later Hugminn takes how the launcher last started a game in this emulator and
+     * swaps the file (same folder only); without such a start the card has no way to start (it still shows).
+     */
+    @Synchronized fun fromEmulator(ctx: Context, pkg: String, rom: String, title: String?) {
+        if (RetroArch.isRa(pkg)) return
+        val name = rom.substringAfterLast('/')
+        val known = all(ctx).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
+        if (known != null) { known.rom?.let { touchGame(ctx, it) }; return }
+        val tpl = all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null }
+        val e = tpl?.takeIf { it.rom!!.substringBeforeLast('/') == rom.substringBeforeLast('/') }?.let { t ->
+            val old = t.rom!!.substringAfterLast('/')
+            fun swap(v: String?): String? = v?.replace(old, name)?.replace(android.net.Uri.encode(old), android.net.Uri.encode(name))
+                ?.replace(old.replace(" ", "%20"), name.replace(" ", "%20"))
+            Entry(pkg, rom, title ?: GameTitle.fromPath(rom), null, t.action, swap(t.data), t.component, swap(t.extras), swap(t.romUri))
+        } ?: Entry(pkg, rom, title ?: GameTitle.fromPath(rom))
+        addGame(ctx, e)
+        Glyphs.note("verlauf: im Emulator gestartet: ${e.title ?: name} (${if (e.component != null) "startbar wie zuletzt aus dem Launcher" else "ohne Startweg"})")
+    }
+
+    /**
      * RetroArch leaves the front with a game loaded (any launcher – ES-DE, Pegasus & co. – or RetroArch's own menu):
      * its game from RetroArch's own history becomes a card too, with the core so Hugminn can start it again.
      * Root calls: call it off the main thread.
