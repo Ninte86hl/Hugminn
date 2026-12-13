@@ -129,6 +129,13 @@ object GamePause {
                 .putExtra("title", GameTitle.titles[game])
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS), opts)
         }.onFailure { Glyphs.note("pause: Fenster ging nicht – $it") }
+        // the cover takes its screen's focus (it must: a screen whose front app has no focused window makes Android
+        // report Hugminn as not responding): the buttons back to the other screen – the list or the app in use
+        val back = Displays.second(svc)?.id?.let { if (display == android.view.Display.DEFAULT_DISPLAY) it else android.view.Display.DEFAULT_DISPLAY } ?: return
+        Thread { runCatching {
+            Thread.sleep(500)
+            if (active && cover != null && Displays.keysReach(svc, back) && Displays.focusedNow() != back) { Displays.focusTo(back); Glyphs.note("pause: Tasten zurück an #$back") }
+        } }.start()
     }
 
     /** [from]'s pause goes on as [to]'s, without a moment of play in between; the focus is on [focusDisplay] now. */
@@ -222,12 +229,6 @@ object GamePause {
             if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
                 Glyphs.note("pause: Fokus auf #$focusDisplay ($focusPkg), Spiel auf #$gameDisplay")
                 hold(svc, "focus", gamePkg, gameDisplay)
-                // the cover's start pulls the buttons to the game's screen: back to the app being used
-                val back = focusDisplay
-                Thread { runCatching {
-                    Thread.sleep(500)
-                    if (owners.contains("focus") && Displays.keysReach(svc, back) && Displays.focusedNow() != back) { Displays.focusTo(back); Glyphs.note("pause: Tasten zurück an #$back") }
-                } }.start()
             }
         } else if (focusDisplay == gameDisplay && focusPkg == gamePkg && owners.contains("focus")) release(svc, "focus")
     }
@@ -295,9 +296,10 @@ class GamePauseActivity : Activity() {
         GamePause.cover = this
         if (!GamePause.active) { end(); return }
         setContentView(GamePause.card(this, intent.getStringExtra("title")) { HugminnService.instance?.let { GamePause.touched(it) } })
-        // (no keys: the buttons stay with the app the person is using; a touch here ends the pause)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // focusable on purpose (see GamePause.hold); keys that still land here are dropped – a touch ends the pause
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = true
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_UP) HugminnService.instance?.let { GamePause.touched(it) }
