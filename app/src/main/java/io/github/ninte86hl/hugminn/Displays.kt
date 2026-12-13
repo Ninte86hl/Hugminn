@@ -206,8 +206,7 @@ object Displays {
      */
     fun focusGame(svc: HugminnService, pkg: String, display: Int) {
         if (second(svc) == null) return
-        for (i in 0 until 50) { if (svc.topAppOn(display) == pkg) break; Thread.sleep(100) }
-        Thread.sleep(300)
+        for (i in 0 until 100) { if (svc.topAppOn(display) == pkg) break; Thread.sleep(50) }
         val f = focusedNow()
         if (f != display) { focusTo(display); Glyphs.note("fokus: $pkg auf #$display – Tasten dorthin (war #$f)") }
     }

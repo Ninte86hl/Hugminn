@@ -612,12 +612,13 @@ object LaunchGuard {
         if (r == "OK") {
             GameTitle.setKnown(pkg, rom, title)
             want?.let { CocoonArt.startScreen(pkg, it) }
+            // the buttons to the game's screen as soon as it is up (else they go on to the launcher's screen)
+            want?.let { d -> Thread { Displays.focusGame(svc, pkg, d) }.start() }
             svc.ui.post { runCatching { CocoonArt.launching(svc, pkg) } }
             // the change screen goes once the emulator is in front (at most 5 s)
             val sec = Displays.second(svc)
             for (i in 0 until 50) { Thread.sleep(100); if (listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).any { svc.topAppOn(it) == pkg }) break }
             svc.ui.post { hideChange(); hide() }
-            want?.let { Displays.focusGame(svc, pkg, it) }
         } else svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
         svc.ui.post { hideChange(); hide() }
     }

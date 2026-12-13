@@ -176,14 +176,18 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
         // emulators bridged like RetroArch (Dolphin): a start from Cocoon while the emulator runs → no; Hugminn asks,
         // closes it and starts the new game itself on the screen Cocoon wanted (Dolphin fails moving a running game)
         if (pkg != null && bridged(pkg) && (cls?.endsWith("MainActivity") == true || cls?.endsWith("EmulationActivity") == true)) return runCatching {
-            val pass = File(PASS).lastModified()
-            if (pass > 0 && System.currentTimeMillis() - pass < 5_000) { log("  → ja: Start von Hugminn"); return true }
-            if (pidsOf(pkg).isEmpty()) { log("  → ja: $pkg läuft nicht"); return true }
+            // not running: a fresh start goes through – and the emulator's own next step of it (its game screen) too
+            if (pidsOf(pkg).isEmpty()) {
+                runCatching { cocoonLast() }.getOrNull()?.takeIf { it.rom.isNotEmpty() }?.let { handled = it.stamp }
+                log("  → ja: $pkg läuft nicht"); return true
+            }
+            // a fresh start from Cocoon not answered yet: Cocoon's, even right after one of Hugminn's own starts
             var c = runCatching { cocoonLast() }.getOrNull()
+            val pass = File(PASS).lastModified()
+            val ours = pass > 0 && System.currentTimeMillis() - pass < 5_000
             var tries = 0
-            while (c == null && tries++ < 8) { Thread.sleep(100); c = runCatching { cocoonLast() }.getOrNull() }
-            if (c == null) { log("  → ja: kein frischer Cocoon-Start"); return true }
-            if (c.rom.isEmpty()) { log("  → ja: dieser Start wurde schon behandelt"); return true }
+            while (c == null && !ours && tries++ < 8) { Thread.sleep(100); c = runCatching { cocoonLast() }.getOrNull() }
+            if (c == null || c.rom.isEmpty()) { log("  → ja: ${if (ours) "Start von Hugminn" else if (c == null) "kein frischer Cocoon-Start" else "dieser Start wurde schon behandelt"}"); return true }
             handled = c.stamp
             log("  → NEIN: $pkg läuft, Cocoon will ${c.rom} – Hugminn übernimmt")
             Thread { runCatching {
