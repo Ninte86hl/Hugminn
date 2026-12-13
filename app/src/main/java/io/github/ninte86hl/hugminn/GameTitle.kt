@@ -78,6 +78,11 @@ object GameTitle {
                         } else t
                     }
                 ?: dat?.let { fromPath(it, folderOk = true)?.also { _ -> pathOfIntent(it)?.let { p -> lastRom = p } } }
+            // test: where melonDS keeps its played games (no open file, no log)
+            if (BuildConfig.BETA && pkg.startsWith("me.magnum.melon")) runCatching {
+                val cmd = Root.script("melondiag", "D=/data/data/\$1; ls -la \$D \$D/files \$D/databases \$D/shared_prefs 2>&1 | head -n 60; echo '--- lastPlayed:'; grep -rl -i 'lastplayed\\|last_played' \$D 2>/dev/null | head -n 5; for f in \$(grep -rl -i 'lastplayed\\|last_played' \$D/files \$D/shared_prefs 2>/dev/null | head -n 2); do echo \"--- \$f\"; head -c 1500 \"\$f\"; echo; done\n")
+                d.append("  melonDS-Daten:\n").append(cmd?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) } ?: "(nichts)").append('\n')
+            }
             d.append("  → ").append(title).append('\n')
             if (title != null) res[pkg] = title
             if (title != null) lastRom?.let { r -> (pathOfIntent(r) ?: r).let { roms[pkg] = it; d?.append("  ROM: ")?.append(it)?.append('\n') } }
