@@ -627,6 +627,8 @@ object LaunchGuard {
         while (e == null && n++ < 20) { Thread.sleep(100); e = entry() }
         // the screen Cocoon wanted for this very game (its log is read together with the history entry)
         val want = LaunchWatch.wantedDisplay(svc, pkg, rom)
+        // not in the history (ES-DE's starts aren't): how a launcher last started a game of this folder in this emulator
+        if (e == null) e = History.derived(svc, pkg, rom, title)?.also { Glyphs.note("brücke: $title – Startweg aus einem früheren Launcher-Start abgeleitet") }
         val r = if (e == null) "KEIN EINTRAG" else { RaGuard.pass(); History.start(svc, e, want) }
         Glyphs.note("brücke: starte $title in $pkg auf #${want ?: "?"} → $r")
         if (r == "OK") {

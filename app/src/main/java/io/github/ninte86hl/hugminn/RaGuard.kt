@@ -200,18 +200,19 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
         if (pkg != null && bridged(pkg) && cls != null && bridgedEntry.containsMatchIn(cls.substringAfterLast('.'))) return runCatching {
             // not running: a fresh start goes through – and the emulator's own next step of it (its game screen) too
             if (pidsOf(pkg).isEmpty()) {
-                runCatching { cocoonLast() }.getOrNull()?.takeIf { it.rom.isNotEmpty() }?.let { handled = it.stamp }
+                runCatching { launcherLast() }.getOrNull()?.takeIf { it.rom.isNotEmpty() }?.let { handled = it.stamp }
                 log("  → ja: $pkg läuft nicht"); return true
             }
             // a fresh start from Cocoon not answered yet: Cocoon's, even right after one of Hugminn's own starts
-            var c = runCatching { cocoonLast() }.getOrNull()
+            // (Cocoon or ES-DE – ES-DE can't close a running game itself, so the question matters most there)
+            var c = runCatching { launcherLast() }.getOrNull()
             val pass = File(PASS).lastModified()
             val ours = pass > 0 && System.currentTimeMillis() - pass < 5_000
             var tries = 0
-            while (c == null && !ours && tries++ < 8) { Thread.sleep(100); c = runCatching { cocoonLast() }.getOrNull() }
+            while (c == null && !ours && tries++ < 8) { Thread.sleep(100); c = runCatching { launcherLast() }.getOrNull() }
             if (c == null || c.rom.isEmpty()) { log("  → ja: ${if (ours) "Start von Hugminn" else if (c == null) "kein frischer Cocoon-Start" else "dieser Start wurde schon behandelt"}"); return true }
             handled = c.stamp
-            log("  → NEIN: $pkg läuft, Cocoon will ${c.rom} – Hugminn übernimmt")
+            log("  → NEIN: $pkg läuft, ${c.from} will ${c.rom} – Hugminn übernimmt")
             Thread { runCatching {
                 ProcessBuilder("am", "broadcast", "-a", ACTION_BLOCKED, "-p", "io.github.ninte86hl.hugminn", "--es", "pkg", pkg,
                     "--es", "rom", c.rom, "--es", "core", "", "--es", "title", c.title ?: "").redirectErrorStream(true).start().waitFor()
