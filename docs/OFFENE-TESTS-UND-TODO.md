@@ -61,7 +61,9 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Steuerkreuz sofort nach dem Öffnen (bestätigt 12.12.)
 - [ ] Schließt bei Home
 - [ ] Feedback-Knopf bleibt erreichbar
-- [ ] Pause beim Öffnen, auch mit Spiel unten (test.682) – Log 01:48: Tasten gesendet, Wirkung unklar
+- [x] Pause beim Öffnen (RetroArch oben) wirkt (13.12.)
+- [ ] Nach der Pause nimmt die Liste keine Eingaben an (weder Steuerkreuz noch Tasten), obwohl sie Fokus hat – ohne laufendes Spiel geht es (test.684, Logs 02:37/02:42)
+- [ ] Pause mit Spiel unten, Liste oben (test.682)
 
 ### Bildschirme pro App (test.675)
 - [x] Seite, Voreinstellung DS/3DS, Filter, Suche, Emulator auf „Ein“ → Artwork, Switcher-Schnellweg, App auf „Zwei“ → kein Icon (13.12.)
