@@ -137,6 +137,42 @@ object AppDrawer {
     }
     private var forwardNoted = false
 
+    /** Counts the openings: an older D-pad watch stops when the list opened anew. */
+    @Volatile private var hatGen = 0
+    /** The D-pad is read straight from the controller: its axis in the window is left alone (no double steps). */
+    @Volatile private var hatDirect = false
+
+    /**
+     * The Duo's D-pad is an axis (no key): with a game in front on the other screen it never reaches the list,
+     * and Hugminn's key watch doesn't see axes. So read it straight from the controller (root, getevent) while
+     * the list is open – one press at a time – and move the choice with it.
+     */
+    private fun watchHat(svc: HugminnService) {
+        val gen = ++hatGen
+        Thread {
+            val node = RetroArch.padNode() ?: run { Glyphs.note("apps: Steuerkreuz – kein Controller gefunden"); return@Thread }
+            Glyphs.note("apps: Steuerkreuz direkt von $node")
+            hatDirect = true
+            var fails = 0
+            while (isOpen && gen == hatGen && fails < 5) {
+                val out = Root.execLong("timeout 15 getevent -l $node | grep -m1 -E 'ABS_HAT0[XY] +(ffffffff|00000001)'", 17_000)?.trim()
+                if (out == null) { fails++; Thread.sleep(300); continue }
+                if (out.isEmpty() || !isOpen || gen != hatGen) continue
+                val neg = out.endsWith("ffffffff")
+                val code = if (out.contains("HAT0X")) (if (neg) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+                    else (if (neg) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
+                svc.ui.post {
+                    if (isOpen && gen == hatGen) {
+                        onKey(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                        onKey(KeyEvent(KeyEvent.ACTION_UP, code))
+                    }
+                }
+            }
+            if (gen == hatGen) hatDirect = false
+            if (fails >= 5) Glyphs.note("apps: Steuerkreuz direkt – getevent geht nicht")
+        }.apply { isDaemon = true; name = "hugminn-apps-hat" }.start()
+    }
+
     fun open(svc: HugminnService, display: Int) {
         forwardNoted = false
         close()
@@ -156,6 +192,10 @@ object AppDrawer {
         refresh = null
         val v = view ?: return
         view = null
+        hatGen++
+        hatDirect = false
+        // the D-pad watch waits in getevent: end it at once
+        Thread { runCatching { Root.exec("pkill -f 'getevent -l /dev/input'", 2_000) } }.start()
         runCatching { wm?.removeViewImmediate(v) }
         wm = null
     }
@@ -202,6 +242,10 @@ object AppDrawer {
             override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); Glyphs.note("apps: Fensterfokus=$has") }
             // the D-pad of some pads comes as a hat axis, not as keys: with nothing chosen, the first move picks the first app
             override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {
+                // read straight from the controller already: the hat axis here would move twice
+                if (hatDirect && (kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.5f ||
+                        e.getAxisValue(android.view.MotionEvent.AXIS_HAT_X) == 0f && e.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y) == 0f && e.source and android.view.InputDevice.SOURCE_JOYSTICK != 0 &&
+                        kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_X)) < 0.3f && kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_Y)) < 0.3f)) return true
                 if (!sawMotion) { sawMotion = true; Glyphs.note("apps: erste Bewegung kommt an (Quelle 0x${Integer.toHexString(e.source)}, Auswahl=${findFocus()?.javaClass?.simpleName})") }
                 val moved = kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.5f ||
                     kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.5f || kotlin.math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_Y)) > 0.5f
@@ -408,6 +452,8 @@ object AppDrawer {
                 svc.ui.post { Glyphs.note("apps: nach 1,2 s Fokus auf #$now · Fenster hat Fokus=${frame.hasWindowFocus()} · Auswahl=${frame.findFocus()?.javaClass?.simpleName} · Touch-Modus=${frame.isInTouchMode}") }
             }
         }.start()
+        // the D-pad (an axis) straight from the controller
+        if (Displays.second(svc) != null) watchHat(svc)
         // the feedback button of test builds stays on top
         runCatching { FeedbackBubble.raise(svc) }
         frame.post { first?.requestFocus() }

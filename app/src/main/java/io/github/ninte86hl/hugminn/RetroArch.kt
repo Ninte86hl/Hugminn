@@ -168,6 +168,9 @@ rm -f /data/local/tmp/hugminn-ra.cfg
      * Runs on its own thread; [then] on the UI thread.
      */
     /** The controller's input node (cached; looked up past the root queue). */
+    /** The built-in controller's /dev/input node (root), e.g. to read its D-pad axis directly. */
+    fun padNode(): String? = nodeFor(padName())
+
     fun nodeFor(pad: String?): String? {
         pad ?: return null
         nodeOf?.takeIf { it.first == pad }?.let { return it.second }
