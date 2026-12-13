@@ -16,13 +16,16 @@ object LaunchWatch {
     @Volatile private var wantPkg: String? = null
     @Volatile private var wantAt = 0L
     @Volatile private var wantLower = false
+    @Volatile private var wantRom: String? = null
 
     /**
      * The screen Cocoon started [pkg] on (its log, last 60 s): the second screen for "External display: true",
      * else the top one; null when not known (no such start, or one screen only).
      */
-    fun wantedDisplay(svc: HugminnService, pkg: String): Int? {
+    fun wantedDisplay(svc: HugminnService, pkg: String, rom: String? = null): Int? {
         if (pkg != wantPkg || System.currentTimeMillis() - wantAt > 60_000) return null
+        // for a given game: only its own start counts (not the one before)
+        if (rom != null && wantRom?.substringAfterLast('/') != rom.substringAfterLast('/')) return null
         val sec = Displays.second(svc) ?: return null
         return if (wantLower) sec.id else android.view.Display.DEFAULT_DISPLAY
     }
@@ -93,7 +96,7 @@ object LaunchWatch {
         fun field(k: String) = intent?.let { Regex("$k=([^,]+)").find(it)?.groupValues?.get(1)?.trim() }
         val comp = intent?.let { Regex("ComponentInfo\\{([^}]+)\\}").find(it)?.groupValues?.get(1) }
         // the screen Cocoon starts it on (two screens: the lower one is its "external display")
-        wantPkg = pkg; wantAt = System.currentTimeMillis()
+        wantPkg = pkg; wantAt = System.currentTimeMillis(); wantRom = rom
         wantLower = lines.lastOrNull { it.contains("External display: ") }?.substringAfter("External display: ")?.trim()?.startsWith("true") == true
         // a game started: its slot counts from 0 again, no fast forward
         ShortcutFeedback.restarted(svc, pkg)

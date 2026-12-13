@@ -217,7 +217,7 @@ object LaunchGuard {
             // RetroArch was only ready (no game): nothing to close, the new game starts in it right away
             if (ready && newRom != null && core != null) {
                 hide(); hideChange()
-                Thread { val r = start(svc, pkg, core, newRom, LaunchWatch.wantedDisplay(svc, pkg)); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
+                Thread { val r = start(svc, pkg, core, newRom, LaunchWatch.wantedDisplay(svc, pkg, newRom)); GameTitle.setKnown(pkg, newRom, newGame); Glyphs.note("doppelstart: RetroArch bereit – starte $newGame → $r") }.start()
                 return
             }
             // Dolphin & co.: closed, then the new game started by Hugminn the way Cocoon started it, on Cocoon's screen
@@ -263,7 +263,7 @@ object LaunchGuard {
                         svc.ui.post { keysToCover(true) }
                         val t0 = android.os.SystemClock.uptimeMillis()
                         // on the screen Cocoon wanted it (its log: lower screen or not)
-                        val want = LaunchWatch.wantedDisplay(svc, pkg)
+                        val want = LaunchWatch.wantedDisplay(svc, pkg, newRom)
                         val r = start(svc, pkg, core, newRom, want)
                         Glyphs.note("doppelstart: starte $newGame mit $core auf #${want ?: "?"} → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
                         if (r == "OK") {
@@ -286,6 +286,8 @@ object LaunchGuard {
                             Thread.sleep(400)
                             Root.exec("input -d $launcherAt keyevent 4", 3_000); Glyphs.note("doppelstart: Zurück an den Launcher (#$launcherAt)")
                         }
+                        // the buttons to the new game's screen (the launcher's screen keeps them otherwise)
+                        if (r == "OK" && want != null) Displays.focusGame(svc, pkg, want)
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
                     else {
@@ -579,7 +581,9 @@ object LaunchGuard {
     fun askBridged(svc: HugminnService, pkg: String, rom: String, title: String?) {
         if (view != null) return
         val newGame = title ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.')
-        val inGame = CocoonArt.inMenu(svc, pkg) == false
+        // in a game: its game screen exists (asked Android – the window events can miss it on the lower screen)
+        val inGame = Root.execLong("dumpsys activity activities | grep -c ${Root.quote("$pkg/.activities.EmulationActivity")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
+            ?: (CocoonArt.inMenu(svc, pkg) == false)
         val oldRom = GameTitle.romPaths[pkg]
         val old = GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }
         Glyphs.note("brücke: $pkg ${if (inGame) "im Spiel (${old ?: "?"})" else "im Menü"} – Cocoon will $newGame")
@@ -595,13 +599,14 @@ object LaunchGuard {
 
     /** Closes [pkg] (if asked) and starts [rom] the way Cocoon started it (its history entry), on Cocoon's screen. Off the main thread. */
     private fun startBridged(svc: HugminnService, pkg: String, rom: String, title: String, closeFirst: Boolean) {
-        val want = LaunchWatch.wantedDisplay(svc, pkg)
         if (closeFirst) { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); Thread.sleep(500) }
         // Cocoon's start (from its log) may reach the history a moment after the Aufpasser's no: wait for it (2 s)
         fun entry() = History.all(svc).firstOrNull { it.isGame && it.pkg == pkg && it.rom?.substringAfterLast('/') == rom.substringAfterLast('/') && History.canStart(it) }
         var e = entry()
         var n = 0
         while (e == null && n++ < 20) { Thread.sleep(100); e = entry() }
+        // the screen Cocoon wanted for this very game (its log is read together with the history entry)
+        val want = LaunchWatch.wantedDisplay(svc, pkg, rom)
         val r = if (e == null) "KEIN EINTRAG" else { RaGuard.pass(); History.start(svc, e, want) }
         Glyphs.note("brücke: starte $title in $pkg auf #${want ?: "?"} → $r")
         if (r == "OK") {
@@ -611,6 +616,8 @@ object LaunchGuard {
             // the change screen goes once the emulator is in front (at most 5 s)
             val sec = Displays.second(svc)
             for (i in 0 until 50) { Thread.sleep(100); if (listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).any { svc.topAppOn(it) == pkg }) break }
+            svc.ui.post { hideChange(); hide() }
+            want?.let { Displays.focusGame(svc, pkg, it) }
         } else svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
         svc.ui.post { hideChange(); hide() }
     }

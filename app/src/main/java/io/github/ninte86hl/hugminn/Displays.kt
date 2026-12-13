@@ -200,6 +200,18 @@ object Displays {
     /** The screen with the input focus (keys of the controller go there), as root; null when unknown. */
     fun focusedNow(): Int? = Root.execNow("dumpsys window | grep -m1 mTopFocusedDisplayId")?.substringAfter('=')?.trim()?.toIntOrNull()
 
+    /**
+     * A game Hugminn started on [display] (not the launcher's): the controller's buttons go there once it is in
+     * front – Android leaves them with the screen of the launcher otherwise. Off the main thread.
+     */
+    fun focusGame(svc: HugminnService, pkg: String, display: Int) {
+        if (second(svc) == null) return
+        for (i in 0 until 50) { if (svc.topAppOn(display) == pkg) break; Thread.sleep(100) }
+        Thread.sleep(300)
+        val f = focusedNow()
+        if (f != display) { focusTo(display); Glyphs.note("fokus: $pkg auf #$display – Tasten dorthin (war #$f)") }
+    }
+
     /** Moves the input focus to [display]: a touch in its very corner (as root). */
     fun focusTo(display: Int) { Root.execNow("input -d $display tap 1 1") }
 }
