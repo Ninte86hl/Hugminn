@@ -403,12 +403,16 @@ class OwnSwitcher(private val svc: HugminnService) {
             Notice.show(svc, t("Spiel kann von hier nicht gestartet werden", "This game can't be started from here")); return
         }
         // the new game's picture and name until it's there
-        if (!RetroArch.isRa(e.pkg) || Root.exec("pidof ${Root.quote(e.pkg)}", 1_000).isNullOrBlank())
+        // (bridged emulators – Dolphin, Azahar, melonDS – may ask first: their cover comes once it's clear)
+        if (!RaGuard.bridged(e.pkg) && (!RetroArch.isRa(e.pkg) || Root.exec("pidof ${Root.quote(e.pkg)}", 1_000).isNullOrBlank()))
             LaunchCover.showArt(svc, e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/'))
         thread {
             val alive = !Root.exec("pidof ${Root.quote(e.pkg)}", 2_000).isNullOrBlank()
             // RetroArch open: a game loaded → "change game?"; only ready (no game) → "RetroArch is ready" (a hint to Hugminn's own starts)
             if (alive && RetroArch.isRa(e.pkg)) { val ready = !GameTitle.raCore(e.pkg); LaunchGuard.askSwitch(svc, e.pkg, e, ready); return@thread }
+            // Dolphin, Azahar, melonDS open: in a game → "change game?" like from Cocoon; in its menus → closed and started
+            if (alive && RaGuard.bridged(e.pkg)) { LaunchGuard.askBridged(svc, e.pkg, e.rom!!, e.title, fromLauncher = false); return@thread }
+            if (RaGuard.bridged(e.pkg)) svc.ui.post { LaunchCover.showArt(svc, e.pkg, e.rom!!, e.title ?: e.rom.substringAfterLast('/')) }
             // another emulator still open (in its menu, or a rest of the last game): closed first –
             // a running one takes no new game file (Dolphin opened its old state and went back)
             if (alive) {

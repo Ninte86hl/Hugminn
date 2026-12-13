@@ -333,8 +333,9 @@ object LaunchGuard {
         }
         fun cancel() {
             hide(); hideChange(); unpause(svc)
-            // the cancelled game never ran: out of the history again (Cocoon's start had put it there)
-            History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
+            // the cancelled game never ran: out of the history again (Cocoon's start had put it there) –
+            // not a card picked in the switcher (it was there before)
+            if (guarded) History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
             if (backToOld()) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
@@ -578,7 +579,7 @@ object LaunchGuard {
      * The Aufpasser stopped Cocoon's start of a bridged emulator (Dolphin) that runs already: in a game → the
      * question; in its menus → the new game starts at once; the same game → just back to it.
      */
-    fun askBridged(svc: HugminnService, pkg: String, rom: String, title: String?) {
+    fun askBridged(svc: HugminnService, pkg: String, rom: String, title: String?, fromLauncher: Boolean = true) {
         if (view != null) return
         val newGame = title ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.')
         // in a game: its game screen exists (asked Android – the window events can miss it on the lower screen)
@@ -596,7 +597,7 @@ object LaunchGuard {
             return
         }
         if (!inGame) { startBridged(svc, pkg, rom, newGame, closeFirst = true); return }
-        svc.ui.post { guarded = true; ask(svc, pkg, old, newGame, oldRom, rom, null) }
+        svc.ui.post { guarded = fromLauncher; ask(svc, pkg, old, newGame, oldRom, rom, null) }
     }
 
     /** Closes [pkg] (if asked) and starts [rom] the way Cocoon started it (its history entry), on Cocoon's screen. Off the main thread. */
