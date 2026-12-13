@@ -371,6 +371,13 @@ object AppDrawer {
         ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         val w = Displays.wmFor(svc, display)
         runCatching { w.addView(frame, lp); view = frame; wm = w }.onFailure { Crash.note(svc, it); isOpen = false }
+        // the pause keys went to the game's screen and took the focus there: back to the list's screen,
+        // or the D-pad and A keep going to the paused game (two screens: the focus is per screen)
+        if (Displays.second(svc) != null) Thread {
+            Thread.sleep(150)
+            val f = Displays.focusedNow()
+            if (view === frame && f != display) { Displays.focusTo(display); Glyphs.note("apps: Fokus zurück auf die Liste #$display (war #$f)") }
+        }.start()
         // the feedback button of test builds stays on top
         runCatching { FeedbackBubble.raise(svc) }
         frame.post { first?.requestFocus() }
