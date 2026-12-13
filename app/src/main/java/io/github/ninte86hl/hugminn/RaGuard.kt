@@ -121,7 +121,13 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
                     2 -> { data.readString(); reply?.writeNoException(); reply?.writeInt(1) }   // activityResuming
                     3 -> { reply?.writeNoException(); reply?.writeInt(1) }                       // appCrashed: normal handling
                     4 -> { reply?.writeNoException(); reply?.writeInt(0) }                       // appEarlyNotResponding
-                    5 -> { reply?.writeNoException(); reply?.writeInt(0) }                       // appNotResponding: normal dialog
+                    5 -> { // appNotResponding(processName, pid, stats): the emulator Hugminn froze → keep waiting (no dialog)
+                        val proc = data.readString()
+                        val frozen = runCatching { File(FROZEN).takeIf { System.currentTimeMillis() - it.lastModified() < 600_000 }?.readText()?.trim() }.getOrNull()
+                        val wait = frozen != null && frozen.isNotEmpty() && proc?.startsWith(frozen) == true
+                        log("reagiert nicht: $proc${if (wait) " → eingefroren von Hugminn, weiter warten" else ""}")
+                        reply?.writeNoException(); reply?.writeInt(if (wait) 1 else 0)
+                    }
                     6 -> { reply?.writeNoException(); reply?.writeInt(-1) }                      // systemNotResponding: normal handling
                     else -> return super.onTransact(code, data, reply, flags)
                 }
@@ -136,6 +142,8 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
 
     /** Hugminn's own start of RetroArch: it touches this file just before (it decided itself already). */
     const val PASS = "/data/local/tmp/hugminn-pass"
+    /** The emulator Hugminn froze (app list open): its package – the Aufpasser keeps Android waiting for it. */
+    const val FROZEN = "/data/local/tmp/hugminn-frozen"
     const val ACTION_BLOCKED = "io.github.ninte86hl.hugminn.AUFPASSER_BLOCKED"
     /** A game start that goes through (ES-DE's script knows the game): the companion shows it at once. */
     const val ACTION_LAUNCH = "io.github.ninte86hl.hugminn.AUFPASSER_LAUNCH"

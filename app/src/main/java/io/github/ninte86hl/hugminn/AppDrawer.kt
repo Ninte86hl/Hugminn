@@ -74,6 +74,27 @@ object AppDrawer {
 
     /** The game paused with its own shortcut when the list opened: resumed once its screen has the focus again. */
     @Volatile private var pausedPkg: String? = null
+    /** The emulator frozen while the list is open (SIGSTOP), thawed when it closes. */
+    @Volatile private var frozenPkg: String? = null
+
+    /** Freezes (STOP) or thaws (CONT) every process of [pkg]; the Aufpasser's flag file goes with it. Off the main thread. */
+    private fun signal(pkg: String, sig: String): String? {
+        val cmd = Root.script("hugfreeze", "ps -A -o PID,NAME | tail -n +2 | awk -v p=\"\$1\" '\$2==p || index(\$2, p\":\")==1 {print \$1}' | while read x; do kill -\$2 \$x && echo -n \"\$x \"; done\n" +
+            "if [ \"\$2\" = STOP ]; then echo \"\$1\" > ${RaGuard.FROZEN}; else rm -f ${RaGuard.FROZEN}; fi\n") ?: return null
+        return Root.exec("$cmd ${Root.quote(pkg)} $sig", 3_000)?.trim()
+    }
+
+    /** After a restart of Hugminn: an emulator still frozen from before is thawed. */
+    fun thawLeftover() = Thread { runCatching {
+        val pkg = Root.exec("cat ${RaGuard.FROZEN} 2>/dev/null", 2_000)?.trim()?.ifEmpty { null } ?: return@runCatching
+        Glyphs.note("apps: $pkg war noch eingefroren – aufgetaut (${signal(pkg, "CONT")})")
+    } }.start()
+
+    private fun thaw() {
+        val p = frozenPkg ?: return
+        frozenPkg = null
+        Thread { runCatching { val r = signal(p, "CONT"); Glyphs.note("apps: $p aufgetaut (Prozesse $r)") } }.start()
+    }
     /** The screen of the game behind the list: the other one (the game may run on the lower screen, the list on top). */
     @Volatile var gameDisplay = android.view.Display.DEFAULT_DISPLAY
         private set
@@ -86,6 +107,15 @@ object AppDrawer {
         if (!Displays.keysReach(svc, gameDisplay)) { Glyphs.note("apps: Bildschirm-Fokus fest auf dem anderen – keine Pause-Tasten für #$gameDisplay"); return }
         val top = svc.topAppOn(gameDisplay) ?: run { Glyphs.note("apps: kein Spiel auf #$gameDisplay zum Pausieren"); return }
         if (Apps.typeOf(top) == AppType.APP) return
+        // test: every emulator frozen (SIGSTOP) instead of its pause shortcut – no keys into the game, also for
+        // emulators without a pause shortcut; thawed when the list closes
+        if (true) {
+            val r = signal(top, "STOP")
+            if (!r.isNullOrBlank()) { frozenPkg = top; Glyphs.note("apps: $top eingefroren (Prozesse $r) · Bildschirm-Fokus=${Device.sys(svc, "screen_focus_lock")}") }
+            else Glyphs.note("apps: $top – Einfrieren ging nicht")
+            if (!isOpen) thaw()
+            return
+        }
         // only where the emulator has a pause shortcut that stays out of the game: an emulator without one
         // would get the keys as plain game input (phantom presses), and Dolphin passes a shortcut's buttons
         // on to the game as well (Select + A → A in Twilight Princess)
@@ -219,6 +249,7 @@ object AppDrawer {
     /** [linger]: the list stays drawn that long (ms) while the companion comes back over it – no launcher in between. */
     fun close(linger: Long = 0) {
         isOpen = false
+        thaw()
         refresh = null
         val v = view ?: return
         view = null
