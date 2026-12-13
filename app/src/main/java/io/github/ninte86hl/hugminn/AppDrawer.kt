@@ -86,6 +86,13 @@ object AppDrawer {
         if (!Displays.keysReach(svc, gameDisplay)) { Glyphs.note("apps: Bildschirm-Fokus fest auf dem anderen – keine Pause-Tasten für #$gameDisplay"); return }
         val top = svc.topAppOn(gameDisplay) ?: run { Glyphs.note("apps: kein Spiel auf #$gameDisplay zum Pausieren"); return }
         if (Apps.typeOf(top) == AppType.APP) return
+        // only where the emulator has a pause shortcut that stays out of the game: an emulator without one
+        // would get the keys as plain game input (phantom presses), and Dolphin passes a shortcut's buttons
+        // on to the game as well (Select + A → A in Twilight Princess)
+        val acts = EmuConfig.acts(top)
+        if (acts == null || Hotkeys.Act.PAUSE !in acts || top.startsWith("org.dolphinemu")) {
+            Glyphs.note("apps: $top – keine Pause (${if (acts == null || Hotkeys.Act.PAUSE !in acts) "kein Pause-Kürzel" else "Kürzel-Tasten gingen auch ans Spiel"})"); return
+        }
         val combo = Hotkeys.comboOf(svc, top, Hotkeys.Act.PAUSE)
         if (RetroArch.pressCombo(svc, combo, gameDisplay, "Pause")) {
             pausedPkg = top
