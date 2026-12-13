@@ -400,7 +400,8 @@ class HugminnService : AccessibilityService() {
                 runCatching { CocoonArt.windowShown(this, pkg, event.displayId) }
             // which screen of the app is in front (an emulator's menu or its game): the free screen follows at once
             val cls = event.className?.toString()
-            if (pkg != null && cls?.endsWith("EmulatorActivity") == true) GameTitle.melonDiag(pkg)
+            // melonDS opened its game screen: which game (its own list keeps no file open) – for the switcher
+            if (pkg != null && cls?.endsWith("EmulatorActivity") == true && activityOf[pkg] != cls) GameTitle.melonStarted(this, pkg)
             // dialogs and pop-ups lie over the screen below them: they change nothing (unknown names keep the known state)
             if (pkg != null && pkg != packageName && cls != null && cls.contains('.') && !cls.startsWith("android.") && activityOf[pkg] != cls
                 && !Regex("(?i)dialog|popup|bottomsheet|toast").containsMatchIn(cls.substringAfterLast('.'))

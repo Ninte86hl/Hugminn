@@ -32,14 +32,45 @@ object GameTitle {
     /** A launcher start Hugminn stopped and that was cancelled (bridge): its file is not the running game. */
     val declined = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Test builds: where melonDS keeps its played games (no open file, no log) – into the log, once per game screen. */
-    fun melonDiag(pkg: String) {
-        if (!BuildConfig.BETA || !pkg.startsWith("me.magnum.melon")) return
+    /** melonDS's last start time per game file (rom_data.json "lastPlayed"): the one that changed is the game just started. */
+    private val melonSeen = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** "lastPlayed" as a time: a number, or a date in one of the usual forms; 0 when not readable. */
+    private fun melonTime(raw: String): Long {
+        raw.toLongOrNull()?.let { return it }
+        val v = raw.trim('"').replace('\u202F', ' ').replace('\u00A0', ' ')
+        runCatching { return java.time.Instant.parse(v).toEpochMilli() }
+        for (f in listOf("MMM d, yyyy h:mm:ss a", "MMM d, yyyy HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "EEE MMM dd HH:mm:ss zzz yyyy"))
+            runCatching { java.text.SimpleDateFormat(f, java.util.Locale.US).parse(v)?.time }.getOrNull()?.let { return it }
+        return 0L
+    }
+
+    /**
+     * melonDS (Watermelon DS) opened its game screen: it keeps no file open and logs no path, but notes in its
+     * rom_data.json when each game was last played – the game whose time changed (or the newest) is the one
+     * running. Its card goes to the switcher's history. Off the main thread.
+     */
+    fun melonStarted(svc: HugminnService, pkg: String) {
+        if (!pkg.startsWith("me.magnum.melon")) return
         Thread { runCatching {
-            val cmd = Root.script("melondiag2", "F=/data/data/\$1/files/rom_data.json; echo '--- Schlüssel:'; grep -o '\"[A-Za-z_]*\":' \$F | sort | uniq -c | head -n 40; echo '--- Anfang:'; head -c 1200 \$F; echo; echo '--- metadata:'; head -c 600 /data/data/\$1/files/rom_metadata_mirror.json; echo\n")
-            val out = cmd?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) } ?: "(nichts)"
-            out.lines().take(90).forEach { Glyphs.note("melondiag: $it") }
-        } }.start()
+            Thread.sleep(1_500)
+            val out = Root.execLong("cat /data/data/$pkg/files/rom_data.json", 5_000)?.trim()?.takeIf { it.startsWith("[") } ?: return@runCatching
+            val arr = org.json.JSONArray(out)
+            val all = (0 until arr.length()).mapNotNull { k -> arr.optJSONObject(k) }
+                .filter { it.has("lastPlayed") && !it.isNull("lastPlayed") }
+                .map { o -> Triple(o, o.optString("fileName"), o.opt("lastPlayed").toString()) }
+            if (all.isEmpty()) { Glyphs.note("melon: kein Spiel mit Startzeit"); return@runCatching }
+            val changed = if (melonSeen.isEmpty()) emptyList() else all.filter { melonSeen[it.second] != it.third }
+            all.forEach { melonSeen[it.second] = it.third }
+            val pick = (changed.ifEmpty { all }).maxByOrNull { melonTime(it.third) } ?: return@runCatching
+            val o = pick.first
+            val path = o.optString("uri").ifEmpty { null }?.let { pathOfIntent(it) } ?: return@runCatching
+            val name = o.optString("name").ifEmpty { null } ?: fromPath(path)
+            Glyphs.note("melon: läuft ${name ?: path.substringAfterLast('/')} (zuletzt gespielt ${pick.third}${if (changed.isEmpty()) ", neueste" else ", geändert"})")
+            if (declined[pkg] == path.substringAfterLast('/')) return@runCatching
+            setKnown(pkg, path, name ?: path.substringAfterLast('/').substringBeforeLast('.'))
+            History.fromEmulator(svc, pkg, path, name)
+        }.onFailure { Glyphs.note("melon: rom_data.json nicht lesbar – $it") } }.start()
     }
 
     fun setKnown(pkg: String, rom: String, title: String) {
