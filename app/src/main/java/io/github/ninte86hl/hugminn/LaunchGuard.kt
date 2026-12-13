@@ -606,7 +606,9 @@ object LaunchGuard {
     private fun startBridged(svc: HugminnService, pkg: String, rom: String, title: String, closeFirst: Boolean) {
         if (closeFirst) { Root.execLong("am force-stop ${Root.quote(pkg)}", 5_000); Thread.sleep(500) }
         // Cocoon's start (from its log) may reach the history a moment after the Aufpasser's no: wait for it (2 s)
-        fun entry() = History.all(svc).firstOrNull { it.isGame && it.pkg == pkg && it.rom?.substringAfterLast('/') == rom.substringAfterLast('/') && History.canStart(it) }
+        // (a card seen in the emulator first gets its start way here – derived from a launcher start of its folder)
+        fun entry() = History.all(svc).filter { it.isGame && it.pkg == pkg && it.rom?.substringAfterLast('/') == rom.substringAfterLast('/') }
+            .map { History.withStart(svc, it) }.firstOrNull { History.canStart(it) }
         var e = entry()
         var n = 0
         while (e == null && n++ < 20) { Thread.sleep(100); e = entry() }
