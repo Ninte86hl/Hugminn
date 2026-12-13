@@ -70,6 +70,11 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 ### Bildschirme pro App (test.675)
 - [x] Seite, Voreinstellung DS/3DS, Filter, Suche, Emulator auf „Ein“ → Artwork, Switcher-Schnellweg, App auf „Zwei“ → kein Icon (13.12.)
 
+### Spielwechsel-Brücke (13.12.)
+- [x] Dolphin (test.690–695)
+- [x] Azahar: Wechselfrage aus Cocoon und Switcher, Abbrechen ohne Switcher, im Emulator gestartete Spiele im Switcher, Companion im Spiel aus / im Menü Icon (test.696–701)
+- [ ] Watermelon DS
+
 ### Offen auf Dual Screen
 - [ ] Switcher und CC als Einheit über beide Bildschirme
 - [x] Spiel unten starten → Companion oben, ohne Verzögerung (test.678, 13.12.)
