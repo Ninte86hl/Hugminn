@@ -33,6 +33,8 @@ object GamePause {
      * over it would leave that screen without a focused window (Android then reports Hugminn as not responding).
      */
     @Volatile private var keyPaused: String? = null
+    /** A release's pause key is still waiting (see ended). */
+    @Volatile private var pendingOff = false
     @Volatile private var overlay: View? = null
     @Volatile private var overlayWm: android.view.WindowManager? = null
 
@@ -92,9 +94,11 @@ object GamePause {
         val d = coverDisplay
         svc.ui.post { cover?.end(); hideOverlay() }
         // a moment first: the list closing because of Home – the launcher comes, the game must not run meanwhile
+        if (k != null) pendingOff = true
         if (k != null) Thread { runCatching {
             Thread.sleep(500)
-            if (active) return@runCatching
+            if (!pendingOff) return@runCatching
+            pendingOff = false
             if (svc.topAppOn(d) == k) pauseKey(svc, k, d, "aus")
             else { resumeLater = k to d; Glyphs.note("pause: $k nicht mehr vorne – bleibt angehalten, Pausetaste, sobald es zurück ist") }
         } }.start()
@@ -112,7 +116,9 @@ object GamePause {
                 Glyphs.note("pause: $game – keine Pause (Hugminns Tastenebene für M64Plus AE ist nicht eingerichtet)"); return
             }
             Glyphs.note("pause: $game auf #$display angehalten ($who, eigene Pausetaste)")
-            if (keyPaused == null) { keyPaused = game; pauseKey(svc, game, display, "an") }
+            // paused again before the release's key went out: it simply stays paused
+            if (pendingOff) { pendingOff = false; keyPaused = game; Glyphs.note("pause: war noch angehalten") }
+            else if (keyPaused == null) { keyPaused = game; pauseKey(svc, game, display, "an") }
             showOverlay(svc, display, GameTitle.titles[game])
             return
         }
