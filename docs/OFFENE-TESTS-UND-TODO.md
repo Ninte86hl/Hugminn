@@ -69,9 +69,9 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [ ] Switcher und CC als Einheit über beide Bildschirme
 - [x] Spiel unten starten → Companion oben, ohne Verzögerung (test.678, 13.12.)
 - [x] Wechsel: Spiel unten → neues oben: Bilder oben, Frage unten, altes beendet in 1,3 s, neues startet oben (test.679, 13.12.)
-- [ ] Wechsel: Spiel oben → neues unten: wo startet das neue Spiel? (rastart ohne --display)
+- [x] Wechsel oben → unten und unten → oben: neues Spiel auf dem Bildschirm, den Cocoon wollte („External display“ im Startlog), Companion gegenüber (test.680, 13.12.)
 - [ ] DS-Emulator im Ein-Bildschirm-Modus unten → Companion oben (test.676)
-- [ ] Spiel unten und Launcher oben → Companion oben
+- [x] Spiel unten und Launcher oben → Companion oben (test.678)
 - [ ] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm
 - [ ] Wechselfrage auf beiden Bildschirmen (Duo)
 
