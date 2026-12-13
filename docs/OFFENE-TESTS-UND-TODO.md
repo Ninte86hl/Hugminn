@@ -130,5 +130,6 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - Cocoon Enhanced Device Access kollidiert mit der Pause
 - Artwork-Fehler bei ARMSX1 und Eden
 - RetroArch beendet sich gelegentlich ~1 s nach Wechsel (bsnes_hd_beta, 12.12. 03:37/03:38) – bei Wiederholung Absturzdaten erfassen
+- Später geplant: Retroids Zusatzbildschirm (Aufsteck-Screen) für Pocket 5/6/Nova und Odin 2 unterstützen. Dann gilt dort dieselbe Regel wie auf dem Duo: DS/3DS im Spiel auf beiden Bildschirmen, Companion nur im Emulator-Menü. Unterer Bildschirm aus + Bildschirmwechsel per Emulator-Kürzel ist Sache des Nutzers, nicht von Hugminn.
 - Laufende App auf den anderen Bildschirm verschieben: schon getestet, unzuverlässig und unsicher – nicht wieder vorschlagen
 - Spiel pausieren bei jedem Fokuswechsel (Duo): mit RetroArch nicht machbar (Fokus pro Bildschirm, virtuelle Tasten ignoriert)
