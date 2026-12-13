@@ -63,7 +63,9 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [ ] Feedback-Knopf bleibt erreichbar
 - [x] Pause beim Öffnen (RetroArch oben) wirkt (13.12.)
 - [x] Steuerkreuz und Tasten in der Liste bei laufendem Spiel (test.687, 13.12.): Controller bleibt beim Spielbildschirm → Tasten über den Dienst, Steuerkreuz (Achse) per getevent direkt vom Controller
-- [ ] Pause mit Spiel unten, Liste oben (test.682)
+- [x] App-Liste: Pause (RetroArch oben) und Steuerung in der Liste (test.694, 13.12.)
+- [x] Dolphin-Brücke: Wechsel oben/unten, Tasten im Spiel unten bei Bildschirm-Fokus „Folgt Touch“ (test.694, 13.12.)
+- [ ] Dolphin unten gestartet: Companion zeigt Artwork statt Emulator-Icon (test.695)
 
 ### Bildschirme pro App (test.675)
 - [x] Seite, Voreinstellung DS/3DS, Filter, Suche, Emulator auf „Ein“ → Artwork, Switcher-Schnellweg, App auf „Zwei“ → kein Icon (13.12.)
