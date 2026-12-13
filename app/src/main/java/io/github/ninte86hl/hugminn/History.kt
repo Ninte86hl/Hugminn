@@ -66,6 +66,7 @@ object History {
 
     /** A game was started (Cocoon's log): to the top; an older entry of the same file goes. */
     @Synchronized fun addGame(ctx: Context, e: Entry) {
+        if (e.component != null && e.rom != null && !RetroArch.isRa(e.pkg)) saveTemplate(ctx, e)
         val list = all(ctx).filter { it.key() != e.key() }
         save(ctx, capped(listOf(e) + list))
     }
@@ -111,13 +112,46 @@ object History {
      * A way to start [rom] in [pkg]: how a launcher last started a game of the same folder there, with the file
      * swapped (plain and URL-encoded). null: no such start known.
      */
+    /**
+     * How a launcher last started a game in each emulator (one per emulator and folder), kept apart from the cards:
+     * removing a card or the 10-games cap doesn't lose it.
+     */
+    private fun templates(ctx: Context): List<Entry> = runCatching {
+        val arr = JSONArray(prefs(ctx).getString("starts", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            fun s(k: String) = o.optString(k, "").ifEmpty { null }
+            Entry(o.getString("pkg"), s("rom"), null, null, s("action"), s("data"), s("component"), s("extras"), s("romUri"), o.optLong("at"))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun folderOf(p: String) = p.substringBeforeLast('/').split('/').takeLast(2)
+
+    private fun saveTemplate(ctx: Context, e: Entry) {
+        val list = listOf(e) + templates(ctx).filter { !(it.pkg == e.pkg && folderOf(it.rom ?: "") == folderOf(e.rom!!)) }
+        val arr = JSONArray()
+        list.take(30).forEach { t ->
+            arr.put(JSONObject().apply {
+                put("pkg", t.pkg); put("at", t.at); t.rom?.let { put("rom", it) }
+                t.action?.let { put("action", it) }; t.data?.let { put("data", it) }; t.component?.let { put("component", it) }
+                t.extras?.let { put("extras", it) }; t.romUri?.let { put("romUri", it) }
+            })
+        }
+        prefs(ctx).edit().putString("starts", arr.toString()).apply()
+    }
+
     fun derived(ctx: Context, pkg: String, rom: String, title: String?): Entry? {
         val name = rom.substringAfterLast('/')
         // the same folder – by its last two names: the emulator's open file may show another mount of the card
         // (/mnt/media_rw/… or /mnt/user/0/… for /storage/…)
-        fun folder(p: String) = p.substringBeforeLast('/').split('/').takeLast(2)
-        val t = all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null &&
-            folder(it.rom) == folder(rom) && it.rom.substringAfterLast('/') != name } ?: return null
+        fun folder(p: String) = folderOf(p)
+        // first use: the launcher starts still on the cards become the templates
+        if (templates(ctx).isEmpty()) all(ctx).filter { it.isGame && it.component != null && it.rom != null && !RetroArch.isRa(it.pkg) }.reversed().forEach { saveTemplate(ctx, it) }
+        val t = templates(ctx).firstOrNull { it.pkg == pkg && it.component != null && it.rom != null && folder(it.rom) == folder(rom) }
+            ?: all(ctx).firstOrNull { it.isGame && it.pkg == pkg && it.component != null && it.rom != null &&
+                folder(it.rom) == folder(rom) && it.rom.substringAfterLast('/') != name } ?: return null
+        // the same game as the template: its start as it is
+        if (t.rom!!.substringAfterLast('/') == name) return t.copy(title = title ?: GameTitle.fromPath(t.rom), at = System.currentTimeMillis())
         val old = t.rom!!.substringAfterLast('/')
         val path = t.rom.substringBeforeLast('/') + "/" + name
         fun swap(v: String?): String? = v?.replace(old, name)?.replace(android.net.Uri.encode(old), android.net.Uri.encode(name))
@@ -137,6 +171,7 @@ object History {
         if (RetroArch.isRa(pkg)) return
         val name = rom.substringAfterLast('/')
         val known = all(ctx).firstOrNull { it.isGame && it.rom?.substringAfterLast('/') == name }
+        if (known != null && known.component == null) derived(ctx, pkg, rom, title ?: known.title)?.let { addGame(ctx, it); Glyphs.note("verlauf: ${known.title}: Startweg ergänzt"); return }
         if (known != null) { known.rom?.let { touchGame(ctx, it) }; return }
         val e = derived(ctx, pkg, rom, title) ?: Entry(pkg, rom, title ?: GameTitle.fromPath(rom))
         addGame(ctx, e)
