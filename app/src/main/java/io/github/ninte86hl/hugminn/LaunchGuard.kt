@@ -582,7 +582,7 @@ object LaunchGuard {
         if (view != null) return
         val newGame = title ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.')
         // in a game: its game screen exists (asked Android – the window events can miss it on the lower screen)
-        val inGame = Root.execLong("dumpsys activity activities | grep -c ${Root.quote("$pkg/.activities.EmulationActivity")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
+        val inGame = Root.execLong("dumpsys activity activities | grep -cE ${Root.quote("$pkg/[^ ]*(EmulationActivity|EmulatorActivity)")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
             ?: (CocoonArt.inMenu(svc, pkg) == false)
         val oldRom = GameTitle.romPaths[pkg]
         val old = GameTitle.titles[pkg] ?: oldRom?.let { GameTitle.fromPath(it) ?: it.substringAfterLast('/').substringBeforeLast('.') }

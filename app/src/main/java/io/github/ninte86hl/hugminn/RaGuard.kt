@@ -175,7 +175,7 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
         }.getOrElse { log("  → ja: Fehler $it"); true }
         // emulators bridged like RetroArch (Dolphin): a start from Cocoon while the emulator runs → no; Hugminn asks,
         // closes it and starts the new game itself on the screen Cocoon wanted (Dolphin fails moving a running game)
-        if (pkg != null && bridged(pkg) && (cls?.endsWith("MainActivity") == true || cls?.endsWith("EmulationActivity") == true)) return runCatching {
+        if (pkg != null && bridged(pkg) && cls != null && bridgedEntry.containsMatchIn(cls.substringAfterLast('.'))) return runCatching {
             // not running: a fresh start goes through – and the emulator's own next step of it (its game screen) too
             if (pidsOf(pkg).isEmpty()) {
                 runCatching { cocoonLast() }.getOrNull()?.takeIf { it.rom.isNotEmpty() }?.let { handled = it.stamp }
@@ -240,7 +240,11 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     }
 
     /** Emulators whose game change goes through Hugminn (question, close, start anew): Dolphin for now. */
-    fun bridged(pkg: String) = pkg.startsWith("org.dolphinemu")
+    fun bridged(pkg: String) = pkg.startsWith("org.dolphinemu") || pkg.contains("azahar") || pkg.startsWith("org.citra") ||
+        pkg.startsWith("me.magnum.melon")
+
+    /** Their screens a launcher starts: Dolphin/Azahar MainActivity → EmulationActivity, melonDS DefaultIcon (alias) → EmulatorActivity. */
+    private val bridgedEntry = Regex("^(MainActivity|EmulationActivity|DefaultIcon|EmulatorActivity)$")
 
     private fun pidsOf(pkg: String): List<String> =
         File("/proc").list()?.filter { it.all(Char::isDigit) }?.filter { p ->
