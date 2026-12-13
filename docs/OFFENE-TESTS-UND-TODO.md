@@ -67,7 +67,8 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 
 ### Offen auf Dual Screen
 - [ ] Switcher und CC als Einheit über beide Bildschirme
-- [ ] Companion folgt dem Spiel, wenn es auf den anderen Bildschirm verschoben wird
+- [ ] Spiel oben schließen, unten neu starten → Companion wechselt nach oben (test.676)
+- [ ] DS-Emulator im Ein-Bildschirm-Modus unten → Companion oben (test.676)
 - [ ] Spiel unten und Launcher oben → Companion oben
 - [ ] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm
 - [ ] Wechselfrage auf beiden Bildschirmen (Duo)
@@ -121,4 +122,5 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - Cocoon Enhanced Device Access kollidiert mit der Pause
 - Artwork-Fehler bei ARMSX1 und Eden
 - RetroArch beendet sich gelegentlich ~1 s nach Wechsel (bsnes_hd_beta, 12.12. 03:37/03:38) – bei Wiederholung Absturzdaten erfassen
+- Laufende App auf den anderen Bildschirm verschieben: schon getestet, unzuverlässig und unsicher – nicht wieder vorschlagen
 - Spiel pausieren bei jedem Fokuswechsel (Duo): mit RetroArch nicht machbar (Fokus pro Bildschirm, virtuelle Tasten ignoriert)
