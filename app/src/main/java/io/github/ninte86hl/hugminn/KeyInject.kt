@@ -23,7 +23,7 @@ object KeyInject {
         // then takes a few ms instead of the second app_process needs to start
         if (args.firstOrNull() == "serve") { serve(args.getOrNull(1) ?: return); return }
         val code = args.getOrNull(0)?.toIntOrNull() ?: return
-        send(code, args.getOrNull(1)?.toIntOrNull() ?: 0, args.getOrNull(2)?.toIntOrNull() ?: 0x501, args.getOrNull(3) ?: "tap")
+        send(code, args.getOrNull(1)?.toIntOrNull() ?: 0, args.getOrNull(2)?.toIntOrNull() ?: 0x501, args.getOrNull(3) ?: "tap", args.getOrNull(4)?.toIntOrNull() ?: -1)
         println("ok")
     }
 
@@ -34,13 +34,19 @@ object KeyInject {
     }
     private val injectMethod by lazy { im.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType) }
 
-    private fun send(code: Int, device: Int, source: Int, mode0: String) {
+    /** A key's screen (Android's hidden KeyEvent.setDisplayId): it goes to the focused window there, not the screen with the focus. */
+    private val setDisplay by lazy { runCatching { KeyEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType) }.getOrNull() }
+
+    private fun send(code: Int, device: Int, source: Int, mode0: String, display: Int = -1) {
         // "tap0"/"down0": a fresh press (repeat 0) – Flycast ignores a key that looks held
         val rep = if (mode0.endsWith("0")) 0 else 10
         val mode = mode0.removeSuffix("0")
         val t0 = SystemClock.uptimeMillis()
-        fun key(action: Int, repeat: Int) =
-            injectMethod.invoke(im, KeyEvent(t0, SystemClock.uptimeMillis(), action, code, repeat, 0, device, 0, 0, source), 0)
+        fun key(action: Int, repeat: Int) {
+            val e = KeyEvent(t0, SystemClock.uptimeMillis(), action, code, repeat, 0, device, 0, 0, source)
+            if (display >= 0) runCatching { setDisplay?.invoke(e, display) }
+            injectMethod.invoke(im, e, 0)
+        }
         // a held button: emulators that want a button held (M64Plus AE's menu, load …) see repeat 10
         if (mode == "tap" || mode == "down") key(KeyEvent.ACTION_DOWN, rep)
         if (mode == "tap") Thread.sleep(60)
@@ -114,7 +120,7 @@ object KeyInject {
                         val p = l.trim().split(' ')
                         if (p.firstOrNull() == "hat") { runCatching { hat(p) }; last = SystemClock.uptimeMillis(); continue }
                         val code = p.getOrNull(0)?.toIntOrNull() ?: continue
-                        runCatching { send(code, p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0x501, p.getOrNull(3) ?: "tap") }
+                        runCatching { send(code, p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0x501, p.getOrNull(3) ?: "tap", p.getOrNull(4)?.toIntOrNull() ?: -1) }
                         last = SystemClock.uptimeMillis()
                     }
                 }

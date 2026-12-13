@@ -138,7 +138,7 @@ object M64Layer {
     /** One key into M64Plus AE as if from the controller [device] (see [KeyInject]); in order, off the key thread. */
     private val injector = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-    fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String) {
+    fun inject(ctx: Context, code: Int, device: Int, source: Int, mode: String, what: String, display: Int = -1) {
         val apk = ctx.applicationInfo.sourceDir
         val fifo = KeyInject.fifo(ctx)
         val pid = "$fifo.pid"
@@ -148,10 +148,10 @@ object M64Layer {
                 // the injector running in the background: just one line into its pipe (a few ms); otherwise start it
                 // (about a second, once) – the pipe is only written while the reader is alive, so nothing blocks
                 Root.execNow("[ -p $fifo ] || mkfifo -m 600 $fifo; " +
-                    "if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo pipe; " +
+                    "if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode $display' > $fifo; echo pipe; " +
                     "else (CLASSPATH='$apk' setsid app_process /system/bin ${KeyInject::class.java.name} serve $fifo >/dev/null 2>&1 &); " +
-                    "sleep 1.2; if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode' > $fifo; echo gestartet; " +
-                    "else CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode 2>&1 | tail -n 1; fi; fi")
+                    "sleep 1.2; if [ -f $pid ] && kill -0 \$(cat $pid) 2>/dev/null; then echo '$code $device $source $mode $display' > $fifo; echo gestartet; " +
+                    "else CLASSPATH='$apk' app_process /system/bin ${KeyInject::class.java.name} $code $device $source $mode $display 2>&1 | tail -n 1; fi; fi")
             }.getOrElse { it.toString() }
             Glyphs.note("m64: $what → ${KeyEvent.keyCodeToString(code)} $mode · gerät=$device · $r · ${android.os.SystemClock.uptimeMillis() - t0} ms")
         }

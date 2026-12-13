@@ -27,12 +27,75 @@ object GamePause {
 
     val active get() = owners.isNotEmpty()
 
+    /**
+     * M64Plus AE doesn't stop when another window covers it (its core runs on): it gets its own pause key (F8 of
+     * Hugminn's key layer), sent to its screen, and the veil is an overlay that takes no focus – an activity
+     * over it would leave that screen without a focused window (Android then reports Hugminn as not responding).
+     */
+    @Volatile private var keyPaused: String? = null
+    @Volatile private var overlay: View? = null
+    @Volatile private var overlayWm: android.view.WindowManager? = null
+
+    private fun pausesByKey(game: String) = M64Layer.isM64(game)
+
+    private fun pauseKey(svc: HugminnService, game: String, display: Int, what: String) {
+        val f = M64Layer.fkeys[Hotkeys.Act.PAUSE] ?: return
+        M64Layer.inject(svc, f, EmuTest.pad(), 0x501, "tap", "Pause $what", display)
+    }
+
+    private fun showOverlay(svc: HugminnService, display: Int, title: String?) {
+        svc.ui.post {
+            runCatching {
+                if (overlay != null) return@runCatching
+                val dctx = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(display)?.let { svc.createDisplayContext(it) } ?: svc
+                val v = card(dctx, title) { touched(svc) }
+                val lp = android.view.WindowManager.LayoutParams(
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                    android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    android.graphics.PixelFormat.TRANSLUCENT,
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START; windowAnimations = 0
+                    layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+                val w = Displays.wmFor(svc, display)
+                w.addView(v, lp); overlay = v; overlayWm = w
+                runCatching { FeedbackBubble.raise(svc) }
+            }.onFailure { Glyphs.note("pause: Schleier ging nicht – $it") }
+        }
+    }
+
+    private fun hideOverlay() {
+        val v = overlay ?: return
+        overlay = null
+        runCatching { overlayWm?.removeViewImmediate(v) }
+    }
+
+    /** Everything ends: veil off, and a game paused by its key gets the key again. */
+    private fun ended(svc: HugminnService) {
+        val k = keyPaused; keyPaused = null
+        val d = coverDisplay
+        svc.ui.post { cover?.end(); hideOverlay() }
+        if (k != null) pauseKey(svc, k, d, "aus")
+    }
+
     /** Pauses [game] on [display] for [who]. */
     fun hold(svc: HugminnService, who: String, game: String, display: Int) {
         val first = owners.isEmpty()
         owners += who
-        if (!first && cover != null) return
+        if (!first && (cover != null || overlay != null)) return
         pkg = game; coverDisplay = display
+        if (pausesByKey(game)) {
+            if (!M64Layer.active(svc, game)) {
+                owners -= who
+                Glyphs.note("pause: $game – keine Pause (Hugminns Tastenebene für M64Plus AE ist nicht eingerichtet)"); return
+            }
+            Glyphs.note("pause: $game auf #$display angehalten ($who, eigene Pausetaste)")
+            if (keyPaused == null) { keyPaused = game; pauseKey(svc, game, display, "an") }
+            showOverlay(svc, display, GameTitle.titles[game])
+            return
+        }
         Glyphs.note("pause: $game auf #$display angehalten ($who)")
         runCatching {
             val opts = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()
@@ -54,7 +117,7 @@ object GamePause {
         if (!owners.remove(who)) return
         if (owners.isNotEmpty()) return
         Glyphs.note("pause: ${pkg ?: "?"} geht weiter ($who)")
-        svc.ui.post { cover?.end() }
+        ended(svc)
     }
 
     /** Ends every pause at once (a touch on the cover). */
@@ -62,7 +125,7 @@ object GamePause {
         if (owners.isEmpty()) return
         owners.clear()
         Glyphs.note("pause: ${pkg ?: "?"} geht weiter ($why)")
-        svc.ui.post { cover?.end() }
+        ended(svc)
     }
 
     /** No pause by focus for a moment after a touch on the cover (the game takes the focus back first). */
@@ -136,52 +199,58 @@ object GamePause {
             lastFocus = d
         } }.start()
     }
-}
 
-/** The see-through cover: dark veil, "Game paused" in the middle. */
-class GamePauseActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        GamePause.cover = this
-        if (!GamePause.active) { end(); return }
-        val d = resources.displayMetrics.density
+    /** The veil: dark, "Game paused" in the middle; a touch (lifted) calls [onTouch]. */
+    fun card(ctx: android.content.Context, title: String?, onTouch: () -> Unit): View {
+        val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val card = LinearLayout(this).apply {
+        val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(36), dp(24), dp(36), dp(24))
             background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF1F2229.toInt()); cornerRadius = dp(22).toFloat() }
-            val icon = LinearLayout(this@GamePauseActivity).apply {
+            val icon = LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF9ECBFF.toInt()) }
                 repeat(2) { i ->
-                    addView(View(this@GamePauseActivity).apply { setBackgroundColor(0xFF10243D.toInt()) },
+                    addView(View(ctx).apply { setBackgroundColor(0xFF10243D.toInt()) },
                         LinearLayout.LayoutParams(dp(7), dp(24)).apply { if (i == 1) leftMargin = dp(7) })
                 }
             }
             addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)).apply { bottomMargin = dp(12) })
-            addView(TextView(this@GamePauseActivity).apply {
+            addView(TextView(ctx).apply {
                 text = t("Spiel pausiert", "Game paused"); setTextColor(Color.WHITE); textSize = 28f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             })
-            intent.getStringExtra("title")?.let { title ->
-                addView(TextView(this@GamePauseActivity).apply {
+            title?.let { title ->
+                addView(TextView(ctx).apply {
                     text = title; setTextColor(0xFFC4C8D2.toInt()); textSize = 15f; gravity = Gravity.CENTER
                     setPadding(0, dp(4), 0, 0)
                 })
             }
-            addView(TextView(this@GamePauseActivity).apply {
+            addView(TextView(ctx).apply {
                 text = t("Geht weiter, sobald du hier wieder spielst", "Carries on once you play here again")
                 setTextColor(0xFFE3E6EC.toInt()); textSize = 13f; gravity = Gravity.CENTER
                 setPadding(dp(14), dp(6), dp(14), dp(6))
                 background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF2C3039.toInt()); cornerRadius = dp(99).toFloat() }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         }
-        val root = FrameLayout(this).apply {
+        val root = FrameLayout(ctx).apply {
             setBackgroundColor(0x9E08090C.toInt())
             addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
-        setContentView(root)
+        root.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_UP) onTouch(); true }
+        return root
+    }
+}
+
+/** The see-through cover over emulators that pause when they aren't in front (RetroArch, Dolphin). */
+class GamePauseActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        GamePause.cover = this
+        if (!GamePause.active) { end(); return }
+        setContentView(GamePause.card(this, intent.getStringExtra("title")) { HugminnService.instance?.let { GamePause.touched(it) } })
         // (no keys: the buttons stay with the app the person is using; a touch here ends the pause)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     }
