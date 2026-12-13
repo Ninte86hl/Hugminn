@@ -76,6 +76,8 @@ object AppDrawer {
     @Volatile private var pausedPkg: String? = null
     /** The emulator frozen while the list is open (SIGSTOP), thawed when it closes. */
     @Volatile private var frozenPkg: String? = null
+    /** Freeze instead of pause shortcut (test 13.12.): off – see pauseTop. */
+    private const val FREEZE = false
 
     /** Freezes (STOP) or thaws (CONT) every process of [pkg]; the Aufpasser's flag file goes with it. Off the main thread. */
     private fun signal(pkg: String, sig: String): String? {
@@ -109,7 +111,9 @@ object AppDrawer {
         if (Apps.typeOf(top) == AppType.APP) return
         // test: every emulator frozen (SIGSTOP) instead of its pause shortcut – no keys into the game, also for
         // emulators without a pause shortcut; thawed when the list closes
-        if (true) {
+        // (switched off again: a frozen app blocks Hugminn's own accessibility calls into it – Hugminn hung,
+        // the list didn't react – and Dolphin's sound didn't come back after thawing; Log 13.12. 17:3x)
+        if (FREEZE) {
             val r = signal(top, "STOP")
             if (!r.isNullOrBlank()) { frozenPkg = top; Glyphs.note("apps: $top eingefroren (Prozesse $r) · Bildschirm-Fokus=${Device.sys(svc, "screen_focus_lock")}") }
             else Glyphs.note("apps: $top – Einfrieren ging nicht")
