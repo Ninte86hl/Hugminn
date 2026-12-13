@@ -65,8 +65,13 @@ object GameTitle {
                 .filter { it.has("lastPlayed") && !it.isNull("lastPlayed") }
                 .map { o -> Triple(o, o.optString("fileName"), o.opt("lastPlayed").toString()) }
             if (all.isEmpty()) { Glyphs.note("melon: kein Spiel mit Startzeit"); return@runCatching }
-            val changed = if (melonSeen.isEmpty()) emptyList() else all.filter { melonSeen[it.second] != it.third }
+            val first = melonSeen.isEmpty()
+            val changed = if (first) emptyList() else all.filter { melonSeen[it.second] != it.third }
             all.forEach { melonSeen[it.second] = it.third }
+            // started by a launcher or by Hugminn: that start knows the game (melonDS notes only games picked in
+            // its own list) – nothing changed here means no game was picked in the list
+            if (CocoonArt.justLaunched(pkg, 15_000)) { Glyphs.note("melon: Start von außen – Spiel bekannt (${titles[pkg]})"); return@runCatching }
+            if (!first && changed.isEmpty()) { Glyphs.note("melon: keine neue Startzeit – Spiel bleibt ${titles[pkg]}"); return@runCatching }
             val pick = (changed.ifEmpty { all }).maxByOrNull { melonTime(it.third) } ?: return@runCatching
             val o = pick.first
             val path = o.optString("uri").ifEmpty { null }?.let { pathOfIntent(it) } ?: return@runCatching
