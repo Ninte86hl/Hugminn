@@ -192,13 +192,21 @@ object AppDrawer {
         isOpen = true
         gameDisplay = Displays.second(svc)?.let { s -> if (display == s.id) android.view.Display.DEFAULT_DISPLAY else s.id } ?: android.view.Display.DEFAULT_DISPLAY
         Glyphs.note("apps: Liste auf #$display, Spiel auf #$gameDisplay")
-        CocoonArt.hide()
+        val t0 = android.os.SystemClock.uptimeMillis()
         Thread {
-            runCatching { pauseTop(svc) }
+            // the list first (the companion stays until it is there – no launcher in between), the pause after
             val list = runCatching { load(svc) }.getOrDefault(emptyList())
-            svc.ui.post { apps = list; if (isOpen) build(svc, display) }
+            svc.ui.post { apps = list; if (isOpen) { build(svc, display); CocoonArt.hide(); Glyphs.note("apps: Liste da nach ${android.os.SystemClock.uptimeMillis() - t0} ms") } }
+            Thread.sleep(400)
+            if (!isOpen) return@Thread
+            runCatching { pauseTop(svc) }
+            // the pause keys took the focus to the game's screen: back to the list (touch-following screen focus)
+            if (pausedPkg != null && Displays.second(svc) != null && Displays.keysReach(svc, display) && Displays.focusedNow() != display) Displays.focusTo(display)
         }.start()
     }
+
+    /** The list's window is up. */
+    val shown get() = view != null
 
     fun close() {
         isOpen = false

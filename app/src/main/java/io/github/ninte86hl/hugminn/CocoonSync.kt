@@ -385,7 +385,8 @@ object CocoonArt {
         AppDrawer.checkResume(svc)
         // back at the launcher (Home …): the app list closes by itself
         if (AppDrawer.isOpen && svc.topAppOn(AppDrawer.gameDisplay) == null) { AppDrawer.close(); trace("App-Liste zu (Launcher)") }
-        if (AppDrawer.isOpen) { trace("App-Liste offen"); hideArt(); hidePill(); return }
+        // (the companion stays until the list is there: no launcher showing in between)
+        if (AppDrawer.isOpen) { trace("App-Liste offen"); if (AppDrawer.shown) { hideArt(); hidePill() }; return }
         // the launcher's own view below (companion button): away until an app started there closes, or the top changes
         if (launcherBelow) {
             if (top != launcherBelowTop) launcherBelow = false
