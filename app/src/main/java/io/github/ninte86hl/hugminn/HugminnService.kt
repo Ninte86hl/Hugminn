@@ -397,7 +397,10 @@ class HugminnService : AccessibilityService() {
                 // a menu screen reported right after the game screen (Dolphin: MainActivity starts EmulationActivity,
                 // the events come in the wrong order): the game stays
                 && !(CocoonArt.kindOf(cls) == true && activityOf[pkg]?.let { CocoonArt.kindOf(it) } == false &&
-                    android.os.SystemClock.uptimeMillis() - (gameShownAt[pkg] ?: 0L) < 1_500)) {
+                    android.os.SystemClock.uptimeMillis() - (gameShownAt[pkg] ?: 0L) < 1_500)
+                // a menu screen right after a game start was reported (Dolphin started on the lower screen: only its
+                // MainActivity, the trampoline, is reported – the game screen's event never comes): the game counts
+                && !(CocoonArt.kindOf(cls) == true && CocoonArt.justLaunched(pkg, 4_000))) {
                 activityOf[pkg] = cls
                 if (CocoonArt.kindOf(cls) == false) gameShownAt[pkg] = android.os.SystemClock.uptimeMillis()
                 CocoonArt.activityChanged(this, pkg)

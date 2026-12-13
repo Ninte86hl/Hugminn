@@ -312,6 +312,9 @@ object CocoonArt {
     /** When a launcher reported a start (per app): while loading, its own loading/menu screen doesn't count. */
     private val startedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** A game start of [pkg] was reported within the last [ms] (launcher log, Hugminn's own start). */
+    fun justLaunched(pkg: String, ms: Long): Boolean = startedAt[pkg]?.let { System.currentTimeMillis() - it < ms } == true
+
     fun launching(svc: HugminnService, pkg: String) {
         startedAt[pkg] = System.currentTimeMillis()
         traceAt = System.currentTimeMillis(); lastTrace = ""; Glyphs.note("companion: Start gemeldet $pkg")
