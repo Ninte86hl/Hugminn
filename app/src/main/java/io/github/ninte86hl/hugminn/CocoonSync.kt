@@ -1150,10 +1150,12 @@ object CocoonArt {
     private fun dualCapable(svc: HugminnService, pkg: String) = AppScreens.two(svc, pkg)
 
     /**
-     * Uses [pkg] both screens right now? The DS/3DS emulators: by their windows (in their menus or
-     * single-screen mode they don't). Any other app set to two screens: always (the user said so).
+     * Uses [pkg] both screens right now? Set to two screens (DS/3DS emulators unless changed): in a game always –
+     * on a device with two screens nobody plays them on one (that is for single-screen devices, which have no
+     * companion); their menus are caught before (the companion shows there). No window check any more (faster).
      */
-    private fun usesBothNow(svc: HugminnService, pkg: String, gameDisplay: Int) = if (AppScreens.preset(pkg)) usesBoth(svc, pkg, gameDisplay) else true
+    @Suppress("UNUSED_PARAMETER")
+    private fun usesBothNow(svc: HugminnService, pkg: String, gameDisplay: Int) = true
 
     /** The screen each game was last seen on (it can be moved to the other one). */
     private val seenOn = HashMap<String, Int>()
