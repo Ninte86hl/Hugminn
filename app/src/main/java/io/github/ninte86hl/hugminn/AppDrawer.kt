@@ -125,7 +125,7 @@ object AppDrawer {
         Glyphs.note("apps: Liste auf #$display, Spiel auf #$gameDisplay")
         CocoonArt.hide()
         Thread {
-            runCatching { pauseTop(svc) }
+            if (svc.prefs.drawerPause) runCatching { pauseTop(svc) } else Glyphs.note("apps: Pause aus (Test) – keine Tasten ans Spiel")
             val list = runCatching { load(svc) }.getOrDefault(emptyList())
             svc.ui.post { apps = list; if (isOpen) build(svc, display) }
         }.start()

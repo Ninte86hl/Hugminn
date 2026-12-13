@@ -679,6 +679,9 @@ class MainActivity : Activity() {
 
         // test builds: the tools for testing and evaluating get their own area (none in releases)
         val dbg: LinearLayout? = if (Prefs.testBuild()) section("Debugging") else null
+        if (dbg != null && two) row(dbg, t("App-Liste pausiert das Spiel", "App list pauses the game"),
+            t("Nur zum Testen: Aus öffnet die Liste, ohne Pause-Tasten ans Spiel zu senden.", "Test only: off opens the list without sending pause keys to the game."),
+            { if (prefs.drawerPause) t("An", "On") else t("Aus", "Off") }) { prefs.drawerPause = !prefs.drawerPause }
 
         // ===== Tasten =====
         val g = section(tr("Home-Taste"))
