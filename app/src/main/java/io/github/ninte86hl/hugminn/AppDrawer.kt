@@ -196,7 +196,15 @@ object AppDrawer {
         Thread {
             // the list first (the companion stays until it is there – no launcher in between), the pause after
             val list = runCatching { load(svc) }.getOrDefault(emptyList())
-            svc.ui.post { apps = list; if (isOpen) { build(svc, display); CocoonArt.hide(); Glyphs.note("apps: Liste da nach ${android.os.SystemClock.uptimeMillis() - t0} ms") } }
+            svc.ui.post {
+                apps = list
+                if (isOpen) {
+                    build(svc, display)
+                    Glyphs.note("apps: Liste da nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
+                    // the companion goes once the list is drawn (else the launcher shows for a moment)
+                    svc.ui.postDelayed({ if (shown) CocoonArt.hide() }, 250)
+                }
+            }
             Thread.sleep(400)
             if (!isOpen) return@Thread
             runCatching { pauseTop(svc) }
@@ -208,11 +216,19 @@ object AppDrawer {
     /** The list's window is up. */
     val shown get() = view != null
 
-    fun close() {
+    /** [linger]: the list stays drawn that long (ms) while the companion comes back over it – no launcher in between. */
+    fun close(linger: Long = 0) {
         isOpen = false
         refresh = null
         val v = view ?: return
         view = null
+        if (linger > 0) {
+            val w0 = wm; wm = null
+            hatGen++; hatDirect = false
+            Thread { runCatching { Root.exec("pkill -f 'getevent -l /dev/input'", 2_000) } }.start()
+            v.postDelayed({ runCatching { w0?.removeViewImmediate(v) } }, linger)
+            return
+        }
         hatGen++
         hatDirect = false
         // the D-pad watch waits in getevent: end it at once
@@ -223,7 +239,7 @@ object AppDrawer {
 
     /** Back to the companion; the buttons go back to the app on the top screen. */
     private fun back(svc: HugminnService) {
-        close()
+        close(linger = 350)
         runCatching { CocoonArt.refresh(svc) }
         val top = svc.topAppOn(gameDisplay) ?: return
         val task = svc.taskOf(top)
@@ -453,7 +469,10 @@ object AppDrawer {
             // focusable: the list takes the buttons of its screen, the launcher under it gets none
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            windowAnimations = 0   // at once: no fade with the launcher showing through
+        }
         val w = Displays.wmFor(svc, display)
         runCatching { w.addView(frame, lp); view = frame; wm = w }.onFailure { Crash.note(svc, it); isOpen = false }
         // the D-pad (an axis) straight from the controller
