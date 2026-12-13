@@ -36,7 +36,7 @@ object GameTitle {
     fun melonDiag(pkg: String) {
         if (!BuildConfig.BETA || !pkg.startsWith("me.magnum.melon")) return
         Thread { runCatching {
-            val cmd = Root.script("melondiag", "D=/data/data/\$1; ls -la \$D \$D/files \$D/databases \$D/shared_prefs 2>&1 | head -n 60; echo '--- lastPlayed:'; grep -rl -i 'lastplayed\\|last_played' \$D 2>/dev/null | head -n 5; for f in \$(grep -rl -i 'lastplayed\\|last_played' \$D/files \$D/shared_prefs 2>/dev/null | head -n 2); do echo \"--- \$f\"; head -c 1500 \"\$f\"; echo; done\n")
+            val cmd = Root.script("melondiag2", "F=/data/data/\$1/files/rom_data.json; echo '--- Schlüssel:'; grep -o '\"[A-Za-z_]*\":' \$F | sort | uniq -c | head -n 40; echo '--- Anfang:'; head -c 1200 \$F; echo; echo '--- metadata:'; head -c 600 /data/data/\$1/files/rom_metadata_mirror.json; echo\n")
             val out = cmd?.let { Root.execLong("$it ${Root.quote(pkg)}", 5_000) } ?: "(nichts)"
             out.lines().take(90).forEach { Glyphs.note("melondiag: $it") }
         } }.start()
