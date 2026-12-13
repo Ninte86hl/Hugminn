@@ -383,6 +383,9 @@ class HugminnService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg != null && pkg != packageName && pkg != "com.android.systemui") windowPkg = pkg
+            // the screen it came up on (a start on the lower screen is known before the app is seen in front there)
+            if (pkg != null && pkg != packageName && android.os.Build.VERSION.SDK_INT >= 30 && event.displayId >= 0)
+                runCatching { CocoonArt.windowShown(this, pkg, event.displayId) }
             // which screen of the app is in front (an emulator's menu or its game): the free screen follows at once
             val cls = event.className?.toString()
             // dialogs and pop-ups lie over the screen below them: they change nothing (unknown names keep the known state)

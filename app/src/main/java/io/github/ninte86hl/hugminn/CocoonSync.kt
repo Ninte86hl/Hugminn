@@ -320,6 +320,19 @@ object CocoonArt {
         runCatching { tick(svc) }
     }
 
+    /** The screen each app last put a window up on (its window events) and when: a start's screen before the app is seen in front. */
+    private val windowOn = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    /** [pkg] put a window up on [display] (window event): a start just reported goes to the right screen at once. */
+    fun windowShown(svc: HugminnService, pkg: String, display: Int) {
+        val before = windowOn[pkg]?.first
+        windowOn[pkg] = display to System.currentTimeMillis()
+        if (pkg == pendingPkg && before != display) { Glyphs.note("companion: Start von $pkg auf #$display"); runCatching { tick(svc) } }
+    }
+
+    /** The screen a start just reported shows on: the screen its window came up on since then, else the top one. */
+    private fun pendingScreen(pkg: String): Int = windowOn[pkg]?.takeIf { it.second >= pendingAt - 1_000 }?.first ?: android.view.Display.DEFAULT_DISPLAY
+
     /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
     fun refresh(svc: HugminnService) { shownKey = null; dismissedKey = null; runCatching { tick(svc) } }
 
@@ -386,7 +399,8 @@ object CocoonArt {
             game(top) && low == null -> top!! to other.id
             // a game started on the lower screen (Cocoon, ES-DE …): the launcher on top gets the companion
             game(low) && (top == null || Apps.isFrontend(top)) -> low!! to android.view.Display.DEFAULT_DISPLAY
-            pend != null -> pend to other.id
+            // the start's screen: known from its first window (Cocoon can start on the lower screen); the other one gets the companion
+            pend != null -> pend to (if (pendingScreen(pend) == other.id) android.view.Display.DEFAULT_DISPLAY else other.id)
             // an app alone on the top screen: its icon below (unless switched off, or the media companion shows it)
             top != null && low == null && top != svc.packageName && svc.prefs.companionApps -> {
                 // set to two screens (Screens per app): the other screen belongs to it
