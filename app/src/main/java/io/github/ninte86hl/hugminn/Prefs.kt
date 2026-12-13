@@ -480,11 +480,6 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putInt("companionButton", v).apply()
 
     /** Two screens: an app on one screen – the other shows its icon (with the launcher button). */
-    /** Test builds: the app list pauses the game (off: to see whether the pause keys disturb the input). */
-    var drawerPause: Boolean
-        get() = p.getBoolean("drawerPause", true)
-        set(v) = p.edit().putBoolean("drawerPause", v).apply()
-
     var companionApps: Boolean
         get() = p.getBoolean("companionApps", true)
         set(v) = p.edit().putBoolean("companionApps", v).apply()

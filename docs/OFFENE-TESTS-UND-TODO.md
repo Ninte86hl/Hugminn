@@ -62,7 +62,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [ ] Schließt bei Home
 - [ ] Feedback-Knopf bleibt erreichbar
 - [x] Pause beim Öffnen (RetroArch oben) wirkt (13.12.)
-- [ ] Nach der Pause nimmt die Liste keine Eingaben an (weder Steuerkreuz noch Tasten), obwohl sie Fokus hat – ohne laufendes Spiel geht es (test.684, Logs 02:37/02:42)
+- [x] Steuerkreuz und Tasten in der Liste bei laufendem Spiel (test.687, 13.12.): Controller bleibt beim Spielbildschirm → Tasten über den Dienst, Steuerkreuz (Achse) per getevent direkt vom Controller
 - [ ] Pause mit Spiel unten, Liste oben (test.682)
 
 ### Bildschirme pro App (test.675)
