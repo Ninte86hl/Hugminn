@@ -241,6 +241,8 @@ object GamePause {
     fun touched(svc: HugminnService) {
         quietUntil = System.currentTimeMillis() + 1_500
         val d = coverDisplay
+        // back into the game while the app list is open: the list goes (it kept taking the buttons as well)
+        if (AppDrawer.isOpen) { Glyphs.note("pause: zurück ins Spiel – App-Liste zu"); svc.ui.post { AppDrawer.close() } }
         releaseAll(svc, "Berührung")
         // the touch went to the cover, not the game: the focus (and the buttons) to the game's screen
         Thread { runCatching {
