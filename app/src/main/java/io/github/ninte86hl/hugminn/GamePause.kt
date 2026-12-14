@@ -61,6 +61,7 @@ object GamePause {
                     gravity = Gravity.TOP or Gravity.START; windowAnimations = 0
                     layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
+                blurIfGlass(svc, lp)
                 val w = Displays.wmFor(svc, display)
                 w.addView(v, lp); overlay = v; overlayWm = w
                 runCatching { FeedbackBubble.raise(svc) }
@@ -265,12 +266,12 @@ object GamePause {
         val body = Look.font(ctx, pixel, false)
         fun round(c: Int, r: Int, stroke: Int = 0, sc: Int = 0) = rounded(c, dp(r).toFloat(), stroke, sc)
         // colours per style: veil, card, title line, chip, chip text
-        val veil = when { glass -> 0x590A0C12; dots -> 0xB3060608.toInt(); pixel -> 0xA80A0A10.toInt(); else -> 0x9E08090C.toInt() }
+        val veil = when { glass -> 0x730A0C12; dots -> 0xB3060608.toInt(); pixel -> 0xA80A0A10.toInt(); else -> 0x9E08090C.toInt() }
         val cardBg: android.graphics.drawable.Drawable = when {
             pixel -> Look.shape(ctx, true, 0xFF24242E.toInt(), dp(22).toFloat())
             dots -> Look.shape(ctx, false, 0xFF121214.toInt(), dp(20).toFloat(), dp(3), 0xFF7A7A84.toInt())
             cocoon -> round(0xFF1C1F26.toInt(), 30)
-            glass -> round(0x24FFFFFF, 30, dp(1), 0x59FFFFFF)
+            glass -> round(0xB8262A33.toInt(), 30, dp(1), 0x66FFFFFF)   // dark glass: readable over any game
             else -> round(0xFF1F2229.toInt(), 22)
         }
         val sub = when { glass -> 0xFFF0F2F6.toInt(); dots -> 0xFFB9B9C2.toInt(); pixel -> 0xFFC9C9D6.toInt(); else -> 0xFFC4C8D2.toInt() }
@@ -278,7 +279,7 @@ object GamePause {
         val chipBg: android.graphics.drawable.Drawable = when {
             pixel -> Look.shape(ctx, true, 0xFF34343F.toInt(), dp(8).toFloat())
             dots -> Look.shape(ctx, false, 0x00000000, dp(99).toFloat(), dp(2), 0xFF6A6A74.toInt())
-            glass -> round(0x2EFFFFFF, 99)
+            glass -> round(0x2EFFFFFF, 99, dp(1), 0x33FFFFFF)
             cocoon -> round(0xFF2A2E37.toInt(), 99)
             else -> round(0xFF2C3039.toInt(), 99)
         }
@@ -340,6 +341,13 @@ object GamePause {
         return root
     }
 
+    /** Liquid Glass: the game behind the veil blurred (where Android allows window blur). */
+    fun blurIfGlass(ctx: android.content.Context, lp: android.view.WindowManager.LayoutParams) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || Prefs(ctx).uiStyle != UiStyle.GLASS) return
+        lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        lp.blurBehindRadius = (28 * ctx.resources.displayMetrics.density).toInt()
+    }
+
     /** Faint diagonal stripes (Cocoon). */
     private class Stripes(val w: Float) : android.graphics.drawable.Drawable() {
         private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x09FFFFFF; strokeWidth = w }
@@ -366,6 +374,7 @@ class GamePauseActivity : Activity() {
         }
         GamePause.cover = this
         if (!GamePause.active) { end(); return }
+        window.attributes = window.attributes.also { GamePause.blurIfGlass(this, it) }
         setContentView(GamePause.card(this, intent.getStringExtra("title")) { HugminnService.instance?.let { GamePause.touched(it) } })
         // focusable on purpose (see GamePause.hold); keys that still land here are dropped – a touch ends the pause
     }
