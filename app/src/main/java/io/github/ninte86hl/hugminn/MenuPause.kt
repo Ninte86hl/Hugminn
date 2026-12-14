@@ -36,6 +36,7 @@ object MenuPause {
         svc.ui.postDelayed({ u() }, if (back) 250 else 0)
         Glyphs.note("pause: $pkg – weiter${if (back) " (Menü mit Zurück zu)" else ""}")
         if (back) svc.ui.postDelayed({ ShortcutFeedback.act(svc, pkg, Hotkeys.Act.PAUSE) }, 300)
+        else ShortcutFeedback.pauseEnded(svc, pkg)
     }
 
     /** While paused: every key but the pause and closing shortcuts is held back from the hidden menu. */

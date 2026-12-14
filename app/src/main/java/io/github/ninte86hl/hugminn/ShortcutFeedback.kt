@@ -26,6 +26,12 @@ object ShortcutFeedback {
 
     fun isFast(pkg: String) = fast[pkg] == true
 
+    /** Its pause ended without the shortcut (the hidden menu closed some other way …). */
+    fun pauseEnded(svc: HugminnService, pkg: String) { if (paused[pkg] == true) { paused[pkg] = false; ShortcutSign.pauseOff(svc, "Pause beendet") } }
+
+    /** Paused by its shortcut (as far as Hugminn counted). */
+    fun isPaused(pkg: String) = paused[pkg] == true
+
     private val ownDown = HashSet<Int>()
     private val ownSwallowed = HashSet<Int>()
 
@@ -245,7 +251,8 @@ object ShortcutFeedback {
             fast[pkg] = on ?: !isFast(pkg)
             showBadge(svc, pkg)
         }
-        if (a == Hotkeys.Act.EXIT) closed(svc)
+        if (a == Hotkeys.Act.EXIT) { closed(svc); paused[pkg] = false; ShortcutSign.pauseOff(svc, "beendet") }
+        if (a == Hotkeys.Act.MENU && paused[pkg] == true) { paused[pkg] = false; ShortcutSign.pauseOff(svc, "Emulator-Menü") }
         if (a == Hotkeys.Act.EXIT && !enabled(svc)) StartTiming.closing(svc, pkg)
         if (!enabled(svc) && !force) return
         // only the most important ones; slots and the emulator menu come later in the Control Center
@@ -254,8 +261,8 @@ object ShortcutFeedback {
             // slots and speed: with the Control Center's slot window (EmuShortcuts.core)
             Hotkeys.Act.SLOT -> { slot[pkg] = (s + 1) % 10; return }
             Hotkeys.Act.SLOT_PREV -> { slot[pkg] = (s + 9) % 10; return }
-            Hotkeys.Act.SAVE -> t("💾  Gespeichert", "💾  Saved")
-            Hotkeys.Act.LOAD -> t("📂  Geladen", "📂  Loaded")
+            Hotkeys.Act.SAVE -> "↓" to t("Gespeichert", "Saved")
+            Hotkeys.Act.LOAD -> "↑" to t("Geladen", "Loaded")
             // closing: the short picture until the launcher is back (or a sign when that's off)
             Hotkeys.Act.EXIT -> return
             Hotkeys.Act.FPS -> {
@@ -266,15 +273,20 @@ object ShortcutFeedback {
                     svc.overlay.fpsOnly = !svc.overlay.fpsOnly; svc.overlay.fpsOnly
                 }
                 runCatching { svc.overlay.refresh() }
-                if (on) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off")
+                "#" to (if (on) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off"))
             }
-            Hotkeys.Act.FAST -> if (isFast(pkg)) t("⏩  Vorspulen an", "⏩  Fast forward on") else t("▶  Normale Geschwindigkeit", "▶  Normal speed")
-            Hotkeys.Act.PAUSE -> { val p = paused[pkg] != true; paused[pkg] = p; if (p) t("⏸  Pause", "⏸  Paused") else t("▶  Weiter", "▶  Resumed") }
-            Hotkeys.Act.RESET -> { paused[pkg] = false; t("↺  Neustart", "↺  Reset") }
+            Hotkeys.Act.FAST -> if (isFast(pkg)) "»" to t("Vorspulen an", "Fast forward on") else "›" to t("Normale Geschwindigkeit", "Normal speed")
+            // pause: the pause window (in Hugminn's style) instead of a sign
+            Hotkeys.Act.PAUSE -> {
+                val p = paused[pkg] != true; paused[pkg] = p
+                if (p) ShortcutSign.pauseOn(svc, pkg) else ShortcutSign.pauseOff(svc, "Kürzel")
+                return
+            }
+            Hotkeys.Act.RESET -> { if (paused[pkg] == true) ShortcutSign.pauseOff(svc, "Neustart"); paused[pkg] = false; "↺" to t("Neustart", "Reset") }
             Hotkeys.Act.REWIND -> return
             else -> return
         }
-        Notice.show(svc, text, corner = true, ms = 1400)
+        ShortcutSign.show(svc, pkg, text.first, text.second)
     }
 
     /** The emulator is no longer in front (or closed): its badge goes, its states stay until it restarts. */
@@ -283,11 +295,14 @@ object ShortcutFeedback {
         if (MenuPause.pausedPkg != null && MenuPause.pausedPkg != pkg) MenuPause.resume(svc, back = false)
         EmuOsd.retryIfPending(svc)
         if (pkg != badgePkg) showBadge(svc, pkg)
+        // the pause shortcut's window: away while its game isn't in front, back when it is (still paused)
+        ShortcutSign.veilPkg?.let { v -> if (pkg != v) ShortcutSign.pauseOff(svc, "nicht mehr vorne", forget = false) else ShortcutSign.again(svc, pkg) }
     }
 
     /** The emulator was started anew: slot back to 0, no fast forward, not paused. */
     fun restarted(svc: HugminnService, pkg: String) {
         slot.remove(pkg); fast.remove(pkg); paused.remove(pkg)
+        if (ShortcutSign.veilPkg == pkg) ShortcutSign.pauseOff(svc, "neu gestartet")
         if (badgePkg == pkg) showBadge(svc, pkg)
     }
 
@@ -300,13 +315,14 @@ object ShortcutFeedback {
         if (!want) { badge?.let { runCatching { wm.removeViewImmediate(it) } }; badge = null; return@post }
         if (badge != null) return@post
         val pixel = Look.pixel(svc)
+        // in Hugminn's style, like the shortcut signs
         val v = TextView(svc).apply {
-            text = "⏩"
-            setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = Look.font(svc, pixel, true)
-            setPadding(svc.dp(12), svc.dp(4), svc.dp(12), svc.dp(4))
-            background = Look.shape(svc, pixel, 0xB0202124.toInt(), svc.dp(14).toFloat())
+            text = "»"
+            setTextColor(GamePause.styleAccent(svc).first)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(svc.dp(14), svc.dp(2), svc.dp(14), svc.dp(4))
+            background = GamePause.styleCard(svc, if (pixel) 8 else 14)
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,

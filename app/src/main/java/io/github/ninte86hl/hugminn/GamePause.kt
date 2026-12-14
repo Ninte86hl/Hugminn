@@ -92,6 +92,8 @@ object GamePause {
     private fun ended(svc: HugminnService) {
         val k = keyPaused; keyPaused = null
         val d = coverDisplay
+        // still paused by its shortcut: that window again once Hugminn's is gone
+        pkg?.let { p -> svc.ui.postDelayed({ ShortcutSign.again(svc, p) }, 700) }
         svc.ui.post { hideOverlay() }
         // the window over RetroArch/Dolphin a moment later: if the list closed because of Home, the launcher comes
         // first and the game doesn't run meanwhile
@@ -112,6 +114,7 @@ object GamePause {
         val first = owners.isEmpty()
         owners += who
         if (!first && (cover != null || overlay != null)) return
+        ShortcutSign.stepAside(svc)
         // the window of the last pause is still there (its end waits a moment): it simply stays
         if (cover != null && !pausesByKey(game) && coverDisplay == display && pkg == game) { Glyphs.note("pause: $game auf #$display bleibt angehalten ($who)"); return }
         pkg = game; coverDisplay = display
@@ -123,6 +126,8 @@ object GamePause {
             Glyphs.note("pause: $game auf #$display angehalten ($who, eigene Pausetaste)")
             // paused again before the release's key went out: it simply stays paused
             if (pendingOff) { pendingOff = false; keyPaused = game; Glyphs.note("pause: war noch angehalten") }
+            // paused by its shortcut already: no key (it would carry on)
+            else if (ShortcutFeedback.isPaused(game)) Glyphs.note("pause: $game schon per Kürzel pausiert – keine Taste")
             else if (keyPaused == null) { keyPaused = game; pauseKey(svc, game, display, "an") }
             showOverlay(svc, display, GameTitle.titles[game])
             return
@@ -253,7 +258,7 @@ object GamePause {
     }
 
     /** The veil: dark, "Game paused" in the middle, in Hugminn's style; a touch (lifted) calls [onTouch]. */
-    fun card(ctx: android.content.Context, title: String?, onTouch: () -> Unit): View {
+    fun card(ctx: android.content.Context, title: String?, hint: String? = null, onTouch: () -> Unit): View {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val style = Prefs(ctx).uiStyle
@@ -266,18 +271,7 @@ object GamePause {
         fun round(c: Int, r: Int, stroke: Int = 0, sc: Int = 0) = rounded(c, dp(r).toFloat(), stroke, sc)
         // colours per style: veil, card, title line, chip, chip text
         val veil = when { glass -> 0x730A0C12; dots -> 0xB3060608.toInt(); pixel -> 0xA80A0A10.toInt(); else -> 0x9E08090C.toInt() }
-        val cardBg: android.graphics.drawable.Drawable = when {
-            pixel -> Look.shape(ctx, true, 0xFF24242E.toInt(), dp(22).toFloat())
-            dots -> Look.shape(ctx, false, 0xFF121214.toInt(), dp(20).toFloat(), dp(3), 0xFF7A7A84.toInt())
-            cocoon -> round(0xFF1C1F26.toInt(), 30)
-            // like a Control Center tile: the soft colour wash of its ground, smoked glass over it, a light edge
-            glass -> android.graphics.drawable.LayerDrawable(arrayOf(
-                android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xFF1B2440.toInt(), 0xFF2A1F45.toInt(), 0xFF14303A.toInt())).apply { cornerRadius = dp(22).toFloat() },
-                round(0x3C181A1E, 22, dp(1), 0x46FFFFFF),
-            ))
-            else -> round(0xFF1F2229.toInt(), 22)
-        }
+        val cardBg = styleCard(ctx, if (cocoon) 30 else if (dots) 20 else 22)
         val sub = when { glass -> 0xFFC4C8D2.toInt(); dots -> 0xFFB9B9C2.toInt(); pixel -> 0xFFC9C9D6.toInt(); else -> 0xFFC4C8D2.toInt() }
         val chipText = 0xFFE3E6EC.toInt()
         val chipBg: android.graphics.drawable.Drawable = when {
@@ -329,7 +323,7 @@ object GamePause {
                 })
             }
             addView(TextView(ctx).apply {
-                text = t("Geht weiter, sobald du hier wieder spielst", "Carries on once you play here again")
+                text = hint ?: t("Geht weiter, sobald du hier wieder spielst", "Carries on once you play here again")
                 setTextColor(chipText); textSize = 13f; gravity = Gravity.CENTER; typeface = body
                 setPadding(dp(14), dp(6), dp(14), dp(6))
                 background = chipBg
@@ -343,6 +337,33 @@ object GamePause {
         }
         root.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_UP) onTouch(); true }
         return root
+    }
+
+    /** The card of Hugminn's style (pause window, shortcut signs): [r] corner radius in dp. */
+    fun styleCard(ctx: android.content.Context, r: Int): android.graphics.drawable.Drawable {
+        val d = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        return when (Prefs(ctx).uiStyle) {
+            UiStyle.PIXEL -> Look.shape(ctx, true, 0xFF24242E.toInt(), dp(r).toFloat())
+            UiStyle.DOTS -> Look.shape(ctx, false, 0xFF121214.toInt(), dp(r).toFloat(), dp(if (r >= 18) 3 else 2), 0xFF7A7A84.toInt())
+            UiStyle.COCOON -> rounded(0xFF1C1F26.toInt(), dp(r).toFloat())
+            // like a Control Center tile: the soft colour wash of its ground, smoked glass over it, a light edge
+            UiStyle.GLASS -> android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF1B2440.toInt(), 0xFF2A1F45.toInt(), 0xFF14303A.toInt())).apply { cornerRadius = dp(r).toFloat() },
+                rounded(0x3C181A1E, dp(r).toFloat(), dp(1), 0x46FFFFFF),
+            ))
+            else -> rounded(0xFF1F2229.toInt(), dp(r).toFloat())
+        }
+    }
+
+    /** The style's sign colours: background of the round sign, colour of the symbol on it. */
+    fun styleAccent(ctx: android.content.Context): Pair<Int, Int> = when (Prefs(ctx).uiStyle) {
+        UiStyle.PIXEL -> 0xFFFFD23F.toInt() to 0xFF24242E.toInt()
+        UiStyle.DOTS -> 0xFFFF4D4D.toInt() to 0xFF121214.toInt()
+        UiStyle.COCOON -> 0xFFE8A33D.toInt() to 0xFF2A1A05.toInt()
+        UiStyle.GLASS -> Palette(ctx).let { it.primary to it.onPrimary }
+        else -> 0xFF9ECBFF.toInt() to 0xFF10243D.toInt()
     }
 
     /** Faint diagonal stripes (Cocoon). */
