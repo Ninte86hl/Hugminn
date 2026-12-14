@@ -62,8 +62,15 @@ object FanCurve {
         if (diagDone) return
         diagDone = true
         Thread {
-            val out = Root.exec("ls -d /sys/class/*pwm* 2>/dev/null; for h in /sys/class/hwmon/hwmon*; do echo \"\$h \$(cat \$h/name 2>/dev/null) \$(ls \$h | grep -iE 'fan|pwm' | tr '\\n' ' ')\"; done; ls -l $DUTY $PERIOD 2>&1; cat $DUTY 2>&1", 4_000)
-            Glyphs.note("lüfter: Drehzahl nicht lesbar · fan_mode=${Device.sys(ctx, "fan_mode")} fan_speed=${Device.sys(ctx, "fan_speed")} · ${out?.replace("\n", " | ")}")
+            fun run(what: String, cmd: String) {
+                val out = runCatching { Root.execLong(cmd, 6_000) }.getOrNull()?.trim()?.lines()?.take(40)?.joinToString(" | ")
+                Glyphs.note("lüfter: $what → ${out ?: "(nichts)"}")
+            }
+            Glyphs.note("lüfter: fan_mode=${Device.sys(ctx, "fan_mode")} fan_speed=${Device.sys(ctx, "fan_speed")} fan_speed_percent=${Device.sys(ctx, "fan_speed_percent")} · eigene Kurve=$running")
+            run("PWM", "ls -l $DUTY $PERIOD 2>&1; cat $DUTY $PERIOD 2>&1")
+            run("hwmon", "for h in /sys/class/hwmon/hwmon*; do echo \"\$h \$(cat \$h/name 2>/dev/null): \$(ls \$h | grep -iE 'fan|pwm|rpm' | tr '\\n' ' ')\"; done")
+            run("sys fan", "find /sys -maxdepth 6 -iname '*fan*' 2>/dev/null | grep -v -E 'fanotify|/fsl' | head -40")
+            run("props", "getprop | grep -iE 'fan|cool' | head -20")
         }.start()
     }
 
