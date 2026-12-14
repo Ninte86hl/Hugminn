@@ -298,6 +298,12 @@ object GamePause {
 class GamePauseActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // no window or task animation: closing slid a picture of the game away
+        window.setWindowAnimations(0)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         GamePause.cover = this
         if (!GamePause.active) { end(); return }
         setContentView(GamePause.card(this, intent.getStringExtra("title")) { HugminnService.instance?.let { GamePause.touched(it) } })
@@ -313,7 +319,17 @@ class GamePauseActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = onTouchEvent(ev)
 
+    /** Fades out first and only then closes: whatever animation Android still plays, it moves an empty window. */
     fun end() {
+        if (isFinishing) return
+        if (GamePause.cover === this) GamePause.cover = null   // a new pause meanwhile gets its own window
+        val v = window?.decorView
+        if (v == null || !v.isAttachedToWindow) { close(); return }
+        v.animate().alpha(0f).setDuration(110).withEndAction { v.postDelayed({ close() }, 40) }.start()
+    }
+
+    private fun close() {
+        if (isFinishing) return
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
