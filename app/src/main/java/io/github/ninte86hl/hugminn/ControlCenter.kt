@@ -1338,6 +1338,7 @@ class ControlCenter(private val svc: HugminnService) {
         if (!perf) {
             fun fan() = thread {
                 val pct = runCatching { FanCurve.speedPct() }.getOrNull()
+                if (pct == null) FanCurve.diag(svc)
                 svc.ui.post {
                     metric.text = pct?.let { "$it %" } ?: "–"
                     if (pct != null) bar.set(pct / 100f, GaugeColors.of(pal, gp, pct / 100f))
@@ -4219,8 +4220,10 @@ class ControlCenter(private val svc: HugminnService) {
         // style and colour scheme change the menu itself too: the Control Center opens anew, the menu with it
         fun restyle(at: Int) {
             val tb = curTab
+            val t0 = android.os.SystemClock.uptimeMillis()
             pal = Palette(svc)
             rebuildPanel()
+            Glyphs.note("stil: ${svc.prefs.uiStyle} · CC neu gezeichnet in ${android.os.SystemClock.uptimeMillis() - t0} ms · Hintergrund=${Backdrop.source(svc)}")
             // the menu window itself takes the new look too: drawn anew in place, the category stays
             removeMenuView()
             tabBar = null

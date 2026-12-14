@@ -55,6 +55,18 @@ object FanCurve {
     @Volatile private var periodCache = 0
 
     /** How fast the fan turns right now, in percent of full speed (whoever drives it), or null. */
+    @Volatile private var diagDone = false
+
+    /** Once: what this device offers about its fan, when the speed can't be read (for the log). */
+    fun diag(ctx: android.content.Context) {
+        if (diagDone) return
+        diagDone = true
+        Thread {
+            val out = Root.exec("ls -d /sys/class/*pwm* 2>/dev/null; for h in /sys/class/hwmon/hwmon*; do echo \"\$h \$(cat \$h/name 2>/dev/null) \$(ls \$h | grep -iE 'fan|pwm' | tr '\\n' ' ')\"; done; ls -l $DUTY $PERIOD 2>&1; cat $DUTY 2>&1", 4_000)
+            Glyphs.note("lüfter: Drehzahl nicht lesbar · fan_mode=${Device.sys(ctx, "fan_mode")} fan_speed=${Device.sys(ctx, "fan_speed")} · ${out?.replace('\n', ' | ')}")
+        }.start()
+    }
+
     fun speedPct(): Int? {
         if (running && currentPct >= 0) return currentPct
         if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null

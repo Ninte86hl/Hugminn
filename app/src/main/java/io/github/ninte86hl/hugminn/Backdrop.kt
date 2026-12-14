@@ -43,7 +43,7 @@ object Backdrop {
 
     /** For Liquid Glass: copies the wallpaper once if there is no picture yet (root). */
     fun prepareGlass(ctx: Context, done: () -> Unit) {
-        if (Prefs(ctx).uiStyle == UiStyle.GLASS && source(ctx) == BackdropSource.STYLE && Root.available()) fetchWallpaper(ctx) { done() }
+        if (Prefs(ctx).uiStyle == UiStyle.GLASS && source(ctx) == BackdropSource.STYLE && Root.available()) fetchWallpaper(ctx) { ok -> if (ok) done() else Glyphs.note("glas: Hintergrundbild nicht lesbar – bleibt beim Farbverlauf") }
     }
 
     fun drawable(ctx: Context, pal: Palette): Drawable? {
