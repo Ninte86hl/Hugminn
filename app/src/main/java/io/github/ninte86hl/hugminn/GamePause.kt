@@ -61,7 +61,6 @@ object GamePause {
                     gravity = Gravity.TOP or Gravity.START; windowAnimations = 0
                     layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
-                blurIfGlass(svc, lp)
                 val w = Displays.wmFor(svc, display)
                 w.addView(v, lp); overlay = v; overlayWm = w
                 runCatching { FeedbackBubble.raise(svc) }
@@ -341,13 +340,6 @@ object GamePause {
         return root
     }
 
-    /** Liquid Glass: the game behind the veil blurred (where Android allows window blur). */
-    fun blurIfGlass(ctx: android.content.Context, lp: android.view.WindowManager.LayoutParams) {
-        if (android.os.Build.VERSION.SDK_INT < 31 || Prefs(ctx).uiStyle != UiStyle.GLASS) return
-        lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-        lp.blurBehindRadius = (28 * ctx.resources.displayMetrics.density).toInt()
-    }
-
     /** Faint diagonal stripes (Cocoon). */
     private class Stripes(val w: Float) : android.graphics.drawable.Drawable() {
         private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x09FFFFFF; strokeWidth = w }
@@ -374,7 +366,6 @@ class GamePauseActivity : Activity() {
         }
         GamePause.cover = this
         if (!GamePause.active) { end(); return }
-        window.attributes = window.attributes.also { GamePause.blurIfGlass(this, it) }
         setContentView(GamePause.card(this, intent.getStringExtra("title")) { HugminnService.instance?.let { GamePause.touched(it) } })
         // focusable on purpose (see GamePause.hold); keys that still land here are dropped – a touch ends the pause
     }
