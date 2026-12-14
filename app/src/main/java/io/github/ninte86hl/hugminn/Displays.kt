@@ -218,7 +218,8 @@ object Displays {
         if (second(svc) == null) return
         if (!keysReach(svc, display)) {
             Glyphs.note("fokus: $pkg auf #$display – Bildschirm-Fokus ist fest auf dem anderen (screen_focus_lock=${Device.sys(svc, "screen_focus_lock")})")
-            svc.ui.post { Notice.show(svc, t("Focus Mode steht auf ${Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim()] ?: "?"} – die Tasten bleiben dort. Für das Spiel hier: Auto-lock", "Focus Mode is set to ${Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim()] ?: "?"} – the buttons stay there. For this game: Auto-lock"), corner = true) }
+            // on the game's screen (on the other one the companion covers it), once the game is there
+            svc.ui.postDelayed({ Notice.show(svc, t("Focus Mode steht auf ${Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim()] ?: "?"} – die Tasten bleiben dort. Für das Spiel hier: Auto-lock", "Focus Mode is set to ${Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim()] ?: "?"} – the buttons stay there. For this game: Auto-lock"), corner = true, ms = 6000, display = display) }, 1_500)
             return
         }
         for (i in 0 until 100) { if (svc.topAppOn(display) == pkg) break; Thread.sleep(50) }

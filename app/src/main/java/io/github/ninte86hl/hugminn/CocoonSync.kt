@@ -670,6 +670,16 @@ object CocoonArt {
         var keyHandler: ((android.view.KeyEvent) -> Boolean)? = null
         val root = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = keyHandler?.invoke(event) ?: super.dispatchKeyEvent(event)
+            // a touch here (Auto-lock: the buttons follow it) – the buttons go back to the game; only the app list keeps them
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) Thread { runCatching {
+                    Thread.sleep(300)
+                    if (AppDrawer.isOpen || svc.anySwitcherOpen) return@runCatching
+                    if (svc.topAppOn(gameDisplay) == null || !Displays.keysReach(svc, gameDisplay)) return@runCatching
+                    if (Displays.focusedNow() != gameDisplay) { Displays.focusTo(gameDisplay); Glyphs.note("companion: berührt – Tasten zurück ans Spiel #$gameDisplay") }
+                } }.start()
+                return super.dispatchTouchEvent(ev)
+            }
         }.apply { background = Look.ground(svc, pal) }
         val style = svc.prefs.uiStyle
         val pixel = style == UiStyle.PIXEL

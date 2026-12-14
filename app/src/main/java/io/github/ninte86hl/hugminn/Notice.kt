@@ -10,15 +10,17 @@ import android.widget.TextView
 /** A short message on top of everything, also above the Control Center (Android's toasts end up below it). */
 object Notice {
     private var view: View? = null
+    private var viewWm: WindowManager? = null
 
     /** Only in test builds: what Hugminn does in the background, for finding faults (normal builds stay quiet). */
     fun debug(svc: HugminnService, text: String) {
         if (runCatching { svc.packageManager.getPackageInfo(svc.packageName, 0).versionName }.getOrNull()?.contains("test") == true) show(svc, text, corner = true)
     }
 
-    fun show(svc: HugminnService, text: String, corner: Boolean = false, ms: Long = 0) = svc.ui.post {
-        val wm = svc.getSystemService(WindowManager::class.java)
-        view?.let { runCatching { wm.removeViewImmediate(it) } }
+    /** [display]: the screen it appears on (-1: the main one). */
+    fun show(svc: HugminnService, text: String, corner: Boolean = false, ms: Long = 0, display: Int = -1) = svc.ui.post {
+        val wm = if (display >= 0) Displays.wmFor(svc, display) else svc.getSystemService(WindowManager::class.java)
+        view?.let { old -> runCatching { (viewWm ?: wm).removeViewImmediate(old) } }
         val pixel = Look.pixel(svc)
         val v = TextView(svc).apply {
             this.text = text
@@ -41,7 +43,7 @@ object Notice {
             else { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = svc.dp(90) }
         }
         if (runCatching { wm.addView(v, lp) }.isFailure) return@post
-        view = v
+        view = v; viewWm = wm
         v.animate().alpha(1f).setDuration(120).start()
         svc.ui.postDelayed({
             v.animate().alpha(0f).setDuration(200).withEndAction {
