@@ -270,15 +270,20 @@ object GamePause {
             pixel -> Look.shape(ctx, true, 0xFF24242E.toInt(), dp(22).toFloat())
             dots -> Look.shape(ctx, false, 0xFF121214.toInt(), dp(20).toFloat(), dp(3), 0xFF7A7A84.toInt())
             cocoon -> round(0xFF1C1F26.toInt(), 30)
-            glass -> round(0xB8262A33.toInt(), 30, dp(1), 0x66FFFFFF)   // dark glass: readable over any game
+            // like a Control Center tile: the soft colour wash of its ground, smoked glass over it, a light edge
+            glass -> android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF1B2440.toInt(), 0xFF2A1F45.toInt(), 0xFF14303A.toInt())).apply { cornerRadius = dp(22).toFloat() },
+                round(0x3C181A1E, 22, dp(1), 0x46FFFFFF),
+            ))
             else -> round(0xFF1F2229.toInt(), 22)
         }
-        val sub = when { glass -> 0xFFF0F2F6.toInt(); dots -> 0xFFB9B9C2.toInt(); pixel -> 0xFFC9C9D6.toInt(); else -> 0xFFC4C8D2.toInt() }
-        val chipText = if (glass) Color.WHITE else 0xFFE3E6EC.toInt()
+        val sub = when { glass -> 0xFFC4C8D2.toInt(); dots -> 0xFFB9B9C2.toInt(); pixel -> 0xFFC9C9D6.toInt(); else -> 0xFFC4C8D2.toInt() }
+        val chipText = 0xFFE3E6EC.toInt()
         val chipBg: android.graphics.drawable.Drawable = when {
             pixel -> Look.shape(ctx, true, 0xFF34343F.toInt(), dp(8).toFloat())
             dots -> Look.shape(ctx, false, 0x00000000, dp(99).toFloat(), dp(2), 0xFF6A6A74.toInt())
-            glass -> round(0x2EFFFFFF, 99, dp(1), 0x33FFFFFF)
+            glass -> round(0x00000000, 99, dp(1), 0x46FFFFFF)
             cocoon -> round(0xFF2A2E37.toInt(), 99)
             else -> round(0xFF2C3039.toInt(), 99)
         }
@@ -299,10 +304,10 @@ object GamePause {
                 gravity = Gravity.CENTER
                 background = when {
                     cocoon -> round(0xFFE8A33D.toInt(), 18)
-                    glass -> rounded(0x40FFFFFF, dp(99).toFloat(), dp(1), 0x80FFFFFF.toInt())
+                    glass -> android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Palette(ctx).primary) }
                     else -> android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF9ECBFF.toInt()) }
                 }
-                val bar = when { cocoon -> 0xFF2A1A05.toInt(); glass -> Color.WHITE; else -> 0xFF10243D.toInt() }
+                val bar = when { cocoon -> 0xFF2A1A05.toInt(); glass -> Palette(ctx).onPrimary; else -> 0xFF10243D.toInt() }
                 repeat(2) { i -> addView(View(ctx).apply { background = rounded(bar, dp(2).toFloat()) }, LinearLayout.LayoutParams(dp(7), dp(24)).apply { if (i == 1) leftMargin = dp(7) }) }
             }
         }
