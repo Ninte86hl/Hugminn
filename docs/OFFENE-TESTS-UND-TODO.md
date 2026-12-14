@@ -52,7 +52,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Medien-Companion: Knopf in der Kopfzeile (test.663)
 - [x] melonDS/Azahar im Menü → App-Ansicht „Menü des Emulators“; im Spiel nichts (bestätigt 14.12., test.734)
 - [x] Companion kehrt nach Schließen der unteren App zurück (bestätigt 14.12., test.734)
-- [ ] Einstellungen unter „Companion & Medien“ (Anordnung, Artwork, Helligkeit, Spielzeit, Dunkel nach, Apps auf einem Bildschirm, Knopf auf dem freien Bildschirm)
+- [x] Einstellungen unter „Companion & Medien“ (Anordnung, Artwork, Helligkeit, Spielzeit, Dunkel nach, Apps auf einem Bildschirm, Knopf auf dem freien Bildschirm) (bestätigt 14.12., bei Erstellung im Companion getestet)
 
 ### App-Liste
 - [x] Kategorien, vier Ansichten (Raster, Liste, Karussell, Coverflow), kein Flackern (test.673)
