@@ -1337,7 +1337,9 @@ class ControlCenter(private val svc: HugminnService) {
         }
         if (!perf) {
             fun fan() = thread {
+                // the PWM node (Hugminn's own curve), else Retroid's own figure (its Smart mode and the other profiles)
                 val pct = runCatching { FanCurve.speedPct() }.getOrNull()
+                    ?: Device.sys(svc, "fan_speed_percent")?.trim()?.toIntOrNull()?.coerceIn(0, 100)
                 if (pct == null) FanCurve.diag(svc)
                 svc.ui.post {
                     metric.text = pct?.let { "$it %" } ?: "–"
