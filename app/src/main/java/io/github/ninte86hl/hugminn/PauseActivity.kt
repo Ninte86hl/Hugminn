@@ -57,6 +57,7 @@ class PauseActivity : Activity() {
         /** Who wants the app paused right now ("switcher", "cc"); the cover stays while anyone does. */
         private val owners = java.util.Collections.synchronizedSet(HashSet<String>())
         private val wanted get() = owners.isNotEmpty()
+        @Volatile private var keepUntil = 0L
 
         /** Covers (and so pauses) the app in front. */
         fun hold(svc: HugminnService, who: String) {
@@ -72,7 +73,11 @@ class PauseActivity : Activity() {
         /** Uncovers again, after [delayMs] (time for another app to come to the front first). */
         fun release(svc: HugminnService, who: String, delayMs: Long = 0) {
             owners -= who
-            val run = { if (!wanted) current?.finishQuietly() }
+            // the latest wish wins: the switcher waits for the chosen app, the control center closing with it
+            // must not uncover the old game at once (RetroArch woke for a moment, went away again and crashed)
+            val until = android.os.SystemClock.uptimeMillis() + delayMs
+            if (until > keepUntil) keepUntil = until
+            val run = { if (!wanted && android.os.SystemClock.uptimeMillis() >= keepUntil - 5) current?.finishQuietly() }
             if (delayMs <= 0) svc.ui.post(run) else svc.ui.postDelayed(run, delayMs)
         }
     }
