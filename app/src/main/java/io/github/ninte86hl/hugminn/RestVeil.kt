@@ -15,7 +15,7 @@ class RestVeil(ctx: android.content.Context, name: String, arrow: String, privat
     private val d = ctx.resources.displayMetrics.density
     private val text = "$name · " + t("antippen oder ✚ $arrow", "tap or ✚ $arrow")
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Palette(ctx).onSurfaceVariant; textSize = 13 * d; typeface = Look.font(ctx, Look.pixel(ctx), true)
+        color = Palette(ctx).onSurface; textSize = 16 * d; typeface = Look.font(ctx, Look.pixel(ctx), true)
     }
 
     override fun draw(c: Canvas) {
@@ -29,7 +29,12 @@ class RestVeil(ctx: android.content.Context, name: String, arrow: String, privat
             (host as android.view.ViewGroup).offsetDescendantRectToMyCoords(a, rect)
             cx = rect.exactCenterX(); cy = rect.exactCenterY()
         }
-        // plain words like the hints they stand for
+        // plain words like the hints they stand for – a window scaled down to fit (the lower screen) gets them
+        // larger by as much, so they read the same on both screens
+        var scale = host.scaleX
+        var p = host.parent
+        while (p is android.view.View) { scale *= p.scaleX; p = p.parent }
+        ink.textSize = 16 * d / scale.coerceIn(0.4f, 1f)
         val w = ink.measureText(text)
         val fm = ink.fontMetrics
         c.drawText(text, cx - w / 2, cy - (fm.ascent + fm.descent) / 2, ink)
