@@ -2126,10 +2126,10 @@ class ControlCenter(private val svc: HugminnService) {
             Tile(t("Laden bis 80 %", "Charge to 80 %"), IconView.Kind.BATTERY, { if (Device.sysOn(svc, "percent_80_charge_limit")) tr("An") else tr("Aus") }, { Device.sysOn(svc, "percent_80_charge_limit") }) {
                 Device.setSys("percent_80_charge_limit", if (Device.sysOn(svc, "percent_80_charge_limit")) "0" else "1") { refreshAll() }
             } else null
-        "focuslock" -> if (rootOk && Device.isDuo) Tile(t("Bildschirm-Fokus", "Screen focus"), IconView.Kind.LOCK, {
+        "focuslock" -> if (rootOk && Device.isDuo) Tile("Focus Mode", IconView.Kind.LOCK, {
             if (Device.sys(svc, "screen_focus_lock") == null) Device.focusModes["0"] else Device.profileLabel(svc, "screen_focus_lock", Device.focusModes)
         }, { (Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") != "0" }) {
-            profileMenu(t("Bildschirm-Fokus", "Screen focus"), "screen_focus_lock", Device.focusModes) { v -> Device.setSys("screen_focus_lock", v) { refreshAll() } }
+            profileMenu("Focus Mode", "screen_focus_lock", Device.focusModes) { v -> Device.setSys("screen_focus_lock", v) { refreshAll() } }
         } else null
         "bottomscreen" -> if (rootOk && Device.dualFeatures) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN, {
             if (Device.bottomScreenOn(svc)) tr("An") else tr("Aus")

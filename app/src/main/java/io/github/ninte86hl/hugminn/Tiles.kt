@@ -21,7 +21,7 @@ object TileCatalog {
         "homelock" to tr("Home-Sperre"),
         "chargesep" to tr("Direkte Stromversorgung"),
         "chargelimit" to t("Laden bis 80 %", "Charge to 80 %"),
-        "focuslock" to t("Bildschirm-Fokus", "Screen focus"),
+        "focuslock" to "Focus Mode",
         "bottomscreen" to t("Unterer Bildschirm", "Lower screen"),
         "external" to t("Externer Bildschirm", "External display"),
         "equalizer" to "Equalizer",

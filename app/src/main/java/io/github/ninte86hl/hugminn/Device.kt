@@ -42,7 +42,7 @@ object Device {
     // ---------- Retroid Pocket Duo: what its own control center offers for the two screens ----------
 
     /** Which screen the controller works on: screen_focus_lock 0 = where you last touched, 1 = top, 2 = bottom. */
-    val focusModes get() = linkedMapOf("0" to t("Folgt Touch", "Follows touch"), "1" to t("Oben", "Top"), "2" to t("Unten", "Bottom"))
+    val focusModes get() = linkedMapOf("0" to "Auto-lock", "1" to "Top screen", "2" to "Bottom screen")   // Retroid's own names
 
     /** Lower screen on (dual_screen_display_mode 0) or off (1, top only). */
     fun bottomScreenOn(ctx: Context) = if (isThor) !thorLowerOff else sys(ctx, "dual_screen_display_mode")?.trim() != "1"
