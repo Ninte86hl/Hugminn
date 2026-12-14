@@ -26,7 +26,7 @@ class RestVeil(ctx: android.content.Context, name: String, arrow: String, privat
         // in the host's own coordinates (the lower screen's window may be scaled to fit)
         if (a != null && a.width > 0 && a.isAttachedToWindow && host is android.view.ViewGroup) runCatching {
             val rect = android.graphics.Rect(0, 0, a.width, a.height)
-            host.offsetDescendantRectToMyCoords(a, rect)
+            (host as android.view.ViewGroup).offsetDescendantRectToMyCoords(a, rect)
             cx = rect.exactCenterX(); cy = rect.exactCenterY()
         }
         // plain words like the hints they stand for
