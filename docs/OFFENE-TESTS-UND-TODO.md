@@ -50,8 +50,8 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] App-Companion im Companion-Stil (test.661)
 - [x] Knopf „Launcher“ (Cocoon) öffnet nur die untere Ansicht, Spiel läuft weiter
 - [x] Medien-Companion: Knopf in der Kopfzeile (test.663)
-- [ ] melonDS/Azahar im Menü → App-Ansicht „Menü des Emulators“; im Spiel nichts
-- [ ] Companion kehrt nach Schließen der unteren App zurück
+- [x] melonDS/Azahar im Menü → App-Ansicht „Menü des Emulators“; im Spiel nichts (bestätigt 14.12., test.734)
+- [x] Companion kehrt nach Schließen der unteren App zurück (bestätigt 14.12., test.734)
 - [ ] Einstellungen unter „Companion & Medien“ (Anordnung, Artwork, Helligkeit, Spielzeit, Dunkel nach, Apps auf einem Bildschirm, Knopf auf dem freien Bildschirm)
 
 ### App-Liste
@@ -59,8 +59,8 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Vibration bei Touch
 - [x] Spiel pausiert beim Öffnen, „⏸ Pause“; weiter nach B / wenn oben wieder Fokus (test.669)
 - [x] Steuerkreuz sofort nach dem Öffnen (bestätigt 12.12.)
-- [ ] Schließt bei Home
-- [ ] Feedback-Knopf bleibt erreichbar
+- [x] Schließt bei Home (bestätigt 14.12., test.734)
+- [x] Feedback-Knopf bleibt erreichbar (bestätigt 14.12., test.734)
 - [x] Pause beim Öffnen (RetroArch oben) wirkt (13.12.)
 - [x] Steuerkreuz und Tasten in der Liste bei laufendem Spiel (test.687, 13.12.): Controller bleibt beim Spielbildschirm → Tasten über den Dienst, Steuerkreuz (Achse) per getevent direkt vom Controller
 - [x] App-Liste: Pause (RetroArch oben) und Steuerung in der Liste (test.694, 13.12.)
@@ -85,7 +85,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 - [x] Wechsel oben → unten und unten → oben: neues Spiel auf dem Bildschirm, den Cocoon wollte („External display“ im Startlog), Companion gegenüber (test.680, 13.12.)
 - DS/3DS-Emulator im Ein-Bildschirm-Modus: entfällt (test.701, Absprache 13.12.: auf Dual-Geräten im Spiel immer beide Bildschirme, Companion nur im Emulator-Menü; wer es anders will: „Bildschirme pro App“ → Ein)
 - [x] Spiel unten und Launcher oben → Companion oben (test.678)
-- [ ] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm
+- [x] Nach B in der Wechselfrage kein schwarzer oberer Bildschirm (bestätigt 14.12., test.734)
 - [ ] Wechselfrage auf beiden Bildschirmen (Duo)
 
 ## Geräte
