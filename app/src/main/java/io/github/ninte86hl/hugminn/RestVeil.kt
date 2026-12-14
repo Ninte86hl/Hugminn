@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 /**
@@ -15,10 +14,8 @@ import android.graphics.drawable.Drawable
 class RestVeil(ctx: android.content.Context, name: String, arrow: String, private val anchor: android.view.View?, private val host: android.view.View) : Drawable() {
     private val d = ctx.resources.displayMetrics.density
     private val text = "$name · " + t("antippen oder ✚ $arrow", "tap or ✚ $arrow")
-    private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF01F2229.toInt() }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF; style = Paint.Style.STROKE; strokeWidth = d }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE3E6EC.toInt(); textSize = 14 * d; typeface = Look.font(ctx, Look.pixel(ctx), true)
+        color = Palette(ctx).onSurfaceVariant; textSize = 13 * d; typeface = Look.font(ctx, Look.pixel(ctx), true)
     }
 
     override fun draw(c: Canvas) {
@@ -26,18 +23,16 @@ class RestVeil(ctx: android.content.Context, name: String, arrow: String, privat
         // the hints' place: the anchor's box within the window (else the bottom of it)
         var cx = b.exactCenterX(); var cy = b.bottom - 40 * d
         val a = anchor
-        if (a != null && a.width > 0 && a.isAttachedToWindow) {
-            val pa = IntArray(2); val ph = IntArray(2)
-            a.getLocationInWindow(pa); host.getLocationInWindow(ph)
-            cx = (pa[0] - ph[0]) + a.width / 2f; cy = (pa[1] - ph[1]) + a.height / 2f
+        // in the host's own coordinates (the lower screen's window may be scaled to fit)
+        if (a != null && a.width > 0 && a.isAttachedToWindow && host is android.view.ViewGroup) runCatching {
+            val rect = android.graphics.Rect(0, 0, a.width, a.height)
+            host.offsetDescendantRectToMyCoords(a, rect)
+            cx = rect.exactCenterX(); cy = rect.exactCenterY()
         }
-        val w = ink.measureText(text) + 32 * d
-        val h = 34 * d
-        val r = RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        c.drawRoundRect(r, h / 2, h / 2, pill)
-        c.drawRoundRect(r, h / 2, h / 2, edge)
+        // plain words like the hints they stand for
+        val w = ink.measureText(text)
         val fm = ink.fontMetrics
-        c.drawText(text, r.left + 16 * d, r.centerY() - (fm.ascent + fm.descent) / 2, ink)
+        c.drawText(text, cx - w / 2, cy - (fm.ascent + fm.descent) / 2, ink)
     }
 
     override fun setAlpha(alpha: Int) {}
