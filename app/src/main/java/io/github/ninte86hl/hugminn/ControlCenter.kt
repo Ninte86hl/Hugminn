@@ -225,7 +225,7 @@ class ControlCenter(private val svc: HugminnService) {
         r.foreground = null
         // no extra frame: the active one shows its selection and the button hints, the other one neither –
         // and rests dimmed, saying how to get there
-        if (!active) r.foreground = RestVeil(svc, t("Control Center ruht", "Control Center resting"), if (svc.prefs.ccLower) "▼" else "▲")
+        if (!active) r.foreground = RestVeil(svc, t("Huginn ruht", "Huginn resting"), if (svc.prefs.ccLower) "▼" else "▲")
         focusVisible = active
         showFocus()
         footerView?.visibility = if (active) View.VISIBLE else View.INVISIBLE

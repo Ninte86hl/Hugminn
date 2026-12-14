@@ -311,7 +311,7 @@ class OwnSwitcher(private val svc: HugminnService) {
         r.foreground = null
         // no extra frame: the active one shows its selection and the button hints, the other one neither –
         // and rests dimmed, saying how to get there
-        if (!active) r.foreground = RestVeil(svc, t("Switcher ruht", "Switcher resting"), if (svc.prefs.ccLower) "▲" else "▼")
+        if (!active) r.foreground = RestVeil(svc, t("Muninn ruht", "Muninn resting"), if (svc.prefs.ccLower) "▲" else "▼")
         carousel?.marked = active
         bar?.visibility = if (active) View.VISIBLE else View.INVISIBLE
     }
