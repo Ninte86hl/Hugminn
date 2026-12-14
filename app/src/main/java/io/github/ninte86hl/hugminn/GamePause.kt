@@ -252,47 +252,105 @@ object GamePause {
         } }.start()
     }
 
-    /** The veil: dark, "Game paused" in the middle; a touch (lifted) calls [onTouch]. */
+    /** The veil: dark, "Game paused" in the middle, in Hugminn's style; a touch (lifted) calls [onTouch]. */
     fun card(ctx: android.content.Context, title: String?, onTouch: () -> Unit): View {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
+        val style = Prefs(ctx).uiStyle
+        val pixel = style == UiStyle.PIXEL
+        val dots = style == UiStyle.DOTS
+        val cocoon = style == UiStyle.COCOON
+        val glass = style == UiStyle.GLASS
+        val head = Look.font(ctx, pixel, true)
+        val body = Look.font(ctx, pixel, false)
+        fun round(c: Int, r: Int, stroke: Int = 0, sc: Int = 0) = rounded(c, dp(r).toFloat(), stroke, sc)
+        // colours per style: veil, card, title line, chip, chip text
+        val veil = when { glass -> 0x590A0C12; dots -> 0xB3060608.toInt(); pixel -> 0xA80A0A10.toInt(); else -> 0x9E08090C.toInt() }
+        val cardBg: android.graphics.drawable.Drawable = when {
+            pixel -> Look.shape(ctx, true, 0xFF24242E.toInt(), dp(22).toFloat())
+            dots -> Look.shape(ctx, false, 0xFF121214.toInt(), dp(20).toFloat(), dp(3), 0xFF7A7A84.toInt())
+            cocoon -> round(0xFF1C1F26.toInt(), 30)
+            glass -> round(0x24FFFFFF, 30, dp(1), 0x59FFFFFF)
+            else -> round(0xFF1F2229.toInt(), 22)
+        }
+        val sub = when { glass -> 0xFFF0F2F6.toInt(); dots -> 0xFFB9B9C2.toInt(); pixel -> 0xFFC9C9D6.toInt(); else -> 0xFFC4C8D2.toInt() }
+        val chipText = if (glass) Color.WHITE else 0xFFE3E6EC.toInt()
+        val chipBg: android.graphics.drawable.Drawable = when {
+            pixel -> Look.shape(ctx, true, 0xFF34343F.toInt(), dp(8).toFloat())
+            dots -> Look.shape(ctx, false, 0x00000000, dp(99).toFloat(), dp(2), 0xFF6A6A74.toInt())
+            glass -> round(0x2EFFFFFF, 99)
+            cocoon -> round(0xFF2A2E37.toInt(), 99)
+            else -> round(0xFF2C3039.toInt(), 99)
+        }
+        // the pause sign
+        val icon: View = when {
+            pixel -> LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER
+                repeat(2) { i -> addView(View(ctx).apply { setBackgroundColor(0xFFFFD23F.toInt()) }, LinearLayout.LayoutParams(dp(11), dp(32)).apply { if (i == 1) leftMargin = dp(8) }) }
+            }
+            dots -> object : View(ctx) {
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF4D4D.toInt() }
+                override fun onDraw(c: android.graphics.Canvas) {
+                    val step = width / 5f; val r = step * 0.33f
+                    for (row in 0 until 5) for (col in intArrayOf(1, 3)) c.drawCircle(step * col + step / 2, step * row + step / 2, r, paint)
+                }
+            }
+            else -> LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER
+                background = when {
+                    cocoon -> round(0xFFE8A33D.toInt(), 18)
+                    glass -> rounded(0x40FFFFFF, dp(99).toFloat(), dp(1), 0x80FFFFFF.toInt())
+                    else -> android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF9ECBFF.toInt()) }
+                }
+                val bar = when { cocoon -> 0xFF2A1A05.toInt(); glass -> Color.WHITE; else -> 0xFF10243D.toInt() }
+                repeat(2) { i -> addView(View(ctx).apply { background = rounded(bar, dp(2).toFloat()) }, LinearLayout.LayoutParams(dp(7), dp(24)).apply { if (i == 1) leftMargin = dp(7) }) }
+            }
+        }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(36), dp(24), dp(36), dp(24))
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF1F2229.toInt()); cornerRadius = dp(22).toFloat() }
-            val icon = LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF9ECBFF.toInt()) }
-                repeat(2) { i ->
-                    addView(View(ctx).apply { setBackgroundColor(0xFF10243D.toInt()) },
-                        LinearLayout.LayoutParams(dp(7), dp(24)).apply { if (i == 1) leftMargin = dp(7) })
-                }
-            }
-            addView(icon, LinearLayout.LayoutParams(dp(56), dp(56)).apply { bottomMargin = dp(12) })
+            setPadding(dp(if (cocoon || glass) 40 else 36), dp(if (cocoon || glass) 26 else 24), dp(if (cocoon || glass) 40 else 36), dp(if (cocoon || glass) 26 else 24))
+            background = cardBg
+            val iconSize = when { pixel -> 40; dots -> 52; else -> 56 }
+            addView(icon, LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)).apply { bottomMargin = dp(12) })
             addView(TextView(ctx).apply {
-                text = t("Spiel pausiert", "Game paused"); setTextColor(Color.WHITE); textSize = 28f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                text = t("Spiel pausiert", "Game paused"); setTextColor(Color.WHITE); textSize = if (pixel) 24f else 28f
+                typeface = head; gravity = Gravity.CENTER
             })
             title?.let { title ->
                 addView(TextView(ctx).apply {
-                    text = title; setTextColor(0xFFC4C8D2.toInt()); textSize = 15f; gravity = Gravity.CENTER
+                    text = title; setTextColor(sub); textSize = 15f; gravity = Gravity.CENTER; typeface = body
                     setPadding(0, dp(4), 0, 0)
                 })
             }
             addView(TextView(ctx).apply {
                 text = t("Geht weiter, sobald du hier wieder spielst", "Carries on once you play here again")
-                setTextColor(0xFFE3E6EC.toInt()); textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(chipText); textSize = 13f; gravity = Gravity.CENTER; typeface = body
                 setPadding(dp(14), dp(6), dp(14), dp(6))
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFF2C3039.toInt()); cornerRadius = dp(99).toFloat() }
+                background = chipBg
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         }
         val root = FrameLayout(ctx).apply {
-            setBackgroundColor(0x9E08090C.toInt())
+            setBackgroundColor(veil)
+            // Cocoon: its faint diagonal stripes over the veil
+            if (cocoon) addView(View(ctx).apply { background = Stripes(dp(24).toFloat()) }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         root.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_UP) onTouch(); true }
         return root
+    }
+
+    /** Faint diagonal stripes (Cocoon). */
+    private class Stripes(val w: Float) : android.graphics.drawable.Drawable() {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x09FFFFFF; strokeWidth = w }
+        override fun draw(c: android.graphics.Canvas) {
+            val b = bounds; val span = b.width() + b.height()
+            var x = -b.height().toFloat()
+            while (x < span) { c.drawLine(x, b.bottom.toFloat(), x + b.height(), b.top.toFloat(), p); x += w * 2 }
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 }
 
