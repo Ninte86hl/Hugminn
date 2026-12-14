@@ -63,7 +63,7 @@ object FanCurve {
         diagDone = true
         Thread {
             val out = Root.exec("ls -d /sys/class/*pwm* 2>/dev/null; for h in /sys/class/hwmon/hwmon*; do echo \"\$h \$(cat \$h/name 2>/dev/null) \$(ls \$h | grep -iE 'fan|pwm' | tr '\\n' ' ')\"; done; ls -l $DUTY $PERIOD 2>&1; cat $DUTY 2>&1", 4_000)
-            Glyphs.note("lüfter: Drehzahl nicht lesbar · fan_mode=${Device.sys(ctx, "fan_mode")} fan_speed=${Device.sys(ctx, "fan_speed")} · ${out?.replace('\n', ' | ')}")
+            Glyphs.note("lüfter: Drehzahl nicht lesbar · fan_mode=${Device.sys(ctx, "fan_mode")} fan_speed=${Device.sys(ctx, "fan_speed")} · ${out?.replace("\n", " | ")}")
         }.start()
     }
 
