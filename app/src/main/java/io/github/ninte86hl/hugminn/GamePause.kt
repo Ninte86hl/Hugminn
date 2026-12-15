@@ -216,7 +216,11 @@ object GamePause {
             if (apps.any { it.isActive }) activeOn += id
             flags.append("#$id f=${apps.any { it.isFocused }} a=${apps.any { it.isActive }} ")
         }
+        // the companion (an overlay, not an app window) holding the focus: the system says where the buttons go
+        val companionAt = CocoonArt.windowFocusedOn()?.takeIf { d -> Displays.focusedNow() == d }
+        if (companionAt != null) flags.append("Begleiter #$companionAt ")
         val focusDisplay = when {
+            companionAt != null -> companionAt
             focused.size == 1 -> focused[0]
             activeOn.size == 1 -> activeOn[0]
             else -> Displays.focusedNow() ?: -1

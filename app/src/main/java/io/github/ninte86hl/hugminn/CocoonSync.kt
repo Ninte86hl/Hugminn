@@ -342,6 +342,9 @@ object CocoonArt {
     private fun pendingScreen(pkg: String): Int = windowOn[pkg]?.takeIf { it.second >= pendingAt - 1_000 }?.first ?: android.view.Display.DEFAULT_DISPLAY
 
     /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
+    /** The screen of the companion when its window has the input focus, else null. */
+    fun windowFocusedOn(): Int? = view?.takeIf { it.isAttachedToWindow && it.hasWindowFocus() }?.display?.displayId
+
     /** The screen the companion is shown on right now, null when none. */
     fun shownOn(): Int? = view?.takeIf { it.isAttachedToWindow }?.display?.displayId
 
@@ -943,6 +946,8 @@ object CocoonArt {
                 spec == "keys" -> openKeys()
                 spec == "set" -> showSheet("set") { fillSettings() }
                 spec == "dark" -> { dimStep = 1; setDim(svc, 1) }
+                // the Control Center open already (its symbol touched again): it closes, the game goes on
+                spec == "cc" && svc.controlCenterOpen() -> svc.perform(Action.CONTROL_CENTER)
                 spec == "cc" -> {
                     // over the game, which pauses meanwhile; the companion stays below
                     ccFromCompanion = true; ccGame = gameDisplay
@@ -1115,17 +1120,27 @@ object CocoonArt {
         showTab = { tab ->
             settingsTab = (tab + tabs.size) % tabs.size
             panel.removeAllViews(); panelSel = 0
+            // the tab's name in a filled pill between L1 and R1, the dots below – as in the Control Center's menus
+            val n = tabs.size
+            val tabAcc = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
             panel.addView(android.widget.LinearLayout(svc).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, svc.dp(8))
-                addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_L1, 20))
-                tabs.forEachIndexed { k, (name, _) ->
-                    addView(label(name, 14f, if (k == settingsTab) pal.onSurface else pal.onSurfaceVariant, k == settingsTab).apply {
-                        gravity = Gravity.CENTER; setPadding(svc.dp(8), svc.dp(6), svc.dp(8), svc.dp(6))
-                        if (k == settingsTab) background = Look.shape(svc, pixel, pal.tile, svc.dp(14).toFloat(), svc.dp(1), pal.outline)
+                orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, svc.dp(10))
+                addView(android.widget.LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER
+                    addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_L1, 22).apply { setOnClickListener { showTab(settingsTab - 1); remark?.invoke() } })
+                    addView(label(tabs[settingsTab].first, 15f, onColor(tabAcc), true).apply {
+                        gravity = Gravity.CENTER; setPadding(svc.dp(18), 0, svc.dp(18), 0); minWidth = svc.dp(140)
+                        background = Look.shape(svc, pixel, tabAcc, svc.dp(16).toFloat())
+                    }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(36)).apply { marginStart = svc.dp(12); marginEnd = svc.dp(12) })
+                    addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_R1, 22).apply { setOnClickListener { showTab(settingsTab + 1); remark?.invoke() } })
+                })
+                addView(android.widget.LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER; setPadding(0, svc.dp(7), 0, 0)
+                    for (k in 0 until n) addView(View(svc).apply {
+                        background = Look.shape(svc, pixel, if (k == settingsTab) tabAcc else pal.outline, svc.dp(99).toFloat())
                         setOnClickListener { showTab(k); remark?.invoke() }
-                    }, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                }
-                addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_R1, 20))
+                    }, android.widget.LinearLayout.LayoutParams(svc.dp(if (k == settingsTab) 16 else 6), svc.dp(6)).apply { marginStart = svc.dp(3); marginEnd = svc.dp(3) })
+                })
             })
             val names = tabs[settingsTab].second
             settingsViews.filter { (it.tag as? String) in names }.sortedBy { names.indexOf(it.tag as String) }
