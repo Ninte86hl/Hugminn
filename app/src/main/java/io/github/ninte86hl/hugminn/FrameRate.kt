@@ -79,15 +79,21 @@ object FrameRate {
     private var tsEmpty = 0
     private var tsEnable: String? = null
 
-    private val TS = """dumpsys SurfaceFlinger --timestats -dump -maxlayers 24 2>/dev/null | awk -v P="${'$'}1" '
-/layerName =/ { g = 0; mine = index(${'$'}0, P) > 0; next }
+    private val TS = """dumpsys SurfaceFlinger --timestats -dump -maxlayers 24 2>/dev/null | awk -v P="${'$'}1" -v D="${'$'}2" '
+/layerName =/ { done(); g = 0; mine = index(${'$'}0, P) > 0; lf = 0; lh = ""; next }
+g == 0 && mine && /present2present histogram/ { ph = 1; next }
+g == 0 && mine && ph == 1 { ph = 0; lh = ${'$'}0 }
 g != 0 && ${'$'}1 == "displayRefreshRate" { rr = ${'$'}3 + 0 }
 g != 0 && /presentToPresent histogram/ { h = 1; next }
 g != 0 && h == 1 { h = 0; for (i = 1; i <= NF; i++) { split(${'$'}i, a, "="); ms = a[1] + 0; c = a[2] + 0; if (c > 0 && ms < 100) { k++; bm[k] = ms; bc[k] = c } } }
 g == 0 && mine && ${'$'}1 == "totalFrames" { lf = ${'$'}3 + 0; if (lf > blf) cand = 1; else cand = 0 }
 g == 0 && mine && cand && ${'$'}1 == "averageFPS" { blf = lf; bla = ${'$'}3 + 0 }
 BEGIN { g = 1 }
+# two screens (Duo): the display's own cadence also counts the other screen – the game's layer histogram wins
+function done() { if (D == 1 && mine && lh != "" && lf > mlf) { mlf = lf; mh = lh } }
 END {
+  done()
+  if (D == 1 && mh != "") { k = 0; n2 = split(mh, ff, " "); for (i = 1; i <= n2; i++) { split(ff[i], a, "="); ms = a[1] + 0; c = a[2] + 0; if (c > 0 && ms < 100) { k++; bm[k] = ms; bc[k] = c } } }
   # the histogram counts whole milliseconds (16.7 ms lands in "16"): put every interval back on the
   # real refresh steps of the display, otherwise 60 FPS on a 120 Hz screen reads as 62-64
   v = (rr > 0) ? 1000 / rr : 0
@@ -105,7 +111,8 @@ dumpsys SurfaceFlinger --timestats -clear >/dev/null 2>&1
             return null
         }
         val cmd = Root.script("fps", TS) ?: return null
-        val out = Root.exec("$cmd ${Root.quote(pkg)}", 4_000)
+        val dual = HugminnService.instance?.let { Displays.second(it) } != null
+        val out = Root.exec("$cmd ${Root.quote(pkg)} ${if (dual) 1 else 0}", 4_000)
         val p = out?.trim()?.split(' ')
         tsDiag = "TimeStats: ${out ?: "keine Antwort"} (an: $tsEnable, Skript: $cmd, root liest ${Root.exec("sh -c " + Root.quote("wc -c < ${cmd.removePrefix("sh ")}"))} Byte)"
         if (p == null || p.size < 6 || p[0] != "TS") { if (++tsFails > 20) tsDiag += " → abgeschaltet"; diag = tsDiag; return null }
