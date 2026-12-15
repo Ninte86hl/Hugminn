@@ -21,6 +21,20 @@ import android.widget.TextView
 object CompanionIcons {
     enum class Glyph { INFO, APPS, HOME, PAD, GEAR, MENU, SHOT, LAST, SWITCHER, MOON }
 
+    /** The six symbols (keys as stored in the order setting) and their names. */
+    val keys = listOf("info", "apps", "keys", "set", "extra", "dark")
+    fun keyName(ctx: android.content.Context, k: String): String = when (k) {
+        "info" -> t("Spielinfo", "Game info"); "apps" -> t("Apps / Launcher", "Apps / Launcher"); "keys" -> t("Tasten", "Buttons")
+        "set" -> t("Einstellungen", "Settings"); "extra" -> t("Fünftes Symbol", "Fifth symbol") + " (" + extraName(ctx, Prefs(ctx).companionExtra) + ")"
+        else -> t("Unterer Bildschirm aus", "Lower screen off")
+    }
+    /** The symbols shown, in order; the settings are always there (else the companion could not be set up any more). */
+    fun order(prefs: Prefs): List<String> {
+        val o = prefs.companionSymbols.split(',').map { it.trim() }.filter { it in keys }.distinct().toMutableList()
+        if ("set" !in o) o += "set"
+        return o
+    }
+
     /** The fifth symbol: what it does ("menu", "shot", "last", "switcher" or "app:<package>"). */
     val extras = listOf("menu", "shot", "last", "switcher", "app")
     fun extraName(ctx: android.content.Context, v: String): String = when {
@@ -157,7 +171,7 @@ object CompanionIcons {
             when (mode) {
                 Ink.PIXEL, Ink.DOTS -> {
                     // drawn on a small grid, then shown as square pixels or as round dots (like the style's text)
-                    val n = if (mode == Ink.PIXEL) 12 else 11
+                    val n = if (mode == Ink.PIXEL) 16 else 14
                     val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ALPHA_8)
                     val bc = Canvas(bmp)
                     bc.scale(n / 24f, n / 24f)

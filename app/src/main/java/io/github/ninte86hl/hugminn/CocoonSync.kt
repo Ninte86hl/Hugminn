@@ -736,7 +736,7 @@ object CocoonArt {
         val title = GameTitle.titles[pkg] ?: Apps.label(svc, pkg)
         // the system (from the game's folder: snes → SNES), then year, publisher, genre – no emulator
         val system = rom?.substringBeforeLast('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it.length <= 12 }?.uppercase()
-        val facts = (listOfNotNull(system) + factsOf(svc, rom)).distinct()
+        val facts = if (svc.prefs.companionFacts) (listOfNotNull(system) + factsOf(svc, rom)).distinct() else emptyList()
         val played = CocoonSync.playedMinutes(pkg)?.takeIf { it > 0 && svc.prefs.cocoonShowTime }
         fun playedText(m: Int) = if (m < 60) t("Gespielt: $m Min.", "Played: $m min") else t("Gespielt: ${m / 60} Std. ${m % 60} Min.", "Played: ${m / 60} h ${m % 60} min")
         // the size of the screen the companion lies on (not the main screen's: the Thor's lower one is 1240 wide)
@@ -761,12 +761,13 @@ object CocoonArt {
             if (h > availH) { h = availH.toFloat(); w = h * ratio }
             pic.scaleType = ImageView.ScaleType.FIT_XY
             pic.setPadding(0, 0, 0, 0)
-            body.addView(pic, android.widget.LinearLayout.LayoutParams(w.toInt(), h.toInt()))
+            // name (and facts) above the picture (Michel 15.12.)
             val line = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
             line.addView(label(title, 20f, pal.onSurface, true))
             if (facts.isNotEmpty()) line.addView(label(facts.joinToString(" · "), 12.5f, onGround).apply { setPadding(svc.dp(14), 0, 0, 0) },
                 android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            body.addView(line, android.widget.LinearLayout.LayoutParams(w.toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = svc.dp(12) })
+            body.addView(line, android.widget.LinearLayout.LayoutParams(w.toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = svc.dp(12) })
+            body.addView(pic, android.widget.LinearLayout.LayoutParams(w.toInt(), h.toInt()))
             played?.let { body.addView(label(playedText(it), 13f, onGround), android.widget.LinearLayout.LayoutParams(w.toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = svc.dp(6) }) }
         } else if (side) {
             // picture left, the facts right of it
@@ -907,6 +908,11 @@ object CocoonArt {
         // the sixth: the lower screen off (its light) – a touch on it wakes it (Michel 15.12.); on the top screen just black
         val lower = display != android.view.Display.DEFAULT_DISPLAY
         bar.addView(button(CompanionIcons.Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
+        // the symbols shown, in the order chosen in Hugminn's settings
+        btns.forEachIndexed { i, b -> b.view.tag = CompanionIcons.keys.getOrNull(i) }
+        val byKey = btns.associateBy { it.view.tag as? String }
+        bar.removeAllViews(); btns.clear()
+        CompanionIcons.order(svc.prefs).forEach { k -> byKey[k]?.let { btns += it; bar.addView(it.view, blp()) } }
         if (tiles) {
             // two rows of three
             val items = (0 until bar.childCount).map { bar.getChildAt(it) }
@@ -958,6 +964,8 @@ object CocoonArt {
             val next = ks[(ks.indexOf(Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") + 1) % ks.size]
             Device.setSys("screen_focus_lock", next) { svc.ui.post { redraw() } }
         })
+        panel.addView(option(t("Infos", "Facts"), t("System, Publisher, Genre beim Namen", "System, publisher, genre next to the name"),
+            { if (svc.prefs.companionFacts) tr("An") else tr("Aus") }) { svc.prefs.companionFacts = !svc.prefs.companionFacts; redraw() })
         panel.addView(option(t("Symbole", "Symbols"), t("Eine Reihe mit sechs, oder zwei Reihen Kacheln wie im Control Center", "One row of six, or two rows of tiles like the Control Center's"),
             { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; redraw() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
@@ -990,7 +998,7 @@ object CocoonArt {
         // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back
         // (B with nothing open hands the controller back to the game)
         val targets = btns.map { it.view }
-        var sel = 1
+        var sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
         var panelSel = 0
         var focused = false
         // the choice coloured only after the D-pad or the stick was used here (not after a touch)
@@ -999,7 +1007,7 @@ object CocoonArt {
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
             // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
-            val openAt = when (open) { "info" -> 0; "keys" -> 2; "set" -> 3; else -> -1 }
+            val openAt = if (open.isEmpty()) -1 else btns.indexOfFirst { it.view.tag == open }
             btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, i == openAt || (keyed && focused && openAt < 0 && i == sel)) }
             // the settings' rows (the first child is the heading)
             for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)

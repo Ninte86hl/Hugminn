@@ -1158,6 +1158,10 @@ class MainActivity : Activity() {
                 { when (prefs.companionButton) { 1 -> t("Launcher", "Launcher"); 2 -> t("Apps", "Apps"); else -> t("Automatisch", "Automatic") } }) {
                 prefs.companionButton = cycle(listOf(0, 1, 2), prefs.companionButton); redrawCompanion()
             }
+            row(cp, t("Infos beim Namen", "Facts by the name"), t("System, Publisher und Genre neben dem Spielnamen im Begleiter.", "System, publisher and genre next to the game's name in the companion."),
+                { if (prefs.companionFacts) tr("An") else tr("Aus") }) { prefs.companionFacts = !prefs.companionFacts; redrawCompanion() }
+            row(cp, t("Symbole auswählen und anordnen", "Choose and order the symbols"), t("Welche Symbole der Begleiter zeigt und in welcher Reihenfolge. Die Einstellungen bleiben immer dabei.", "Which symbols the companion shows, and in which order. The settings always stay."),
+                { "${CompanionIcons.order(prefs).size} / 6" }) { editSymbols { redrawCompanion() } }
             row(cp, t("Symbole", "Symbols"), t("Eine Reihe mit sechs runden bzw. abgerundeten Symbolen, oder zwei Reihen Kacheln wie im Control Center.", "One row of six round or rounded symbols, or two rows of tiles like the Control Center's."),
                 { if (prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { prefs.companionTiles = !prefs.companionTiles; redrawCompanion() }
             row(cp, t("Spiel pausieren", "Pause the game"),
@@ -1874,6 +1878,33 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     /** Lets the user pick a picture for the background (copied in, see [Backdrop.importImage]). */
+    /** The companion's symbols: on/off and order (▲ ▼), the settings always on. */
+    private fun editSymbols(done: () -> Unit) {
+        val on = prefs.companionSymbols.split(',').map { it.trim() }.filter { it in CompanionIcons.keys }.distinct().toMutableList()
+        val all = (on + CompanionIcons.keys.filter { it !in on }).toMutableList()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(8), d(12), d(8)) }
+        fun render() {
+            list.removeAllViews()
+            all.forEachIndexed { i, k ->
+                list.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(android.widget.CheckBox(this@MainActivity).apply {
+                        isChecked = k in on || k == "set"; isEnabled = k != "set"
+                        setOnCheckedChangeListener { _, c -> if (c) on += k else on -= k }
+                    })
+                    addView(text(CompanionIcons.keyName(this@MainActivity, k), 15f, pal.onSurface), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(Button(this@MainActivity).apply { text = "▲"; isEnabled = i > 0; setOnClickListener { all.add(i - 1, all.removeAt(i)); render() } }, LinearLayout.LayoutParams(d(48), d(44)))
+                    addView(Button(this@MainActivity).apply { text = "▼"; isEnabled = i < all.size - 1; setOnClickListener { all.add(i + 1, all.removeAt(i)); render() } }, LinearLayout.LayoutParams(d(48), d(44)))
+                })
+            }
+        }
+        render()
+        android.app.AlertDialog.Builder(this).setTitle(t("Symbole im Begleiter", "Companion symbols")).setView(list)
+            .setPositiveButton("OK") { _, _ -> prefs.companionSymbols = all.filter { it in on || it == "set" }.joinToString(","); afterChange.forEach { it() }; done() }
+            .setNeutralButton(t("Zurücksetzen", "Reset")) { _, _ -> prefs.companionSymbols = CompanionIcons.keys.joinToString(","); afterChange.forEach { it() }; done() }
+            .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
+    }
+
     private fun pickBackdrop() {
         runCatching {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_BACKDROP)

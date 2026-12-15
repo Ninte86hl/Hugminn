@@ -258,6 +258,16 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("companionLightOff", false)
         set(v) = p.edit().putBoolean("companionLightOff", v).apply()
 
+    /** The companion's symbols shown, in order (info, apps, keys, set, extra, dark). */
+    var companionSymbols: String
+        get() = p.getString("companionSymbols", "info,apps,keys,set,extra,dark") ?: "info,apps,keys,set,extra,dark"
+        set(v) = p.edit().putString("companionSymbols", v).apply()
+
+    /** System · publisher · genre next to the game's name in the companion. */
+    var companionFacts: Boolean
+        get() = p.getBoolean("companionFacts", true)
+        set(v) = p.edit().putBoolean("companionFacts", v).apply()
+
     /** The companion's symbols as two rows of tiles (like the Control Center's) instead of one row of six. */
     var companionTiles: Boolean
         get() = p.getBoolean("companionTiles", false)
