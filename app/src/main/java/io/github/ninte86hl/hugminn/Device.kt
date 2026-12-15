@@ -171,19 +171,21 @@ object Device {
      */
     fun setPerf(value: String, keepFan: Boolean = true, then: () -> Unit) {
         val fanBefore = if (keepFan) app?.let { sys(it, "fan_mode") } else null
-        Root.run(
+        // the automatic curve: its fan right back in the same go, so the fan doesn't spin up in between
+        val hold = if (keepFan) FanCurve.holdLine() else null
+        Root.run(*listOfNotNull(
             Root.putSetting("system", "performance_mode", value),
             "setprop persist.vendor.debug.mode ${if (value == "0") 0 else 1}",
-            then = then,
-        )
+            hold, hold?.let { "sleep 0.15; $it; sleep 0.3; $it" },
+        ).toTypedArray(), then = then)
         if (fanBefore == null) return
         Thread {
             runCatching {
-                for (i in 0 until 6) {
-                    Thread.sleep(250)
+                for (i in 0 until 15) {
+                    Thread.sleep(100)
                     val now = app?.let { sys(it, "fan_mode") } ?: return@runCatching
                     if (now != fanBefore) {
-                        Root.exec(Root.putSetting("system", "fan_mode", fanBefore))
+                        Root.exec(FanCurve.holdLine() ?: Root.putSetting("system", "fan_mode", fanBefore))
                         Glyphs.note("lüfter: Leistungsprofil $value hat das Lüfterprofil auf $now gestellt – zurück auf $fanBefore")
                         return@runCatching
                     }

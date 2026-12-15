@@ -276,6 +276,17 @@ object FanCurve {
 
     fun isRunning() = running
 
+    /**
+     * Shell lines that put the automatic curve's fan back at once (custom mode, its current duty) – for right
+     * after something the firmware answers by switching the fan (a performance profile change). Null when the
+     * curve doesn't run.
+     */
+    fun holdLine(): String? {
+        if (!running || currentPct < 0) return null
+        val period = if (periodCache > 0) periodCache else NO_PERIOD
+        return "settings put system fan_mode 6; echo ${period * currentPct / 100} > $DUTY"
+    }
+
     private fun cpuTemp(): Float {
         var max = 0f
         File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") }?.forEach { z ->
