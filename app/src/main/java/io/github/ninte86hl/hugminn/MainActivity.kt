@@ -839,6 +839,23 @@ class MainActivity : Activity() {
             EmuTest.arm()
             Toast.makeText(this, t("Starte jetzt nacheinander Spiele in den Emulatoren – jeder wird einmal getestet, 5 Sekunden nach Spielbeginn (30 Minuten lang). Bitte währenddessen nichts drücken.", "Now start games in your emulators one after another – each is tested once, 5 s into the game (for 30 minutes). Please press nothing meanwhile."), Toast.LENGTH_LONG).show()
         }
+        if (dbg != null) link(dbg, t("Lüfter neu messen", "Measure the fan again"),
+            t("Stellt Retroids Lüfter für ein paar Sekunden auf volle Drehzahl und liest ab, was das für dieses Gerät heißt. Danach ist alles wie vorher; das Ergebnis steht im Protokoll.",
+                "Runs Retroid's fan at full speed for a few seconds and reads what that means on this device. Everything is as before afterwards; the result is in the report."),
+            value = t("Messen", "Measure")) {
+            val own = prefs.fanCustom && FanCurve.isRunning()
+            Toast.makeText(this, t("Lüfter wird gemessen – kurz laut, dauert ein paar Sekunden.", "Measuring the fan – loud for a moment, takes a few seconds."), Toast.LENGTH_SHORT).show()
+            Thread {
+                if (own) FanCurve.stop(restoreSmart = false)
+                FanCurve.measure(this, force = true) { full ->
+                    if (own && FanCurve.available()) HugminnService.instance?.let { FanCurve.start(it) }
+                    runOnUiThread {
+                        Toast.makeText(this, if (full != null) t("Volle Drehzahl: $full – steht im Protokoll", "Full speed: $full – in the report")
+                            else t("Messung ging nicht – siehe Protokoll", "Measuring didn't work – see the report"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
         link(hk, t("Emulatoren & Launcher erkennen", "Find emulators & launchers"),
             t("Sucht installierte Emulatoren und Spiele-Launcher und übernimmt die Tastenkürzel aus allen Emulatoren, die Hugminn lesen kann.",
                 "Looks for installed emulators and game launchers and takes the shortcuts over from every emulator Hugminn can read."),
