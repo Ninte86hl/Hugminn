@@ -272,10 +272,11 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
 
     /** Emulators whose game change goes through Hugminn (question, close, start anew): Dolphin for now. */
     fun bridged(pkg: String) = pkg.startsWith("org.dolphinemu") || pkg.contains("azahar") || pkg.startsWith("org.citra") ||
-        pkg.startsWith("me.magnum.melon")
+        pkg.startsWith("me.magnum.melon") || pkg.startsWith("org.mupen64plusae")
 
     /** Their screens a launcher starts: Dolphin/Azahar MainActivity → EmulationActivity, melonDS DefaultIcon (alias) → EmulatorActivity. */
-    private val bridgedEntry = Regex("^(MainActivity|EmulationActivity|DefaultIcon|EmulatorActivity)$")
+    // (M64Plus AE: launchers start SplashActivity, it goes on to GalleryActivity and GameActivity)
+    private val bridgedEntry = Regex("^(MainActivity|EmulationActivity|DefaultIcon|EmulatorActivity|SplashActivity|GalleryActivity|GameActivity)$")
 
     private fun pidsOf(pkg: String): List<String> =
         File("/proc").list()?.filter { it.all(Char::isDigit) }?.filter { p ->
