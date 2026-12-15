@@ -19,32 +19,72 @@ import android.widget.TextView
  * Pixel. Only the chosen one is filled with the accent and gets a ring; the others plain on the tile colour.
  */
 object CompanionIcons {
-    enum class Glyph { INFO, APPS, HOME, PAD, GEAR, MENU, SHOT, LAST, SWITCHER, MOON }
+    enum class Glyph { INFO, APPS, HOME, PAD, GEAR, MENU, SHOT, LAST, SWITCHER, MOON, PLUS, CC, SAVE, LOAD, FAST, REWIND, PAUSE, RESET }
 
-    /** The six symbols (keys as stored in the order setting) and their names. */
-    val keys = listOf("info", "apps", "keys", "set", "extra", "dark")
-    fun keyName(ctx: android.content.Context, k: String): String = when (k) {
-        "info" -> t("Spielinfo", "Game info"); "apps" -> t("Apps / Launcher", "Apps / Launcher"); "keys" -> t("Tasten", "Buttons")
-        "set" -> t("Einstellungen", "Settings"); "extra" -> t("Fünftes Symbol", "Fifth symbol") + " (" + extraName(ctx, Prefs(ctx).companionExtra) + ")"
-        else -> t("Unterer Bildschirm aus", "Lower screen off")
+    /**
+     * The companion's six places (Michel 15.12.): each empty ("") or holding a symbol – Hugminn's own ("info", "apps",
+     * "keys", "set", "dark", "cc", "switcher", "last", "shot"), the emulator's menu ("menu"), an emulator shortcut
+     * ("hk:SAVE" …) or an app ("app:<package>"). Stored as one line, "|" between the places.
+     */
+    const val PLACES = 6
+    fun slots(prefs: Prefs): MutableList<String> {
+        val raw = prefs.companionSlots ?: run {
+            // first time: from the earlier order and fifth symbol
+            val extra = prefs.companionExtra
+            prefs.companionSymbols.split(',').map { it.trim() }.map { if (it == "extra") extra else it }.joinToString("|")
+        }
+        val l = raw.split('|').map { it.trim() }.take(PLACES).toMutableList()
+        while (l.size < PLACES) l += ""
+        return l
     }
-    /** The symbols shown, in order; the settings are always there (else the companion could not be set up any more). */
-    fun order(prefs: Prefs): List<String> {
-        val o = prefs.companionSymbols.split(',').map { it.trim() }.filter { it in keys }.distinct().toMutableList()
-        if ("set" !in o) o += "set"
-        return o
+    fun saveSlots(prefs: Prefs, l: List<String>) { prefs.companionSlots = l.take(PLACES).joinToString("|") }
+    val defaults = listOf("info", "apps", "keys", "set", "menu", "dark")
+
+    class Look(val glyph: Glyph?, val name: String, val icon: Drawable?)
+    fun look(ctx: android.content.Context, spec: String, appsList: Boolean = true, lower: Boolean = true): Look {
+        val pm = ctx.packageManager
+        return when {
+            spec == "info" -> Look(Glyph.INFO, t("Spielinfo", "Game info"), null)
+            spec == "apps" -> if (appsList) Look(Glyph.APPS, t("Apps", "Apps"), null) else Look(Glyph.HOME, t("Launcher", "Launcher"), null)
+            spec == "keys" -> Look(Glyph.PAD, t("Tasten", "Buttons"), null)
+            spec == "set" -> Look(Glyph.GEAR, t("Einstellungen", "Settings"), null)
+            spec == "dark" -> Look(Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), null)
+            spec == "cc" -> Look(Glyph.CC, t("Control Center", "Control Center"), null)
+            spec == "switcher" -> Look(Glyph.SWITCHER, t("Switcher", "Switcher"), null)
+            spec == "last" -> Look(Glyph.LAST, t("Letzte App", "Last app"), null)
+            spec == "shot" -> Look(Glyph.SHOT, t("Bildschirmfoto", "Screenshot"), null)
+            spec == "menu" -> Look(Glyph.MENU, t("Emulator-Menü", "Emulator menu"), null)
+            spec.startsWith("hk:") -> {
+                val a = runCatching { Hotkeys.Act.valueOf(spec.removePrefix("hk:")) }.getOrNull()
+                Look(when (a) {
+                    Hotkeys.Act.SAVE -> Glyph.SAVE; Hotkeys.Act.LOAD -> Glyph.LOAD; Hotkeys.Act.FAST, Hotkeys.Act.SPEED_UP -> Glyph.FAST
+                    Hotkeys.Act.REWIND, Hotkeys.Act.SPEED_DOWN -> Glyph.REWIND; Hotkeys.Act.PAUSE -> Glyph.PAUSE; Hotkeys.Act.RESET -> Glyph.RESET
+                    Hotkeys.Act.SWAP -> Glyph.LAST; Hotkeys.Act.MENU -> Glyph.MENU; else -> Glyph.PAD
+                }, a?.label ?: spec, null)
+            }
+            spec.startsWith("app:") -> spec.removePrefix("app:").let { p ->
+                Look(null, runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p), runCatching { pm.getApplicationIcon(p) }.getOrNull())
+            }
+            else -> Look(Glyph.PLUS, t("Leer", "Empty"), null)
+        }
     }
 
-    /** The fifth symbol: what it does ("menu", "shot", "last", "switcher" or "app:<package>"). */
-    val extras = listOf("menu", "shot", "last", "switcher", "app")
-    fun extraName(ctx: android.content.Context, v: String): String = when {
-        v == "shot" -> t("Bildschirmfoto", "Screenshot")
-        v == "last" -> t("Letzte App", "Last app")
-        v == "switcher" -> t("Switcher", "Switcher")
-        v.startsWith("app:") -> v.removePrefix("app:").let { p -> runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) }
-        else -> t("Emulator-Menü", "Emulator menu")
+    class Choice(val spec: String, val name: String, val group: String)
+    /** Everything that can go on a place (apps come from their own list). */
+    fun choices(ctx: android.content.Context): List<Choice> {
+        val hug = t("Hugminn", "Hugminn")
+        val emu = t("Emulator · Tastenkürzel", "Emulator · shortcut")
+        return listOf("info", "apps", "keys", "set", "dark", "cc", "switcher", "last", "shot").map { Choice(it, look(ctx, it).name, hug) } +
+            Choice("menu", look(ctx, "menu").name, t("Emulator · Zurück im Spiel", "Emulator · Back in the game")) +
+            listOf(Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.SLOT, Hotkeys.Act.FAST, Hotkeys.Act.REWIND, Hotkeys.Act.PAUSE,
+                Hotkeys.Act.RESET, Hotkeys.Act.FPS, Hotkeys.Act.SWAP, Hotkeys.Act.LAYOUT).map { Choice("hk:${it.name}", it.label, emu) }
     }
-    fun extraGlyph(v: String) = when (v) { "shot" -> Glyph.SHOT; "last" -> Glyph.LAST; "switcher" -> Glyph.SWITCHER; else -> Glyph.MENU }
+    /** Apps with a launcher entry, by name. */
+    fun apps(ctx: android.content.Context): List<Pair<String, String>> {
+        val main = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        return ctx.packageManager.queryIntentActivities(main, 0).map { it.activityInfo.packageName to it.loadLabel(ctx.packageManager).toString() }
+            .distinctBy { it.first }.filter { it.first != ctx.packageName }.sortedBy { it.second.lowercase() }
+    }
 
     /** How the symbols are drawn in each style. */
     enum class Ink { FILLED, DUO, OUTLINE, PIXEL, DOTS }
@@ -58,10 +98,10 @@ object CompanionIcons {
 
     fun round(svc: HugminnService) = svc.prefs.uiStyle == UiStyle.MODERN || svc.prefs.uiStyle == UiStyle.DOTS
 
-    class Btn(val view: LinearLayout, val outer: FrameLayout, val disc: FrameLayout, val label: TextView, val glyph: GlyphDrawable?, val tile: Boolean = false)
+    class Btn(val view: LinearLayout, val outer: FrameLayout, val disc: FrameLayout, val label: TextView, val glyph: GlyphDrawable?, val tile: Boolean = false, val empty: Boolean = false)
 
     /** The other look: a tile like the Control Center's (symbol left, word right), three to a row in two rows. */
-    fun tileButton(svc: HugminnService, pal: Palette, glyph: Glyph?, app: Drawable?, text: String, act: () -> Unit): Btn {
+    fun tileButton(svc: HugminnService, pal: Palette, glyph: Glyph?, app: Drawable?, text: String, empty: Boolean = false, act: () -> Unit): Btn {
         val pixel = Look.pixel(svc)
         val g = glyph?.let { GlyphDrawable(it, pal.onSurface, pal.tile, inkOf(svc)) }
         val icon = FrameLayout(svc).apply {
@@ -83,7 +123,7 @@ object CompanionIcons {
             isClickable = true
             setOnClickListener { act() }
         }
-        return Btn(view, icon, icon, label, g, tile = true).also { mark(svc, pal, it, false) }
+        return Btn(view, icon, icon, label, g, tile = true, empty = empty).also { mark(svc, pal, it, false) }
     }
 
     /** A word never broken in two: the text gets smaller until its longest word fits the width. */
@@ -103,7 +143,7 @@ object CompanionIcons {
     }
 
     /** One symbol: [discDp] the disc's size; [app] an app's own icon instead of a drawn symbol. */
-    fun button(svc: HugminnService, pal: Palette, glyph: Glyph?, app: Drawable?, text: String, discDp: Int, act: () -> Unit): Btn {
+    fun button(svc: HugminnService, pal: Palette, glyph: Glyph?, app: Drawable?, text: String, discDp: Int, empty: Boolean = false, act: () -> Unit): Btn {
         val pixel = Look.pixel(svc)
         val ringGap = svc.dp(5)
         val disc = svc.dp(discDp)
@@ -131,12 +171,26 @@ object CompanionIcons {
             isClickable = true
             setOnClickListener { act() }
         }
-        return Btn(view, outer, discView, label, g).also { mark(svc, pal, it, false) }
+        return Btn(view, outer, discView, label, g, empty = empty).also { mark(svc, pal, it, false) }
     }
 
-    fun mark(svc: HugminnService, pal: Palette, b: Btn, on: Boolean) {
+    /** A dashed outline, no fill: an empty place while editing. */
+    private fun dashed(svc: HugminnService, pal: Palette, r: Float) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = r; setColor(0); setStroke(svc.dp(2), pal.onSurfaceVariant, svc.dp(6).toFloat(), svc.dp(4).toFloat())
+    }
+
+    fun mark(svc: HugminnService, pal: Palette, b: Btn, on: Boolean, grabbed: Boolean = false) {
         val pixel = Look.pixel(svc)
         val acc = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
+        // picked up to be moved: a little bigger
+        b.view.animate().scaleX(if (grabbed) 1.08f else 1f).scaleY(if (grabbed) 1.08f else 1f).setDuration(120).start()
+        if (b.empty && !on) {
+            if (b.tile) b.view.background = dashed(svc, pal, svc.dp(18).toFloat())
+            else { val d = b.disc.layoutParams?.width?.takeIf { it > 0 } ?: svc.dp(56); b.disc.background = dashed(svc, pal, if (round(svc)) d / 2f else d * 0.28f); b.outer.foreground = null }
+            b.glyph?.set(pal.onSurfaceVariant, 0)
+            b.label.setTextColor(pal.onSurfaceVariant)
+            return
+        }
         if (b.tile) {
             // like a Control Center tile: switched on = filled with the accent
             b.view.background = Look.shape(svc, pixel, if (on) acc else pal.tile, svc.dp(18).toFloat(), if (on) 0 else svc.dp(1), if (on) 0 else (if (pal.tileEdge != 0) pal.tileEdge else pal.outline))
@@ -252,6 +306,30 @@ object CompanionIcons {
                     val m = Path().apply { addCircle(12f, 12f, 9f, Path.Direction.CW) }
                     m.op(Path().apply { addCircle(16.2f, 8.2f, 7.6f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
                     c.drawPath(m, fill)
+                }
+                Glyph.PLUS -> { rr(10.6f, 4f, 13.4f, 20f, 1.4f); rr(4f, 10.6f, 20f, 13.4f, 1.4f) }
+                Glyph.CC -> {
+                    rr(3f, 6.4f, 21f, 8.6f, 1.1f); c.drawCircle(15.5f, 7.5f, 3f, fill)
+                    rr(3f, 15.4f, 21f, 17.6f, 1.1f); c.drawCircle(8.5f, 16.5f, 3f, fill)
+                }
+                Glyph.SAVE, Glyph.LOAD -> {
+                    line.strokeWidth = 2.6f
+                    c.drawLine(12f, 3f, 12f, 14f, line)
+                    if (g == Glyph.SAVE) { c.drawLine(7f, 9.5f, 12f, 14.5f, line); c.drawLine(17f, 9.5f, 12f, 14.5f, line) }
+                    else { c.drawLine(7f, 7.5f, 12f, 2.5f, line); c.drawLine(17f, 7.5f, 12f, 2.5f, line) }
+                    rr(3f, 17.5f, 21f, 21f, 1.5f)
+                }
+                Glyph.FAST, Glyph.REWIND -> {
+                    val p = Path()
+                    if (g == Glyph.FAST) { p.moveTo(2.5f, 5f); p.lineTo(12f, 12f); p.lineTo(2.5f, 19f); p.close(); p.moveTo(12f, 5f); p.lineTo(21.5f, 12f); p.lineTo(12f, 19f); p.close() }
+                    else { p.moveTo(21.5f, 5f); p.lineTo(12f, 12f); p.lineTo(21.5f, 19f); p.close(); p.moveTo(12f, 5f); p.lineTo(2.5f, 12f); p.lineTo(12f, 19f); p.close() }
+                    c.drawPath(p, fill)
+                }
+                Glyph.PAUSE -> { rr(5.5f, 4f, 10f, 20f, 1.5f); rr(14f, 4f, 18.5f, 20f, 1.5f) }
+                Glyph.RESET -> {
+                    line.strokeWidth = 2.6f
+                    c.drawArc(RectF(4f, 4f, 20f, 20f), -50f, 290f, false, line)
+                    c.drawPath(Path().apply { moveTo(13.6f, 1.8f); lineTo(20.6f, 4.4f); lineTo(15.4f, 9.6f); close() }, fill)
                 }
                 Glyph.SWITCHER -> {
                     line.strokeWidth = 2f; rr(2.5f, 6f, 13.5f, 18f, 2.5f, line)

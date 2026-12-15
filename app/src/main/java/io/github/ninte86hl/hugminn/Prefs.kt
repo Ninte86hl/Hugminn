@@ -258,6 +258,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("companionLightOff", false)
         set(v) = p.edit().putBoolean("companionLightOff", v).apply()
 
+    /** The companion's six places ("|" between them, "" = empty); null until first set (then made from the earlier settings). */
+    var companionSlots: String?
+        get() = p.getString("companionSlots", null)
+        set(v) = p.edit().putString("companionSlots", v).apply()
+
     /** The companion's symbols shown, in order (info, apps, keys, set, extra, dark). */
     var companionSymbols: String
         get() = p.getString("companionSymbols", "info,apps,keys,set,extra,dark") ?: "info,apps,keys,set,extra,dark"

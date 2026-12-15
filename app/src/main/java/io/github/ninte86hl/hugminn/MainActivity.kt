@@ -1160,8 +1160,8 @@ class MainActivity : Activity() {
             }
             row(cp, t("Infos beim Namen", "Facts by the name"), t("System, Publisher und Genre neben dem Spielnamen im Begleiter.", "System, publisher and genre next to the game's name in the companion."),
                 { if (prefs.companionFacts) tr("An") else tr("Aus") }) { prefs.companionFacts = !prefs.companionFacts; redrawCompanion() }
-            row(cp, t("Symbole auswählen und anordnen", "Choose and order the symbols"), t("Welche Symbole der Begleiter zeigt und in welcher Reihenfolge. Die Einstellungen bleiben immer dabei.", "Which symbols the companion shows, and in which order. The settings always stay."),
-                { "${CompanionIcons.order(prefs).size} / 6" }) { editSymbols { redrawCompanion() } }
+            row(cp, t("Plätze im Begleiter", "Companion places"), t("Sechs Plätze: Hugminns Symbole, Emulator-Kürzel oder Apps – oder leer. Am Gerät: Nord im Begleiter.", "Six places: Hugminn's symbols, emulator shortcuts or apps – or empty. On the device: north in the companion."),
+                { "${CompanionIcons.slots(prefs).count { it.isNotEmpty() }} / ${CompanionIcons.PLACES}" }) { editSlots { redrawCompanion() } }
             row(cp, t("Symbole", "Symbols"), t("Eine Reihe mit sechs runden bzw. abgerundeten Symbolen, oder zwei Reihen Kacheln wie im Control Center.", "One row of six round or rounded symbols, or two rows of tiles like the Control Center's."),
                 { if (prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { prefs.companionTiles = !prefs.companionTiles; redrawCompanion() }
             row(cp, t("Spiel pausieren", "Pause the game"),
@@ -1171,25 +1171,6 @@ class MainActivity : Activity() {
                 t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. Select wechselt auch in der Frage.",
                     "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. Select switches in the question too."),
                 { if (prefs.changeView == "spotlight") "Spotlight" else "Showcase" }) { prefs.changeView = if (prefs.changeView == "spotlight") "showcase" else "spotlight" }
-            // the fifth symbol of the companion: an action or an app of one's own
-            row(cp, t("Fünftes Symbol", "Fifth symbol"),
-                t("Das Symbol rechts im Begleiter: Emulator-Menü (Zurück im Spiel), Bildschirmfoto, letzte App, Switcher oder eine App deiner Wahl.",
-                    "The symbol on the right of the companion: emulator menu (Back in the game), screenshot, last app, switcher or an app of your choice."),
-                { CompanionIcons.extraName(this, prefs.companionExtra) }) {
-                val cur = if (prefs.companionExtra.startsWith("app:")) "app" else prefs.companionExtra
-                val next = CompanionIcons.extras[(CompanionIcons.extras.indexOf(cur) + 1) % CompanionIcons.extras.size]
-                if (next != "app") { prefs.companionExtra = next; redrawCompanion() }
-                else {
-                    // every app with a launcher entry, by name
-                    val main = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-                    val apps = packageManager.queryIntentActivities(main, 0).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
-                        .distinctBy { it.first }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }
-                    android.app.AlertDialog.Builder(this).setTitle(t("App für das fünfte Symbol", "App for the fifth symbol"))
-                        .setItems(apps.map { it.second }.toTypedArray()) { _, w -> prefs.companionExtra = "app:${apps[w].first}"; redrawCompanion(); afterChange.forEach { it() } }
-                        .setNegativeButton(t("Abbrechen", "Cancel")) { _, _ -> prefs.companionExtra = "menu"; redrawCompanion(); afterChange.forEach { it() } }
-                        .show()
-                }
-            }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),
@@ -1878,30 +1859,44 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     /** Lets the user pick a picture for the background (copied in, see [Backdrop.importImage]). */
-    /** The companion's symbols: on/off and order (▲ ▼), the settings always on. */
-    private fun editSymbols(done: () -> Unit) {
-        val on = prefs.companionSymbols.split(',').map { it.trim() }.filter { it in CompanionIcons.keys }.distinct().toMutableList()
-        val all = (on + CompanionIcons.keys.filter { it !in on }).toMutableList()
+    /** The companion's six places: what is on each (tap), and the order (▲ ▼). */
+    private fun editSlots(done: () -> Unit) {
+        val slots = CompanionIcons.slots(prefs)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(20), d(8), d(12), d(8)) }
-        fun render() {
+        lateinit var render: () -> Unit
+        fun pick(i: Int) {
+            val ch = CompanionIcons.choices(this)
+            val names = ch.map { "${it.name}  ·  ${it.group}" } + t("App …", "App …") + t("Leer", "Empty")
+            android.app.AlertDialog.Builder(this).setTitle(t("Platz ${i + 1}", "Place ${i + 1}")).setItems(names.toTypedArray()) { _, w ->
+                when {
+                    w < ch.size -> { slots[i] = ch[w].spec; render() }
+                    w == ch.size -> {
+                        val apps = CompanionIcons.apps(this)
+                        android.app.AlertDialog.Builder(this).setTitle(t("App für Platz ${i + 1}", "App for place ${i + 1}"))
+                            .setItems(apps.map { it.second }.toTypedArray()) { _, a -> slots[i] = "app:${apps[a].first}"; render() }.show()
+                    }
+                    else -> { slots[i] = ""; render() }
+                }
+            }.show()
+        }
+        render = {
             list.removeAllViews()
-            all.forEachIndexed { i, k ->
+            slots.forEachIndexed { i, spec ->
                 list.addView(LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(android.widget.CheckBox(this@MainActivity).apply {
-                        isChecked = k in on || k == "set"; isEnabled = k != "set"
-                        setOnCheckedChangeListener { _, c -> if (c) on += k else on -= k }
-                    })
-                    addView(text(CompanionIcons.keyName(this@MainActivity, k), 15f, pal.onSurface), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(Button(this@MainActivity).apply { text = "▲"; isEnabled = i > 0; setOnClickListener { all.add(i - 1, all.removeAt(i)); render() } }, LinearLayout.LayoutParams(d(48), d(44)))
-                    addView(Button(this@MainActivity).apply { text = "▼"; isEnabled = i < all.size - 1; setOnClickListener { all.add(i + 1, all.removeAt(i)); render() } }, LinearLayout.LayoutParams(d(48), d(44)))
+                    addView(text("${i + 1}", 14f, pal.onSurfaceVariant).apply { setPadding(0, 0, d(10), 0) })
+                    addView(text(if (spec.isEmpty()) t("— leer —", "— empty —") else CompanionIcons.look(this@MainActivity, spec).name, 15f, pal.onSurface).apply {
+                        setPadding(0, d(10), 0, d(10)); setOnClickListener { pick(i) }
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(Button(this@MainActivity).apply { text = "▲"; isEnabled = i > 0; setOnClickListener { val a = slots[i]; slots[i] = slots[i - 1]; slots[i - 1] = a; render() } }, LinearLayout.LayoutParams(d(48), d(44)))
+                    addView(Button(this@MainActivity).apply { text = "▼"; isEnabled = i < slots.size - 1; setOnClickListener { val a = slots[i]; slots[i] = slots[i + 1]; slots[i + 1] = a; render() } }, LinearLayout.LayoutParams(d(48), d(44)))
                 })
             }
         }
         render()
-        android.app.AlertDialog.Builder(this).setTitle(t("Symbole im Begleiter", "Companion symbols")).setView(list)
-            .setPositiveButton("OK") { _, _ -> prefs.companionSymbols = all.filter { it in on || it == "set" }.joinToString(","); afterChange.forEach { it() }; done() }
-            .setNeutralButton(t("Zurücksetzen", "Reset")) { _, _ -> prefs.companionSymbols = CompanionIcons.keys.joinToString(","); afterChange.forEach { it() }; done() }
+        android.app.AlertDialog.Builder(this).setTitle(t("Plätze im Begleiter", "Companion places")).setView(list)
+            .setPositiveButton("OK") { _, _ -> CompanionIcons.saveSlots(prefs, slots); afterChange.forEach { it() }; done() }
+            .setNeutralButton(t("Zurücksetzen", "Reset")) { _, _ -> CompanionIcons.saveSlots(prefs, CompanionIcons.defaults); afterChange.forEach { it() }; done() }
             .setNegativeButton(t("Abbrechen", "Cancel"), null).show()
     }
 

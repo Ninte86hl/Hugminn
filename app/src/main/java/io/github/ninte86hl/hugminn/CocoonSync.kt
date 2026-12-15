@@ -828,7 +828,7 @@ object CocoonArt {
             when (which) {
                 "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
                 "keys" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
-                "set" -> { panelBox.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+                "set", "pick" -> { panelBox.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
             }
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
@@ -836,20 +836,40 @@ object CocoonArt {
             addView(label(k, 12f, pal.onSurfaceVariant, lines = 2), android.widget.LinearLayout.LayoutParams(svc.dp(if (pixel || pal.dots) 200 else 170), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(label(v, 13f, pal.onSurface, true, lines = 2), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        // the row below: big symbols with a word (round or rounded by style) – tappable, and picked with the D-pad
-        // the discs on one line, whether a word below takes one line or two
+        // the six places below (Michel 15.12.): each empty or holding a symbol – Hugminn's own, an emulator shortcut or an app;
+        // a row of round/rounded symbols, or tiles in two rows. North (or a long touch) edits them, like the Control Center's grid
         val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val tileR = 999f
         val btns = mutableListOf<CompanionIcons.Btn>()
-        fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, keepDark: Boolean = false, act: (View) -> Unit): View {
-            lateinit var bt: CompanionIcons.Btn
-            val go = { act(bt.view); if (!keepDark) wake(svc) }
-            bt = if (tiles) CompanionIcons.tileButton(svc, pal, glyph, app, text) { go() } else CompanionIcons.button(svc, pal, glyph, app, text, discDp) { go() }
-            btns += bt
-            return bt.view
+        val btnSlot = mutableListOf<Int>()
+        var editing = false
+        var grabbed = false
+        var sel = 0
+        var panelSel = 0
+        var focused = false
+        // the choice coloured only after the D-pad or the stick was used here (not after a touch)
+        var keyed = false
+        fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
+            if (!on) null else rounded(0, r, svc.dp(3), c)
+        fun mark() {
+            // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
+            val openAt = if (open.isEmpty() || open == "pick") -1 else btns.indexOfFirst { it.view.tag == open }
+            val pickAt = if (open == "pick") sel else -1
+            btns.forEachIndexed { i, b ->
+                val chosen = (keyed || editing) && (focused || editing) && openAt < 0 && pickAt < 0 && i == sel
+                CompanionIcons.mark(svc, pal, b, i == openAt || i == pickAt || chosen, grabbed && i == sel)
+            }
+            // the sheet's rows (the first child is the heading)
+            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
+            if (panelBox.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
         }
-        fun blp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        bar.addView(button(CompanionIcons.Glyph.INFO, t("Spielinfo", "Game info")) {
+        // like the Home key: the launcher in its normal view (to start another app on this screen too)
+        val appsList = when (svc.prefs.companionButton) { 1 -> false; 2 -> true; else -> !svc.launcherHasLower() }
+        val lower = display != android.view.Display.DEFAULT_DISPLAY
+        var openPick: ((Int) -> Unit)? = null
+        var fillSettings: () -> Unit = {}
+        var buildBar: () -> Unit = {}
+        fun openInfo() {
             showSheet("info") {
                 infoBox.addView(label(title, 18f, pal.onSurface, true, lines = 2).apply { setPadding(0, 0, 0, svc.dp(6)) })
                 factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { infoBox.addView(row(t("Jahr · Publisher · Genre", "Year · Publisher · Genre"), it.joinToString(" · "))) }
@@ -859,11 +879,8 @@ object CocoonArt {
                     infoBox.addView(label(d, 14f, pal.onSurface, lines = 200).apply { setPadding(0, svc.dp(12), 0, 0); setLineSpacing(0f, 1.15f) })
                 }
             }
-        }, blp())
-        // like the Home key: the launcher in its normal view (to start another app on this screen too)
-        val appsList = when (svc.prefs.companionButton) { 1 -> false; 2 -> true; else -> !svc.launcherHasLower() }
-        bar.addView(button(if (appsList) CompanionIcons.Glyph.APPS else CompanionIcons.Glyph.HOME, if (appsList) t("Apps", "Apps") else t("Launcher", "Launcher")) { v -> launcherAct(svc, v, appsList) }, blp())
-        bar.addView(button(CompanionIcons.Glyph.PAD, t("Tasten", "Buttons")) {
+        }
+        fun openKeys() {
             // like the game info: a card over everything, each shortcut with its glyphs, its name and a word on what it does
             showSheet("keys") {
                 infoBox.addView(label(t("Tasten im Spiel", "In-game buttons"), 18f, pal.onSurface, true).apply { setPadding(0, 0, 0, svc.dp(8)) })
@@ -885,44 +902,87 @@ object CocoonArt {
                     infoBox.addView(row)
                 }
             }
-        }, blp())
-        bar.addView(button(CompanionIcons.Glyph.GEAR, t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
-        // the fifth: chosen in Hugminn's settings (emulator menu, screenshot, last app, switcher or an app)
-        val extra = svc.prefs.companionExtra
-        val extraApp = extra.removePrefix("app:").takeIf { extra.startsWith("app:") && it.isNotBlank() }
-        val extraIcon = extraApp?.let { p -> runCatching { svc.packageManager.getApplicationIcon(p) }.getOrNull() }
-        bar.addView(button(if (extraIcon != null) null else CompanionIcons.extraGlyph(extra), CompanionIcons.extraName(svc, extra), extraIcon) { v ->
+        }
+        /** What a place's symbol does. */
+        fun runSlot(spec: String, v: View) {
             when {
-                extraApp != null -> svc.packageManager.getLaunchIntentForPackage(extraApp)?.let { i ->
+                spec == "info" -> openInfo()
+                spec == "apps" -> launcherAct(svc, v, appsList)
+                spec == "keys" -> openKeys()
+                spec == "set" -> showSheet("set") { fillSettings() }
+                spec == "dark" -> { dimStep = 1; setDim(svc, 1) }
+                spec == "cc" -> svc.perform(Action.CONTROL_CENTER)
+                spec == "switcher" -> svc.perform(Action.SWITCHER)
+                spec == "last" -> svc.perform(Action.LAST_APP)
+                spec == "shot" -> svc.perform(Action.SCREENSHOT)
+                // the emulator's own menu: Back on the game's screen (RetroArch, Dolphin, DuckStation, M64Plus …)
+                spec == "menu" -> Thread { Displays.focusTo(gameDisplay); Thread.sleep(150); Root.exec("input -d $gameDisplay keyevent 4", 3_000); Glyphs.note("companion: Emulator-Menü (Zurück auf #$gameDisplay)") }.start()
+                spec.startsWith("app:") -> svc.packageManager.getLaunchIntentForPackage(spec.removePrefix("app:"))?.let { i ->
                     // on the companion's own screen
                     val opts = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(v.display?.displayId ?: display).toBundle()
                     runCatching { svc.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), opts) }.onFailure { svc.startApp(i) }
                 }
-                extra == "shot" -> svc.perform(Action.SCREENSHOT)
-                extra == "last" -> svc.perform(Action.LAST_APP)
-                extra == "switcher" -> svc.perform(Action.SWITCHER)
-                // the emulator's own menu: Back on the game's screen (RetroArch, Dolphin, DuckStation, M64Plus …)
-                else -> Thread { Displays.focusTo(gameDisplay); Thread.sleep(150); Root.exec("input -d $gameDisplay keyevent 4", 3_000); Glyphs.note("companion: Emulator-Menü (Zurück auf #$gameDisplay)") }.start()
-            }
-        }, blp())
-        // the sixth: the lower screen off (its light) – a touch on it wakes it (Michel 15.12.); on the top screen just black
-        val lower = display != android.view.Display.DEFAULT_DISPLAY
-        bar.addView(button(CompanionIcons.Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
-        // the symbols shown, in the order chosen in Hugminn's settings
-        btns.forEachIndexed { i, b -> b.view.tag = CompanionIcons.keys.getOrNull(i) }
-        val byKey = btns.associateBy { it.view.tag as? String }
-        bar.removeAllViews(); btns.clear()
-        CompanionIcons.order(svc.prefs).forEach { k -> byKey[k]?.let { btns += it; bar.addView(it.view, blp()) } }
-        if (tiles) {
-            // two rows of three
-            val items = (0 until bar.childCount).map { bar.getChildAt(it) }
-            bar.removeAllViews(); bar.orientation = android.widget.LinearLayout.VERTICAL
-            items.chunked(3).forEachIndexed { n, three ->
-                bar.addView(android.widget.LinearLayout(svc).apply {
-                    three.forEachIndexed { k, v -> addView(v, android.widget.LinearLayout.LayoutParams(0, svc.dp(56), 1f).apply { if (k > 0) marginStart = svc.dp(8) }) }
-                }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(56)).apply { if (n > 0) topMargin = svc.dp(8) })
+                spec.startsWith("hk:") -> {
+                    // the emulator's own shortcut, pressed on the game's screen (as set up in Hugminn's settings for this emulator)
+                    val act = runCatching { Hotkeys.Act.valueOf(spec.removePrefix("hk:")) }.getOrNull() ?: return
+                    val combo = Hotkeys.comboOf(svc, pkg, act)
+                    if (combo.isEmpty()) { Notice.show(svc, t("${act.label}: für ${Apps.label(svc, pkg)} nicht belegt", "${act.label}: not set for ${Apps.label(svc, pkg)}"), corner = true, display = display); return }
+                    Thread {
+                        Displays.focusTo(gameDisplay); Thread.sleep(150)
+                        if (RetroArch.pressCombo(svc, combo, gameDisplay, act.label)) svc.ui.post { runCatching { ShortcutFeedback.act(svc, pkg, act) } }
+                    }.start()
+                }
             }
         }
+        fun button(slot: Int, glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, keepDark: Boolean = false, empty: Boolean = false, act: (View) -> Unit): View {
+            lateinit var bt: CompanionIcons.Btn
+            val go = { act(bt.view); if (!keepDark) wake(svc) }
+            bt = if (tiles) CompanionIcons.tileButton(svc, pal, glyph, app, text, empty) { go() } else CompanionIcons.button(svc, pal, glyph, app, text, discDp, empty) { go() }
+            // a long touch: edit the places, this one chosen
+            bt.view.setOnLongClickListener { editing = true; grabbed = false; buildBar(); sel = btnSlot.indexOf(slot).coerceAtLeast(0); mark(); wake(svc); true }
+            btns += bt; btnSlot += slot
+            return bt.view
+        }
+        fun blp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        // while editing: what the buttons do, above the places
+        val editHint = label(t("Anpassen · A Symbol wählen · Nord verschieben · West leeren · B fertig", "Customise · A pick · North move · West clear · B done"), 12f, onGround).apply {
+            gravity = Gravity.CENTER; visibility = View.GONE
+        }
+        buildBar = {
+            bar.removeAllViews(); bar.orientation = android.widget.LinearLayout.HORIZONTAL; btns.clear(); btnSlot.clear()
+            val views = CompanionIcons.slots(svc.prefs).mapIndexed { i, spec ->
+                if (spec.isEmpty()) {
+                    // empty: a gap – while editing a dashed place with a plus
+                    if (editing) button(i, CompanionIcons.Glyph.PLUS, t("Leer", "Empty"), empty = true) { openPick?.invoke(i) } else View(svc)
+                } else {
+                    val lk = CompanionIcons.look(svc, spec, appsList, lower)
+                    button(i, lk.glyph, lk.name, lk.icon, keepDark = spec == "dark") { v -> if (editing) openPick?.invoke(i) else runSlot(spec, v) }.also { it.tag = spec }
+                }
+            }
+            if (tiles) {
+                // two rows of three
+                bar.orientation = android.widget.LinearLayout.VERTICAL
+                views.chunked(3).forEachIndexed { n, three ->
+                    bar.addView(android.widget.LinearLayout(svc).apply {
+                        three.forEachIndexed { k, v -> addView(v, android.widget.LinearLayout.LayoutParams(0, svc.dp(56), 1f).apply { if (k > 0) marginStart = svc.dp(8) }) }
+                    }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(56)).apply { if (n > 0) topMargin = svc.dp(8) })
+                }
+            } else views.forEach { bar.addView(it, blp()) }
+            sel = sel.coerceIn(0, (btns.size - 1).coerceAtLeast(0))
+            editHint.visibility = if (editing) View.VISIBLE else View.GONE
+            mark()
+        }
+        buildBar()
+        sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
+        root.addView(editHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = barSpace - svc.dp(4) })
+        // the header says how to customise (north), a touch on it does the same
+        head.addView(android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, svc.dp(14), 0)
+            addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_Y, 18))
+            addView(label(t("Anpassen", "Customise"), 12f, onGround).apply { setPadding(svc.dp(5), 0, 0, 0) })
+            isClickable = true
+            setOnClickListener { editing = !editing; grabbed = false; keyed = editing; buildBar(); wake(svc) }
+        }, 2)
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
@@ -970,14 +1030,35 @@ object CocoonArt {
             { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; redraw() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
             { if (svc.prefs.pauseOnFocus) tr("An") else tr("Aus") }) { svc.prefs.pauseOnFocus = !svc.prefs.pauseOnFocus })
-        panel.addView(option(t("Fünftes Symbol", "Fifth symbol"), t("Rechts in der Reihe – eine App wählst du in Hugminns Einstellungen", "On the right of the row – an app is picked in Hugminn's settings"),
-            { CompanionIcons.extraName(svc, svc.prefs.companionExtra) }) {
-            val list = CompanionIcons.extras.filter { it != "app" }
-            val cur = svc.prefs.companionExtra
-            svc.prefs.companionExtra = list[(list.indexOf(cur) + 1).coerceAtLeast(0) % list.size]; redraw()
-        })
         panel.addView(option(t("Spielwechsel-Frage", "Game-change question"), t("Showcase oder Spotlight (Select wechselt auch in der Frage)", "Showcase or Spotlight (Select switches in the question too)"),
             { ChangeViews.name(ChangeViews.mode(svc)) }) { ChangeViews.toggle(svc) })
+        // the settings' rows, put back whenever the settings open (the picker uses the same card)
+        val settingsViews = (0 until panel.childCount).map { panel.getChildAt(it) }
+        fillSettings = { panel.removeAllViews(); settingsViews.forEach { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); panel.addView(v) }; panelSel = 0 }
+        // what goes on a place: Hugminn's symbols, the emulator's, an app, or nothing
+        openPick = { slot ->
+            sel = btnSlot.indexOf(slot).coerceAtLeast(0)
+            val cur = CompanionIcons.slots(svc.prefs)[slot]
+            fun choose(spec: String) {
+                val l = CompanionIcons.slots(svc.prefs); l[slot] = spec; CompanionIcons.saveSlots(svc.prefs, l)
+                showSheet("pick") {}
+                buildBar(); sel = btnSlot.indexOf(slot).coerceAtLeast(0); mark()
+            }
+            fun heading(text: String) = label(text, 17f, pal.onSurface, true).apply { setPadding(svc.dp(6), 0, 0, svc.dp(6)) }
+            showSheet("pick") {
+                panel.removeAllViews(); panelSel = 0
+                panel.addView(heading(t("Platz ${slot + 1}", "Place ${slot + 1}")))
+                CompanionIcons.choices(svc).forEach { c -> panel.addView(option(c.name, c.group, { if (c.spec == cur) "✓" else "" }) { choose(c.spec) }) }
+                panel.addView(option(t("App …", "App …"), t("Eine App mit ihrem eigenen Icon", "An app with its own icon"), { if (cur.startsWith("app:")) CompanionIcons.look(svc, cur).name else "" }) {
+                    panel.removeAllViews(); panelSel = 0
+                    panel.addView(heading(t("App für Platz ${slot + 1}", "App for place ${slot + 1}")))
+                    CompanionIcons.apps(svc).forEach { (ap, name) -> panel.addView(option(name, "", { if (cur == "app:$ap") "✓" else "" }) { choose("app:$ap") }) }
+                    panelBox.scrollTo(0, 0); mark()
+                })
+                panel.addView(option(t("Leer", "Empty"), t("Der Platz bleibt frei", "The place stays free"), { if (cur.isEmpty()) "✓" else "" }) { choose("") })
+            }
+            panelBox.scrollTo(0, 0); mark()
+        }
         // the same size as the game info and the buttons
         root.addView(panelBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
         // the shade on top of everything, falls after the chosen time
@@ -997,31 +1078,47 @@ object CocoonArt {
         sh.isClickable = false
         // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back
         // (B with nothing open hands the controller back to the game)
-        val targets = btns.map { it.view }
-        var sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
-        var panelSel = 0
-        var focused = false
-        // the choice coloured only after the D-pad or the stick was used here (not after a touch)
-        var keyed = false
-        fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
-            if (!on) null else rounded(0, r, svc.dp(3), c)
-        fun mark() {
-            // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
-            val openAt = if (open.isEmpty()) -1 else btns.indexOfFirst { it.view.tag == open }
-            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, i == openAt || (keyed && focused && openAt < 0 && i == sel)) }
-            // the settings' rows (the first child is the heading)
-            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
-            if (panelBox.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
-        }
         root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
         onTouch = { if (keyed) { keyed = false; mark() } }
         remark = { mark() }
         keyHandler = handler@{ ev ->
-            val code = ev.keyCode
+            // by position (north, west …), the same on every layout
+            val code = Glyphs.logical(ev.keyCode)
             val pad = android.view.KeyEvent.isGamepadButton(code) || code in intArrayOf(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BACK)
             if (!pad) return@handler false
             if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@handler true
             if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
+            val sheetOpen = panelBox.visibility == View.VISIBLE || info.visibility == View.VISIBLE
+            // north: customise the places (again: pick the chosen one up to move it, or put it down)
+            if (!sheetOpen && code == android.view.KeyEvent.KEYCODE_BUTTON_Y) {
+                if (!editing) { editing = true; grabbed = false; keyed = true; buildBar() } else { grabbed = !grabbed; mark() }
+                wake(svc); return@handler true
+            }
+            if (editing && !sheetOpen) {
+                // all six places are there while editing: the index is the place
+                val cols = if (tiles) 3 else CompanionIcons.PLACES
+                val to = when (code) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (sel % cols > 0) sel - 1 else null
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (sel % cols < cols - 1 && sel + 1 < btns.size) sel + 1 else null
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> if (tiles && sel >= 3) sel - 3 else null
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (tiles && sel + 3 < btns.size) sel + 3 else null
+                    else -> null
+                }
+                when (code) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (to != null) {
+                        if (grabbed) {
+                            val l = CompanionIcons.slots(svc.prefs); val a = l[sel]; l[sel] = l[to]; l[to] = a; CompanionIcons.saveSlots(svc.prefs, l)
+                            sel = to; buildBar()
+                        } else { sel = to; mark() }
+                    }
+                    android.view.KeyEvent.KEYCODE_BUTTON_X -> { val l = CompanionIcons.slots(svc.prefs); l[sel] = ""; CompanionIcons.saveSlots(svc.prefs, l); grabbed = false; buildBar() }
+                    android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
+                        if (grabbed) { grabbed = false; mark() } else openPick?.invoke(sel)
+                    android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK ->
+                        if (grabbed) { grabbed = false; mark() } else { editing = false; buildBar(); sel = 0; keyed = false; mark() }
+                }
+                wake(svc); return@handler true
+            }
             // the first D-pad press only shows where the choice is
             val dir = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
                 code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -1031,21 +1128,21 @@ object CocoonArt {
             val inPanel = panelBox.visibility == View.VISIBLE
             when (code) {
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0)
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(targets.size - 1)
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(btns.size - 1)
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
                     inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
-                    tiles && sel >= 3 -> sel -= 3
+                    tiles -> btnSlot.getOrNull(sel)?.let { btnSlot.indexOf(it - 3) }?.takeIf { it >= 0 }?.let { sel = it }
                 }
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when {
                     inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 2)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, svc.dp(90))
-                    tiles && sel + 3 < targets.size -> sel += 3
+                    tiles -> btnSlot.getOrNull(sel)?.let { btnSlot.indexOf(it + 3) }?.takeIf { it >= 0 }?.let { sel = it }
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
-                    if (inPanel) panel.getChildAt(panelSel + 1)?.performClick() else { targets.getOrNull(sel)?.performClick(); panelSel = 0 }
+                    if (inPanel) panel.getChildAt(panelSel + 1)?.performClick() else { btns.getOrNull(sel)?.view?.performClick(); panelSel = 0 }
                 android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK -> when {
-                    inPanel -> showSheet("set") {}
+                    inPanel -> { showSheet(open) {}; if (editing) mark() }
                     open.isNotEmpty() -> showSheet(open) {}
                     else -> Thread { Displays.focusTo(gameDisplay) }.start()
                 }
