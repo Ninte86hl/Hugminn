@@ -29,7 +29,48 @@ object FanCurve {
     @Volatile private var learnedFull = 0
     private val NO_PERIOD: Int get() {
         if (learnedFull <= 0) learnedFull = Device.app?.let { it.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE).getInt("fan_full_duty", 0) } ?: 0
-        return maxOf(DUO_FULL, learnedFull)
+        return if (learnedFull > 0) learnedFull else DUO_FULL
+    }
+
+    @Volatile var measuring = false
+        private set
+
+    /**
+     * The fan test (once on first start, or when asked): Retroid's own Custom profile at 100 % – what it writes
+     * to the PWM node is this device's full speed. Its settings are put back afterwards. Only where the device
+     * has no period node (else that says it) and Hugminn's own curve isn't running.
+     */
+    fun measure(ctx: android.content.Context, force: Boolean = false, then: ((Int?) -> Unit)? = null) {
+        val sp = ctx.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE)
+        if (measuring || (!force && sp.getBoolean("fan_measured", false))) return
+        Thread {
+            var result: Int? = null
+            runCatching {
+                if (!Root.available() || !available()) return@runCatching
+                if (Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull() != null) { sp.edit().putBoolean("fan_measured", true).apply(); return@runCatching }
+                if (running) { Glyphs.note("lüfter-test: eigene Kurve läuft – später"); return@runCatching }
+                measuring = true
+                val mode = Device.sys(ctx, "fan_mode"); val speed = Device.sys(ctx, "fan_speed"); val pct = Device.sys(ctx, "fan_speed_percent")
+                fun read() = Root.exec("cat $DUTY 2>/dev/null")?.trim()?.toIntOrNull() ?: 0
+                fun level(m: String, spd: String?): Int {
+                    Root.exec("settings put system fan_speed ${spd ?: speed ?: 100}; settings put system fan_speed_percent ${spd ?: pct ?: 100}; settings put system fan_mode $m")
+                    var last = -1; var same = 0; var v = 0
+                    for (i in 0 until 20) { Thread.sleep(250); v = read(); if (v == last) { if (++same >= 3) break } else { same = 0; last = v } }
+                    return v
+                }
+                val full = level("6", "100")
+                val sport = level("5", null)
+                Root.exec("settings put system fan_speed ${speed ?: 51}; settings put system fan_speed_percent ${pct ?: 51}; settings put system fan_mode ${mode ?: 4}")
+                Glyphs.note("lüfter-test: Custom 100 % → $full · Sport → $sport · zurück auf fan_mode=$mode")
+                if (full > 0) {
+                    learnedFull = full; periodCache = 0
+                    sp.edit().putInt("fan_full_duty", full).putBoolean("fan_measured", true).apply()
+                    result = full
+                }
+            }.onFailure { Glyphs.note("lüfter-test: fehlgeschlagen – $it") }
+            measuring = false
+            then?.invoke(result)
+        }.start()
     }
 
     /** A duty above what counts as full speed: that device's fans go further – remember it. */

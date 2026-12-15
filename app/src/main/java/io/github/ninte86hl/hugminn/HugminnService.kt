@@ -346,8 +346,13 @@ class HugminnService : AccessibilityService() {
         }
         // monitor on USB-C (Retroid Connect TV): its tile only shows while one is connected
         if (ExternalDisplay.retroidSettings(this)) ExternalDisplay.watch(this)
-        // own fan curve chosen last time keeps running
-        if (prefs.fanCustom) Thread { if (FanCurve.available()) FanCurve.start(this) }.start()
+        // first start: measure this device's fan (full speed, a few seconds loud); own fan curve chosen last
+        // time keeps running – after the test, so the two don't fight over the fan
+        if (getSharedPreferences("hugminn", MODE_PRIVATE).getBoolean("fan_measured", false)) {
+            if (prefs.fanCustom) Thread { if (FanCurve.available()) FanCurve.start(this) }.start()
+        } else ui.postDelayed({
+            FanCurve.measure(this) { if (prefs.fanCustom && FanCurve.available()) FanCurve.start(this) }
+        }, 15_000)
         // LED effect chosen last time keeps running
         Thread { runCatching { LedFx.resume(this) } }.start()
     }
