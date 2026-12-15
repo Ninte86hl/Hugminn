@@ -13,7 +13,8 @@ import java.io.File
  * Safety: never below [MIN], full speed from [HOT] °C, and back to Smart when Hugminn stops.
  */
 object FanCurve {
-    const val MIN = 20
+    // 12 % of the fan's full duty: the lowest Retroid's own Smart drives it at (~1800 rpm on the Duo), it still starts
+    const val MIN = 12
     /** Range of the temperature limit (from there the fan runs at full speed). */
     const val HOT_MIN = 70
     const val HOT_MAX = 95
@@ -102,7 +103,9 @@ object FanCurve {
      * Hugminn's own default: quiet while the handheld is cool, rising evenly from 50 °C where games
      * start to heat it up, full speed from 90 °C.
      */
-    val DEFAULT = listOf(20, 20, 25, 30, 40, 50, 60, 75, 90, 100)
+    // on the real scale (Duo: 50 000 = 11 500 rpm, Retroid's own 100 % is only 60 %): quiet like Smart when cool,
+    // like Leise…Sport while playing, Retroid's maximum from 75 °C, the reserve beyond only when really hot (15.12.)
+    val DEFAULT = listOf(12, 15, 20, 25, 30, 38, 45, 55, 70, 85)
     const val DEFAULT_HOT = 90
 
     /** The points of earlier versions (for taking over an old curve): four, then eight. */

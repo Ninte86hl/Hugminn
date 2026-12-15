@@ -346,6 +346,10 @@ class HugminnService : AccessibilityService() {
         }
         // monitor on USB-C (Retroid Connect TV): its tile only shows while one is connected
         if (ExternalDisplay.retroidSettings(this)) ExternalDisplay.watch(this)
+        // the fan curve on the real scale (15.12.): once, everyone's curve goes to the new standard
+        getSharedPreferences("hugminn", MODE_PRIVATE).let { sp ->
+            if (!sp.getBoolean("fanCurveV2", false)) { prefs.fanCurve = FanCurve.DEFAULT; sp.edit().putBoolean("fanCurveV2", true).apply() }
+        }
         // first start: measure this device's fan (full speed, a few seconds loud); own fan curve chosen last
         // time keeps running – after the test, so the two don't fight over the fan
         if (getSharedPreferences("hugminn", MODE_PRIVATE).getBoolean("fan_measured", false)) {
