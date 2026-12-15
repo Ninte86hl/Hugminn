@@ -851,7 +851,9 @@ object CocoonArt {
         var keyed = false
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
+        var headHook: () -> Unit = {}
         fun mark() {
+            headHook()
             // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
             val openAt = if (open.isEmpty() || open == "pick") -1 else btns.indexOfFirst { it.view.tag == open }
             val pickAt = if (open == "pick") sel else -1
@@ -944,10 +946,30 @@ object CocoonArt {
             return bt.view
         }
         fun blp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        // while editing: what the buttons do, above the places
-        val editHint = label(t("Anpassen · A Symbol wählen · Nord verschieben · West leeren · B fertig", "Customise · A pick · North move · West clear · B done"), 12f, onGround).apply {
-            gravity = Gravity.CENTER; visibility = View.GONE
+        // while editing the header changes: "Muninn · Anpassen" and the buttons with their symbols instead of battery and clock
+        val headSub = head.getChildAt(1) as? android.widget.TextView
+        val legendMove = label("", 12f, onGround)
+        val legend = android.widget.LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            fun item(code: Int, word: android.widget.TextView) {
+                addView(Glyphs.chip(svc, svc.prefs, pal, code, 18), android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = svc.dp(12) })
+                addView(word.apply { setPadding(svc.dp(5), 0, 0, 0) })
+            }
+            item(android.view.KeyEvent.KEYCODE_BUTTON_A, label(t("Wählen", "Pick"), 12f, onGround))
+            item(android.view.KeyEvent.KEYCODE_BUTTON_Y, legendMove)
+            item(android.view.KeyEvent.KEYCODE_BUTTON_X, label(t("Leeren", "Clear"), 12f, onGround))
+            item(android.view.KeyEvent.KEYCODE_BUTTON_B, label(t("Fertig", "Done"), 12f, onGround))
         }
+        head.addView(legend)
+        fun headFor(edit: Boolean) {
+            headSub?.text = "  ·  " + if (edit) t("Anpassen", "Customise") else t("Begleiter", "Companion")
+            for (k in 2 until head.childCount) head.getChildAt(k).let { if (it !== legend) it.visibility = if (edit) View.GONE else View.VISIBLE }
+            legend.visibility = if (edit) View.VISIBLE else View.GONE
+            legendMove.text = if (grabbed) t("Ablegen", "Put down") else t("Verschieben", "Move")
+            // the picture steps back while the places are edited
+            body.animate().alpha(if (edit) 0.3f else 1f).setDuration(150).start()
+        }
+        headHook = { headFor(editing) }
         buildBar = {
             bar.removeAllViews(); bar.orientation = android.widget.LinearLayout.HORIZONTAL; btns.clear(); btnSlot.clear()
             val views = CompanionIcons.slots(svc.prefs).mapIndexed { i, spec ->
@@ -969,12 +991,10 @@ object CocoonArt {
                 }
             } else views.forEach { bar.addView(it, blp()) }
             sel = sel.coerceIn(0, (btns.size - 1).coerceAtLeast(0))
-            editHint.visibility = if (editing) View.VISIBLE else View.GONE
             mark()
         }
         buildBar()
         sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
-        root.addView(editHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = barSpace - svc.dp(4) })
         // the header says how to customise (north), a touch on it does the same
         head.addView(android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, svc.dp(14), 0)
