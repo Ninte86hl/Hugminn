@@ -180,6 +180,11 @@ object Device {
         val ctx = app
         if (value == PerfEco.KEY) { ctx?.let { PerfEco.on(it) }; then(); return }
         if (ctx != null && PerfEco.active) PerfEco.off(ctx)
+        applyPerf(value, keepFan, then)
+    }
+
+    /** Retroid's profile itself, keeping the fan as it is (also under Energiesparen, which sits on Normal). */
+    fun applyPerf(value: String, keepFan: Boolean = true, then: () -> Unit) {
         val fanBefore = if (keepFan) app?.let { sys(it, "fan_mode") } else null
         // the automatic curve: its fan right back in the same go, so the fan doesn't spin up in between
         val hold = if (keepFan) FanCurve.holdLine() else null

@@ -59,7 +59,8 @@ object PerfEco {
         active = true
         Thread {
             runCatching {
-                Root.exec(Root.putSetting("system", Device.perfKey, "0") + "; setprop persist.vendor.debug.mode 0")
+                // Normal underneath – the fan kept as it is (the firmware switches it to Smart with every profile)
+                if (Device.sys(app, Device.perfKey) != "0") { Device.applyPerf("0") {}; Thread.sleep(300) }
                 val out = Root.execLong(script(true), 8_000)?.trim()?.lines()?.joinToString(" · ")
                 Glyphs.note("leistung: Energiesparen an · $out")
             }
@@ -85,7 +86,7 @@ object PerfEco {
                     Thread.sleep(5_000)
                     if (!active) break
                     // Retroid's profile back on Normal, the caps back on (quiet when nothing moved)
-                    if (Device.sys(app, Device.perfKey) != "0") Root.exec(Root.putSetting("system", Device.perfKey, "0"))
+                    if (Device.sys(app, Device.perfKey) != "0") Device.applyPerf("0") {}
                     Root.execLong(script(true), 8_000)
                 }
             } catch (_: InterruptedException) {}
