@@ -371,6 +371,14 @@ object CocoonArt {
     private var traceFront: String? = null
     private var traceAt = 0L
     private var lastTrace = ""
+    /** The Control Center was opened by the companion's symbol: the game is paused, the companion stays. */
+    @Volatile var ccFromCompanion = false
+    fun ccClosed(svc: HugminnService) {
+        if (!ccFromCompanion) return
+        ccFromCompanion = false
+        GamePause.release(svc, "cc")
+    }
+
     private fun trace(state: String) {
         if (state == lastTrace) return
         lastTrace = state
@@ -383,7 +391,8 @@ object CocoonArt {
         val mode = svc.prefs.cocoonDim
         val other = Displays.second(svc)
         if (mode == 0 || other == null) { trace("aus"); return hide() }
-        if (svc.overlayBusy()) { trace("Switcher/CC offen"); return hide() }
+        // the Control Center opened from the companion's symbol: the companion stays (else the launcher shows through)
+        if (svc.overlayBusy() && !(ccFromCompanion && svc.controlCenterOpen() && !svc.anySwitcherOpen)) { trace("Switcher/CC offen"); return hide() }
         val top = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
         val low = svc.topAppOn(other.id)
         // Hugminn's app list is open on the free screen: nothing over it
@@ -819,8 +828,18 @@ object CocoonArt {
         val panelBox = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; addView(panel) }
         var open = ""
         var remark: (() -> Unit)? = null
+        // settings changed while open: the companion is drawn again once they close (not while one switches through them)
+        var dirty = false
+        var redrawLater: () -> Unit = {}
         fun showSheet(which: String, fill: () -> Unit) {
             svc.ui.post { remark?.invoke() }
+            // the game pauses while the settings (or the picker) are open
+            val next = if (open == which) "" else which
+            if (next == "set" || next == "pick") { if (svc.prefs.pauseOnFocus && svc.topAppOn(gameDisplay) == pkg) GamePause.hold(svc, "sheet", pkg, gameDisplay) }
+            else {
+                GamePause.release(svc, "sheet")
+                if ((open == "set" || open == "pick") && dirty) { dirty = false; svc.ui.post { redrawLater() } }
+            }
             infoBox.removeAllViews(); keys.removeAllViews()
             info.visibility = View.GONE; keys.visibility = View.GONE; panelBox.visibility = View.GONE; body.visibility = View.VISIBLE
             if (open == which) { open = ""; return }
@@ -914,7 +933,12 @@ object CocoonArt {
                 spec == "keys" -> openKeys()
                 spec == "set" -> showSheet("set") { fillSettings() }
                 spec == "dark" -> { dimStep = 1; setDim(svc, 1) }
-                spec == "cc" -> svc.perform(Action.CONTROL_CENTER)
+                spec == "cc" -> {
+                    // over the game, which pauses meanwhile; the companion stays below
+                    ccFromCompanion = true
+                    svc.perform(Action.CONTROL_CENTER)
+                    if (svc.prefs.pauseOnFocus) GamePause.hold(svc, "cc", pkg, gameDisplay, giveBack = false)
+                }
                 spec == "switcher" -> svc.perform(Action.SWITCHER)
                 spec == "last" -> svc.perform(Action.LAST_APP)
                 spec == "shot" -> svc.perform(Action.SCREENSHOT)
@@ -1026,14 +1050,17 @@ object CocoonArt {
         val afters = listOf(5, 10, 15, 30, 60, 0)
         fun afterName(s: Int) = if (s == 0) t("Nie", "Never") else "$s s"
         fun redraw() { svc.ui.post { shownKey = null; tick(svc) } }
+        // while the settings are open: remembered, drawn once they close
+        fun later() { dirty = true }
+        redrawLater = { redraw() }
         panel.addView(option(t("Anordnung", "Layout"), t("Bild und Infos untereinander oder nebeneinander", "Picture and facts stacked or side by side"), { if (svc.prefs.cocoonArtLayout == 1) t("Seitlich", "Side by side") else t("Mittig", "Centred") }) {
-            svc.prefs.cocoonArtLayout = 1 - svc.prefs.cocoonArtLayout; redraw()
+            svc.prefs.cocoonArtLayout = 1 - svc.prefs.cocoonArtLayout; later()
         })
         panel.addView(option(t("Artwork", "Artwork"), t("Welches Bild des Spiels gezeigt wird", "Which of the game's pictures is shown"), { kinds[svc.prefs.cocoonArtKind.coerceIn(0, 2)] }) {
-            svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; redraw()
+            svc.prefs.cocoonArtKind = (svc.prefs.cocoonArtKind + 1) % 3; later()
         })
         panel.addView(option(t("Spielzeit", "Time played"), t("Wie lange du gerade spielst", "How long you've been playing"), { if (svc.prefs.cocoonShowTime) tr("An") else tr("Aus") }) {
-            svc.prefs.cocoonShowTime = !svc.prefs.cocoonShowTime; redraw()
+            svc.prefs.cocoonShowTime = !svc.prefs.cocoonShowTime; later()
         })
         panel.addView(option(t("Helligkeit", "Brightness"), t("Wie hell das Bild leuchtet", "How bright the picture is"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
             svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic.animate().alpha(level()).setDuration(200).start()
@@ -1046,14 +1073,14 @@ object CocoonArt {
             { Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim() ?: "0"] ?: "Auto-lock" }) {
             val ks = Device.focusModes.keys.toList()
             val next = ks[(ks.indexOf(Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") + 1) % ks.size]
-            Device.setSys("screen_focus_lock", next) { svc.ui.post { redraw() } }
+            Device.setSys("screen_focus_lock", next) { svc.ui.post { later() } }
         })
         panel.addView(option(t("Infos", "Facts"), t("System, Publisher, Genre beim Namen", "System, publisher, genre next to the name"),
-            { if (svc.prefs.companionFacts) tr("An") else tr("Aus") }) { svc.prefs.companionFacts = !svc.prefs.companionFacts; redraw() })
+            { if (svc.prefs.companionFacts) tr("An") else tr("Aus") }) { svc.prefs.companionFacts = !svc.prefs.companionFacts; later() })
         panel.addView(option(t("Plätze anpassen", "Customise the places"), t("Was auf den sechs Plätzen liegt und in welcher Reihenfolge (auch mit Nord)", "What is on the six places, and in which order (also with north)"),
             { "›" }) { showSheet("set") {}; editing = true; grabbed = false; keyed = true; buildBar() })
         panel.addView(option(t("Symbole", "Symbols"), t("Eine Reihe mit sechs, oder zwei Reihen Kacheln wie im Control Center", "One row of six, or two rows of tiles like the Control Center's"),
-            { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; redraw() })
+            { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; later() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
             { if (svc.prefs.pauseOnFocus) tr("An") else tr("Aus") }) { svc.prefs.pauseOnFocus = !svc.prefs.pauseOnFocus })
         panel.addView(option(t("Spielwechsel-Frage", "Game-change question"), t("Showcase oder Spotlight (Select wechselt auch in der Frage)", "Showcase or Spotlight (Select switches in the question too)"),
@@ -1158,8 +1185,9 @@ object CocoonArt {
             if (dir) keyed = true
             val inPanel = panelBox.visibility == View.VISIBLE
             when (code) {
-                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0)
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(btns.size - 1)
+                // in the settings ◀ ▶ switch the chosen one's value (like A)
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(btns.size - 1) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
                     inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
@@ -1574,7 +1602,7 @@ object CocoonArt {
     }
 
     private fun hideArt() {
-        HugminnService.instance?.let { CocoonMute.off(it, "companion"); light(it, true) }
+        HugminnService.instance?.let { CocoonMute.off(it, "companion"); light(it, true); GamePause.release(it, "sheet") }
         shade = null; recolor = null
         val v = view ?: run { shownKey = null; return }
         view = null

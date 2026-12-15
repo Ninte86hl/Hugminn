@@ -110,7 +110,7 @@ object GamePause {
     }
 
     /** Pauses [game] on [display] for [who]. */
-    fun hold(svc: HugminnService, who: String, game: String, display: Int) {
+    fun hold(svc: HugminnService, who: String, game: String, display: Int, giveBack: Boolean = true) {
         val first = owners.isEmpty()
         owners += who
         if (!first && (cover != null || overlay != null)) return
@@ -141,6 +141,8 @@ object GamePause {
         }.onFailure { Glyphs.note("pause: Fenster ging nicht – $it") }
         // the cover takes its screen's focus (it must: a screen whose front app has no focused window makes Android
         // report Hugminn as not responding): the buttons back to the other screen – the list or the app in use
+        // (not when the Control Center lies over the game: it keeps the buttons itself)
+        if (!giveBack) return
         val back = Displays.second(svc)?.id?.let { if (display == android.view.Display.DEFAULT_DISPLAY) it else android.view.Display.DEFAULT_DISPLAY } ?: return
         Thread { runCatching {
             Thread.sleep(500)

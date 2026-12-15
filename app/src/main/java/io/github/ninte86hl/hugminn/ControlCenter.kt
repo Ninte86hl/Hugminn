@@ -258,6 +258,8 @@ class ControlCenter(private val svc: HugminnService) {
     fun close() {
         if (!isOpen) return
         isOpen = false
+        // opened from the companion: the game goes on again, the companion stays
+        CocoonArt.ccClosed(svc)
         svc.ui.post { svc.comboClosed() }
         hat.stop()
         stopBtScan()
