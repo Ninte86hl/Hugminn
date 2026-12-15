@@ -150,11 +150,13 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
     /** A bridged emulator started a game screen itself (its own game list): the game for the switcher's history. */
     const val ACTION_INTERNAL = "io.github.ninte86hl.hugminn.AUFPASSER_INTERNAL"
 
+    private val romEnd = Regex("""\.(?:nds|zip|7z|3ds|cci|cia|cxi|3dsx|iso|rvz|gcm|gcz|wbfs|ciso|wia|z64|n64|v64|ndd|d64)$""", RegexOption.IGNORE_CASE)
     private val romRx = Regex("""((?:content://|/storage/|/sdcard/|/mnt/)[^\s,;)\]}]+?\.(?:nds|zip|7z|3ds|cci|cia|cxi|3dsx|app|iso|rvz|gcm|gcz|wbfs|ciso|wia|elf|dol|nkit\.iso|z64|n64|v64|ndd|d64))(?=[\s,;)\]}]|$)""", RegexOption.IGNORE_CASE)
 
     /** The game file in a start: its data, else any extra that names one (strings and the text of objects). */
     private fun romIn(intent: Intent): String? {
-        intent.dataString?.let { d -> romRx.find(d)?.let { return it.groupValues[1] } }
+        // the start's own file: taken whole (names with brackets – "(Europe)" – end the pattern below early)
+        intent.dataString?.let { d -> if (romEnd.containsMatchIn(d)) return d; romRx.find(d)?.let { return it.groupValues[1] } }
         val b = intent.extras ?: return null
         val txt = b.keySet().joinToString(" ") { k -> "$k=${runCatching { b.get(k) }.getOrNull()}" }
         return romRx.find(txt)?.groupValues?.get(1)
