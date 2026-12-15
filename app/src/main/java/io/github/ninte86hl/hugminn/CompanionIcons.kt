@@ -40,32 +40,32 @@ object CompanionIcons {
     fun saveSlots(prefs: Prefs, l: List<String>) { prefs.companionSlots = l.take(PLACES).joinToString("|") }
     val defaults = listOf("info", "apps", "keys", "set", "menu", "dark")
 
-    class Look(val glyph: Glyph?, val name: String, val icon: Drawable?)
-    fun look(ctx: android.content.Context, spec: String, appsList: Boolean = true, lower: Boolean = true): Look {
+    class SlotLook(val glyph: Glyph?, val name: String, val icon: Drawable?)
+    fun look(ctx: android.content.Context, spec: String, appsList: Boolean = true, lower: Boolean = true): SlotLook {
         val pm = ctx.packageManager
         return when {
-            spec == "info" -> Look(Glyph.INFO, t("Spielinfo", "Game info"), null)
-            spec == "apps" -> if (appsList) Look(Glyph.APPS, t("Apps", "Apps"), null) else Look(Glyph.HOME, t("Launcher", "Launcher"), null)
-            spec == "keys" -> Look(Glyph.PAD, t("Tasten", "Buttons"), null)
-            spec == "set" -> Look(Glyph.GEAR, t("Einstellungen", "Settings"), null)
-            spec == "dark" -> Look(Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), null)
-            spec == "cc" -> Look(Glyph.CC, t("Control Center", "Control Center"), null)
-            spec == "switcher" -> Look(Glyph.SWITCHER, t("Switcher", "Switcher"), null)
-            spec == "last" -> Look(Glyph.LAST, t("Letzte App", "Last app"), null)
-            spec == "shot" -> Look(Glyph.SHOT, t("Bildschirmfoto", "Screenshot"), null)
-            spec == "menu" -> Look(Glyph.MENU, t("Emulator-Menü", "Emulator menu"), null)
+            spec == "info" -> SlotLook(Glyph.INFO, t("Spielinfo", "Game info"), null)
+            spec == "apps" -> if (appsList) Look(Glyph.APPS, t("Apps", "Apps"), null) else SlotLook(Glyph.HOME, t("Launcher", "Launcher"), null)
+            spec == "keys" -> SlotLook(Glyph.PAD, t("Tasten", "Buttons"), null)
+            spec == "set" -> SlotLook(Glyph.GEAR, t("Einstellungen", "Settings"), null)
+            spec == "dark" -> SlotLook(Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), null)
+            spec == "cc" -> SlotLook(Glyph.CC, t("Control Center", "Control Center"), null)
+            spec == "switcher" -> SlotLook(Glyph.SWITCHER, t("Switcher", "Switcher"), null)
+            spec == "last" -> SlotLook(Glyph.LAST, t("Letzte App", "Last app"), null)
+            spec == "shot" -> SlotLook(Glyph.SHOT, t("Bildschirmfoto", "Screenshot"), null)
+            spec == "menu" -> SlotLook(Glyph.MENU, t("Emulator-Menü", "Emulator menu"), null)
             spec.startsWith("hk:") -> {
                 val a = runCatching { Hotkeys.Act.valueOf(spec.removePrefix("hk:")) }.getOrNull()
-                Look(when (a) {
+                SlotLook(when (a) {
                     Hotkeys.Act.SAVE -> Glyph.SAVE; Hotkeys.Act.LOAD -> Glyph.LOAD; Hotkeys.Act.FAST, Hotkeys.Act.SPEED_UP -> Glyph.FAST
                     Hotkeys.Act.REWIND, Hotkeys.Act.SPEED_DOWN -> Glyph.REWIND; Hotkeys.Act.PAUSE -> Glyph.PAUSE; Hotkeys.Act.RESET -> Glyph.RESET
                     Hotkeys.Act.SWAP -> Glyph.LAST; Hotkeys.Act.MENU -> Glyph.MENU; else -> Glyph.PAD
                 }, a?.label ?: spec, null)
             }
             spec.startsWith("app:") -> spec.removePrefix("app:").let { p ->
-                Look(null, runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p), runCatching { pm.getApplicationIcon(p) }.getOrNull())
+                SlotLook(null, runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p), runCatching { pm.getApplicationIcon(p) }.getOrNull())
             }
-            else -> Look(Glyph.PLUS, t("Leer", "Empty"), null)
+            else -> SlotLook(Glyph.PLUS, t("Leer", "Empty"), null)
         }
     }
 
