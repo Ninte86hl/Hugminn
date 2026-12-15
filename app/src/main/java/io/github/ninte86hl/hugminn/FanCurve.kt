@@ -326,8 +326,7 @@ object FanCurve {
                   sleep 0.12
                 done
                 rm -f ${'$'}T.pid
-            """.trimIndent() + "
-")
+            """.trimIndent() + "\n")
             f.setReadable(true, false)
             Root.exec("setsid sh ${f.absolutePath} </dev/null >/dev/null 2>&1 &")
             Glyphs.note("lüfter: Halter gestartet (hält die Ansteuerung alle 120 ms)")
