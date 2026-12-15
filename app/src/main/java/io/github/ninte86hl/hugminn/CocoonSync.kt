@@ -835,9 +835,9 @@ object CocoonArt {
         val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER }
         val tileR = 999f
         val btns = mutableListOf<CompanionIcons.Btn>()
-        fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, act: (View) -> Unit): View {
+        fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, keepDark: Boolean = false, act: (View) -> Unit): View {
             lateinit var bt: CompanionIcons.Btn
-            bt = CompanionIcons.button(svc, pal, glyph, app, text, discDp) { act(bt.view); wake(svc) }
+            bt = CompanionIcons.button(svc, pal, glyph, app, text, discDp) { act(bt.view); if (!keepDark) wake(svc) }
             btns += bt
             return bt.view
         }
@@ -898,6 +898,8 @@ object CocoonArt {
                 else -> Thread { Displays.focusTo(gameDisplay); Thread.sleep(150); Root.exec("input -d $gameDisplay keyevent 4", 3_000); Glyphs.note("companion: Emulator-Menü (Zurück auf #$gameDisplay)") }.start()
             }
         }, blp())
+        // the sixth: the screen dark (black or light off) – a touch on the dark screen wakes it (Michel 15.12.)
+        bar.addView(button(CompanionIcons.Glyph.MOON, t("Abdunkeln", "Dim"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
@@ -966,7 +968,7 @@ object CocoonArt {
             dimStep = if (dimStep == 0) 1 else 0
             setDim(svc, dimStep)
         }
-        root.setOnClickListener(step)
+        // the screen goes dark only by its symbol (or after the chosen time); a touch elsewhere does nothing
         sh.setOnClickListener(step)
         sh.isClickable = false
         // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back

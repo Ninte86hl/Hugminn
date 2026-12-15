@@ -19,7 +19,7 @@ import android.widget.TextView
  * Pixel. Only the chosen one is filled with the accent and gets a ring; the others plain on the tile colour.
  */
 object CompanionIcons {
-    enum class Glyph { INFO, APPS, HOME, PAD, GEAR, MENU, SHOT, LAST, SWITCHER }
+    enum class Glyph { INFO, APPS, HOME, PAD, GEAR, MENU, SHOT, LAST, SWITCHER, MOON }
 
     /** The fifth symbol: what it does ("menu", "shot", "last", "switcher" or "app:<package>"). */
     val extras = listOf("menu", "shot", "last", "switcher", "app")
@@ -128,6 +128,11 @@ object CompanionIcons {
                     line.strokeWidth = 2.6f
                     c.drawLine(4f, 8f, 19f, 8f, line); c.drawLine(15.5f, 4.5f, 19f, 8f, line); c.drawLine(15.5f, 11.5f, 19f, 8f, line)
                     c.drawLine(20f, 16f, 5f, 16f, line); c.drawLine(8.5f, 12.5f, 5f, 16f, line); c.drawLine(8.5f, 19.5f, 5f, 16f, line)
+                }
+                Glyph.MOON -> {
+                    // a crescent: the full disc, the hole colour cut out of it a little to the upper right
+                    c.drawCircle(12f, 12f, 9f, fill)
+                    fill.color = hole; c.drawCircle(16.2f, 8.2f, 7.6f, fill)
                 }
                 Glyph.SWITCHER -> {
                     line.strokeWidth = 2f; rr(2.5f, 6f, 13.5f, 18f, 2.5f, line)
