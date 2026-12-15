@@ -21,8 +21,24 @@ object FanCurve {
     @Volatile var hot = 90
     private const val DUTY = "/sys/class/gpio5_pwm2/duty"
     private const val PERIOD = "/sys/class/gpio5_pwm2/period"
-    /** No period node (Pocket Duo): Retroid's own 100 % writes 30 000 there (measured 15.12.). */
-    private const val NO_PERIOD = 30_000
+    /**
+     * No period node (Pocket Duo …): full speed differs per device. 30 000 is the Duo's (Retroid's own 100 %,
+     * measured 15.12.); a higher duty seen on another device raises it for good (learned, kept in the prefs).
+     */
+    private const val DUO_FULL = 30_000
+    @Volatile private var learnedFull = 0
+    private val NO_PERIOD: Int get() {
+        if (learnedFull <= 0) learnedFull = Device.app?.let { it.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE).getInt("fan_full_duty", 0) } ?: 0
+        return maxOf(DUO_FULL, learnedFull)
+    }
+
+    /** A duty above what counts as full speed: that device's fans go further – remember it. */
+    private fun learn(duty: Int) {
+        if (duty <= NO_PERIOD) return
+        learnedFull = duty; periodCache = 0
+        Device.app?.let { it.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE).edit().putInt("fan_full_duty", duty).apply() }
+        Glyphs.note("lüfter: volle Drehzahl jetzt $duty (höher gesehen)")
+    }
     /** Temperatures of the ten curve points (°C): every 5 degrees. */
     val temps = listOf(40, 45, 50, 55, 60, 65, 70, 75, 80, 85)
     /**
@@ -55,6 +71,7 @@ object FanCurve {
         private set
 
     @Volatile private var periodCache = 0
+    @Volatile private var periodFromNode = false
 
     /** How fast the fan turns right now, in percent of full speed (whoever drives it), or null. */
     @Volatile private var diagDone = false
@@ -82,8 +99,13 @@ object FanCurve {
     fun speedPct(): Int? {
         if (running && currentPct >= 0) return currentPct
         // (the Duo has no period node: Retroid's full speed is 30 000, see NO_PERIOD)
-        if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: NO_PERIOD
+        if (periodCache <= 0) {
+            val node = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+            periodFromNode = node != null
+            periodCache = node ?: NO_PERIOD
+        }
         val duty = Root.exec("cat $DUTY 2>/dev/null")?.trim()?.toIntOrNull() ?: return null
+        if (!periodFromNode) learn(duty)
         return (duty * 100 / periodCache).coerceIn(0, 100)
     }
 
