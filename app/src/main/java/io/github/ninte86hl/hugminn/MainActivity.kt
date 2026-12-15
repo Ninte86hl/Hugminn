@@ -1158,6 +1158,8 @@ class MainActivity : Activity() {
                 { when (prefs.companionButton) { 1 -> t("Launcher", "Launcher"); 2 -> t("Apps", "Apps"); else -> t("Automatisch", "Automatic") } }) {
                 prefs.companionButton = cycle(listOf(0, 1, 2), prefs.companionButton); redrawCompanion()
             }
+            row(cp, t("Symbole", "Symbols"), t("Eine Reihe mit sechs runden bzw. abgerundeten Symbolen, oder zwei Reihen Kacheln wie im Control Center.", "One row of six round or rounded symbols, or two rows of tiles like the Control Center's."),
+                { if (prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { prefs.companionTiles = !prefs.companionTiles; redrawCompanion() }
             row(cp, t("Spiel pausieren", "Pause the game"),
                 t("Das Spiel hält an, solange die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App).", "The game pauses while the buttons are on the other screen (companion, app list, another app)."),
                 { if (prefs.pauseOnFocus) tr("An") else tr("Aus") }) { prefs.pauseOnFocus = !prefs.pauseOnFocus }

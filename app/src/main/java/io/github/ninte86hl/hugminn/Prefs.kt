@@ -258,6 +258,11 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("companionLightOff", false)
         set(v) = p.edit().putBoolean("companionLightOff", v).apply()
 
+    /** The companion's symbols as two rows of tiles (like the Control Center's) instead of one row of six. */
+    var companionTiles: Boolean
+        get() = p.getBoolean("companionTiles", false)
+        set(v) = p.edit().putBoolean("companionTiles", v).apply()
+
     /** The game pauses while the buttons are on the other screen (companion, app list, another app). */
     var pauseOnFocus: Boolean
         get() = p.getBoolean("pauseOnFocus", true)

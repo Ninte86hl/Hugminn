@@ -747,7 +747,9 @@ object CocoonArt {
         val side = svc.prefs.cocoonArtLayout == 1
         // the symbol row at the bottom: its disc size follows the screen (short side), the rest of the screen above it
         val discDp = ((minOf(dm.widthPixels, dm.heightPixels) / dm.density) * 0.12f).toInt().coerceIn(44, 64)
-        val barSpace = svc.dp(discDp + 10 + 36 + 14)
+        // the symbols: a row of six, or two rows of three tiles like the Control Center's (setting)
+        val tiles = svc.prefs.companionTiles
+        val barSpace = if (tiles) svc.dp(2 * 56 + 8 + 16) else svc.dp(discDp + 10 + 36 + 14)
         // a scene (Cocoon's hero, ES-DE's fanart) is wide: shown whole in its own shape, the facts in one line below (Michel 15.12.)
         val wide = kind == 0 && picBmp != null && picBmp.width > picBmp.height * 1.15f
         val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side && !wide) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
@@ -840,7 +842,8 @@ object CocoonArt {
         val btns = mutableListOf<CompanionIcons.Btn>()
         fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, keepDark: Boolean = false, act: (View) -> Unit): View {
             lateinit var bt: CompanionIcons.Btn
-            bt = CompanionIcons.button(svc, pal, glyph, app, text, discDp) { act(bt.view); if (!keepDark) wake(svc) }
+            val go = { act(bt.view); if (!keepDark) wake(svc) }
+            bt = if (tiles) CompanionIcons.tileButton(svc, pal, glyph, app, text) { go() } else CompanionIcons.button(svc, pal, glyph, app, text, discDp) { go() }
             btns += bt
             return bt.view
         }
@@ -904,6 +907,16 @@ object CocoonArt {
         // the sixth: the lower screen off (its light) – a touch on it wakes it (Michel 15.12.); on the top screen just black
         val lower = display != android.view.Display.DEFAULT_DISPLAY
         bar.addView(button(CompanionIcons.Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
+        if (tiles) {
+            // two rows of three
+            val items = (0 until bar.childCount).map { bar.getChildAt(it) }
+            bar.removeAllViews(); bar.orientation = android.widget.LinearLayout.VERTICAL
+            items.chunked(3).forEachIndexed { n, three ->
+                bar.addView(android.widget.LinearLayout(svc).apply {
+                    three.forEachIndexed { k, v -> addView(v, android.widget.LinearLayout.LayoutParams(0, svc.dp(56), 1f).apply { if (k > 0) marginStart = svc.dp(8) }) }
+                }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(56)).apply { if (n > 0) topMargin = svc.dp(8) })
+            }
+        }
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
@@ -945,6 +958,8 @@ object CocoonArt {
             val next = ks[(ks.indexOf(Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") + 1) % ks.size]
             Device.setSys("screen_focus_lock", next) { svc.ui.post { redraw() } }
         })
+        panel.addView(option(t("Symbole", "Symbols"), t("Eine Reihe mit sechs, oder zwei Reihen Kacheln wie im Control Center", "One row of six, or two rows of tiles like the Control Center's"),
+            { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; redraw() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
             { if (svc.prefs.pauseOnFocus) tr("An") else tr("Aus") }) { svc.prefs.pauseOnFocus = !svc.prefs.pauseOnFocus })
         panel.addView(option(t("Fünftes Symbol", "Fifth symbol"), t("Rechts in der Reihe – eine App wählst du in Hugminns Einstellungen", "On the right of the row – an app is picked in Hugminn's settings"),
@@ -974,7 +989,7 @@ object CocoonArt {
         sh.isClickable = false
         // controller: once a touch has put the focus on this screen, D-pad picks, A confirms, B goes back
         // (B with nothing open hands the controller back to the game)
-        val targets = (0 until bar.childCount).map { bar.getChildAt(it) }
+        val targets = btns.map { it.view }
         var sel = 1
         var panelSel = 0
         var focused = false
@@ -1012,10 +1027,12 @@ object CocoonArt {
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
                     inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
+                    tiles && sel >= 3 -> sel -= 3
                 }
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when {
                     inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 2)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, svc.dp(90))
+                    tiles && sel + 3 < targets.size -> sel += 3
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
                     if (inPanel) panel.getChildAt(panelSel + 1)?.performClick() else { targets.getOrNull(sel)?.performClick(); panelSel = 0 }
