@@ -383,8 +383,13 @@ object LaunchGuard {
                 // as on a console, over the whole screen: short; the games' pictures and names are on the other screen
                 background = null
                 setPadding(svc.dp(32), svc.dp(36), svc.dp(32), svc.dp(18))
-                addView(label(t("Spiel schließen?", "Close the game?"), 24f, pal.onSurface, true))
-                addView(label(t("Nicht gespeicherter Fortschritt kann verloren gehen.", "Unsaved progress may be lost."), 14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0) })
+                // the question names the new game; what ends is said below it (Michel 15.12.)
+                addView(label(if (newGame.isNotBlank()) t("$newGame starten?", "Start $newGame?") else t("Neues Spiel starten?", "Start the new game?"), 24f, pal.onSurface, true).apply {
+                    maxLines = 2; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(label(oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet – nicht gespeicherter Fortschritt kann verloren gehen.", "$it will be closed – unsaved progress may be lost.") }
+                    ?: t("Das laufende Spiel wird beendet – nicht gespeicherter Fortschritt kann verloren gehen.", "The running game will be closed – unsaved progress may be lost."),
+                    14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0); gravity = Gravity.CENTER })
                 // what changes: the core (RetroArch) – filled in once the running one is read
                 val ind = label("", 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(14), 0, 0) }
                 addView(ind)
@@ -408,7 +413,7 @@ object LaunchGuard {
                     addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(52)))
                     addView(label(note, 12f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0) })
                 }
-                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Schließen", "Close"), true) { buzz(svc); quit() }.apply { gravity = Gravity.CENTER }
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Ja, starten", "Yes, start"), true) { buzz(svc); quit() }.apply { gravity = Gravity.CENTER }
                 stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Abbrechen", "Cancel"), false) { buzz(svc); cancel() }.apply { gravity = Gravity.CENTER }
                 addView(LinearLayout(svc).apply {
                     addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
@@ -418,14 +423,16 @@ object LaunchGuard {
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
                 addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-                // Home on its own at the bottom edge
+                // Home on its own at the bottom edge – a button of its own like the two above, only slimmer
                 addView(LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                     addView(LinearLayout(svc).apply {
                         gravity = Gravity.CENTER
-                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 22))
-                        addView(label(t("Startbildschirm", "Home screen"), 14f, pal.onSurface).apply { setPadding(svc.dp(8), 0, 0, 0) })
-                    })
+                        background = rounded(pal.tile, 999f, svc.dp(1), pal.outline)
+                        setPadding(svc.dp(6), svc.dp(4), svc.dp(20), svc.dp(4))
+                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 26))
+                        addView(label(t("Startbildschirm", "Home screen"), 15f, pal.onSurface, true).apply { setPadding(svc.dp(10), 0, 0, 0) })
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(44)))
                     addView(label(t("Im Launcher bleiben, das Spiel läuft im Hintergrund", "Stay in the launcher, the game keeps running"), 12f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
                     isClickable = true; setOnClickListener { buzz(svc); toStart() }
                 })
