@@ -1130,6 +1130,8 @@ object CocoonArt {
 
     /** true: a menu screen, false: a game screen, null: the name tells nothing. */
     fun kindOf(cls: String): Boolean? {
+        // Joey64: its MainActivity IS the game (the library is LauncherActivity)
+        if (cls.contains("joeysretro.joey64")) return !cls.endsWith(".MainActivity") && !cls.endsWith(".GameStart")
         val c = cls.substringAfterLast('.')
         return when { gameScreen.containsMatchIn(c) -> false; menuScreen.containsMatchIn(c) -> true; else -> null }
     }
