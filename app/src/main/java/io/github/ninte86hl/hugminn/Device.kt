@@ -165,11 +165,32 @@ object Device {
     fun perfLabel(ctx: Context) = profileLabel(ctx, perfKey, perfProfiles)
 
     fun setFan(value: String, then: () -> Unit) = put("fan_mode", value, then)
-    fun setPerf(value: String, then: () -> Unit) = Root.run(
-        Root.putSetting("system", "performance_mode", value),
-        "setprop persist.vendor.debug.mode ${if (value == "0") 0 else 1}",
-        then = then,
-    )
+    /**
+     * The firmware switches the fan profile along with the performance profile: the fan profile chosen
+     * stays (put back after a moment; Hugminn's automatic curve re-asserts itself anyway).
+     */
+    fun setPerf(value: String, keepFan: Boolean = true, then: () -> Unit) {
+        val fanBefore = if (keepFan) app?.let { sys(it, "fan_mode") } else null
+        Root.run(
+            Root.putSetting("system", "performance_mode", value),
+            "setprop persist.vendor.debug.mode ${if (value == "0") 0 else 1}",
+            then = then,
+        )
+        if (fanBefore == null) return
+        Thread {
+            runCatching {
+                for (i in 0 until 6) {
+                    Thread.sleep(250)
+                    val now = app?.let { sys(it, "fan_mode") } ?: return@runCatching
+                    if (now != fanBefore) {
+                        Root.exec(Root.putSetting("system", "fan_mode", fanBefore))
+                        Glyphs.note("lüfter: Leistungsprofil $value hat das Lüfterprofil auf $now gestellt – zurück auf $fanBefore")
+                        return@runCatching
+                    }
+                }
+            }
+        }.start()
+    }
 
     fun wifiName(ctx: Context): String? {
         val wm = ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return null

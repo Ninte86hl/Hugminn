@@ -155,7 +155,8 @@ object AppProfiles {
     private val applier = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "hugminn-profile").apply { isDaemon = true } }
 
     private fun apply(svc: HugminnService, perf: String?, fan: String?, curve: Boolean) = applier.execute {
-        if (perf != null && perf != Device.sys(svc, Device.perfKey)) Device.setPerf(perf) {}
+        // a profile that sets the fan itself right after: no putting back of the old one
+        if (perf != null && perf != Device.sys(svc, Device.perfKey)) Device.setPerf(perf, keepFan = fan == null && !curve) {}
         if (curve && FanCurve.available()) {
             if (!FanCurve.isRunning()) FanCurve.start(svc)
         } else if (fan != null) {
