@@ -60,6 +60,9 @@ object FanCurve {
                     for (i in 0 until 20) { Thread.sleep(250); v = read(); if (v == last) { if (++same >= 3) break } else { same = 0; last = v } }
                     return v
                 }
+                // Retroid writes its duty only when the mode CHANGES: coming from "Automatisch" (already 6) nothing
+                // would happen – so first its Smart for a moment
+                if (Device.sys(ctx, "fan_mode") == "6") { Root.exec("settings put system fan_mode 4"); Thread.sleep(1_200) }
                 var full = level("6", "100")
                 val retroidFull = full
                 Thread.sleep(1_500)
