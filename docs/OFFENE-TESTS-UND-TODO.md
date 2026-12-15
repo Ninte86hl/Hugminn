@@ -80,7 +80,7 @@ Abhaken (`[x]`), was auf mindestens einem Gerät sauber lief.
 
 ### Offen (14.12.)
 - [x] CC flackert beim Wechsel Cocoon → Liquid Glass – bestätigt behoben 14.12. (Ursache: Hintergrundbild nicht lesbar, trotzdem zweites Neuzeichnen; test.751: zweites Neuzeichnen nur noch, wenn das Hintergrundbild wirklich neu geladen wurde; Zeitmessung im Log)
-- [ ] Lüfter-Drehzahl fehlt bei Retroids Profilen (Smart …): PWM-Knoten leer, aber system/fan_speed_percent hat den Wert (Log 07:03: 51) → test.752 nahm ihn als Ersatz: steht fest auf 51 % (kein Live-Wert, Michel) → zurückgenommen; test.753 schreibt Lüfter-Knoten/hwmon/props ins Log
+- [ ] Lüfter-Drehzahl fehlt bei Retroids Profilen (Smart …): PWM-Knoten leer, aber system/fan_speed_percent hat den Wert (Log 07:03: 51) → test.752 nahm ihn als Ersatz: steht fest auf 51 % (kein Live-Wert, Michel) → zurückgenommen; test.753: Duo hat duty (6000), aber kein period → Prozent fehlten; test.754 rechnet mit 50 000 wie die Kurve, zweite Diagnose (pwm-Knoten, fan_controller, max31760)
 
 ### Offen auf Dual Screen
 - [ ] Switcher und CC als Einheit über beide Bildschirme – Mockup 14.12.: https://claude.ai/artifact/Di38vq5rgumxqPH8qyG5xX (Heute / A ein Rahmen / B Switcher oben, CC unten / C ein Fokus, andere Hälfte gedimmt); Michel 14.12.: C, Namen bleiben je Fenster (Huginn/Muninn), keine Abdunklung: test.746 – statt der Tastenleiste steht im Fenster ohne Fokus „Huginn/Muninn ruht · antippen oder ✚ ▲/▼“ – ansehen

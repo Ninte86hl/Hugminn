@@ -71,12 +71,16 @@ object FanCurve {
             run("hwmon", "for h in /sys/class/hwmon/hwmon*; do echo \"\$h \$(cat \$h/name 2>/dev/null): \$(ls \$h | grep -iE 'fan|pwm|rpm' | tr '\\n' ' ')\"; done")
             run("sys fan", "find /sys -maxdepth 6 -iname '*fan*' 2>/dev/null | grep -v -E 'fanotify|/fsl' | head -40")
             run("props", "getprop | grep -iE 'fan|cool' | head -20")
+            run("pwm-Knoten", "cd /sys/class/gpio5_pwm2/ 2>/dev/null && for f in *; do [ -f \"\$f\" ] && echo \"\$f=\$(cat \$f 2>&1 | head -c 60)\"; done")
+            run("fan_controller", "cd /sys/devices/platform/soc/soc:fan_controller 2>/dev/null && for f in \$(ls); do [ -f \"\$f\" ] && echo \"\$f=\$(cat \$f 2>&1 | head -c 60)\" || echo \"\$f/\"; done")
+            run("max31760", "ls /sys/module/max31760_fan/ /sys/module/max31760_fan/parameters 2>&1 | head -20; ls /sys/bus/i2c/drivers/ 2>/dev/null | grep -i max")
         }.start()
     }
 
     fun speedPct(): Int? {
         if (running && currentPct >= 0) return currentPct
-        if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        // (the Duo has no period node: the same 50 000 the curve writes with)
+        if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 50_000
         val duty = Root.exec("cat $DUTY 2>/dev/null")?.trim()?.toIntOrNull() ?: return null
         return (duty * 100 / periodCache).coerceIn(0, 100)
     }
