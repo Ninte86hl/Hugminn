@@ -21,6 +21,8 @@ object FanCurve {
     @Volatile var hot = 90
     private const val DUTY = "/sys/class/gpio5_pwm2/duty"
     private const val PERIOD = "/sys/class/gpio5_pwm2/period"
+    /** No period node (Pocket Duo): Retroid's own 100 % writes 30 000 there (measured 15.12.). */
+    private const val NO_PERIOD = 30_000
     /** Temperatures of the ten curve points (°C): every 5 degrees. */
     val temps = listOf(40, 45, 50, 55, 60, 65, 70, 75, 80, 85)
     /**
@@ -79,8 +81,8 @@ object FanCurve {
 
     fun speedPct(): Int? {
         if (running && currentPct >= 0) return currentPct
-        // (the Duo has no period node: the same 50 000 the curve writes with)
-        if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 50_000
+        // (the Duo has no period node: Retroid's full speed is 30 000, see NO_PERIOD)
+        if (periodCache <= 0) periodCache = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: NO_PERIOD
         val duty = Root.exec("cat $DUTY 2>/dev/null")?.trim()?.toIntOrNull() ?: return null
         return (duty * 100 / periodCache).coerceIn(0, 100)
     }
@@ -108,7 +110,7 @@ object FanCurve {
         val app = ctx.applicationContext
         thread = Thread {
             try {
-                val period = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 50_000
+                val period = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: NO_PERIOD
                 hot = Prefs(app).fanHot
                 val first = percentFor(Prefs(app).fanCurve, cpuTemp())
                 // custom mode and the first duty in one go (the mode switch alone may spin the fan up)
@@ -148,7 +150,7 @@ object FanCurve {
         testing = true
         Thread {
             try {
-                val period = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 50_000
+                val period = Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: NO_PERIOD
                 val mode = Root.exec("settings get system fan_mode")?.trim()
                 points.forEachIndexed { i, p ->
                     if (!testing) return@forEachIndexed
