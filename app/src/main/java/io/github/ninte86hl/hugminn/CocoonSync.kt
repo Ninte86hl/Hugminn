@@ -373,10 +373,14 @@ object CocoonArt {
     private var lastTrace = ""
     /** The Control Center was opened by the companion's symbol: the game is paused, the companion stays. */
     @Volatile var ccFromCompanion = false
+    @Volatile private var ccGame = -1
     fun ccClosed(svc: HugminnService) {
         if (!ccFromCompanion) return
         ccFromCompanion = false
         GamePause.release(svc, "cc")
+        // the game goes on by itself: the buttons back to its screen (else the companion's focus keeps it paused)
+        val d = ccGame
+        if (d >= 0) Thread { runCatching { Thread.sleep(250); if (Displays.keysReach(svc, d) && Displays.focusedNow() != d) Displays.focusTo(d) } }.start()
     }
 
     private fun trace(state: String) {
@@ -831,6 +835,7 @@ object CocoonArt {
         // settings changed while open: the companion is drawn again once they close (not while one switches through them)
         var dirty = false
         var redrawLater: () -> Unit = {}
+        var editingNow: () -> Boolean = { false }
         fun showSheet(which: String, fill: () -> Unit) {
             svc.ui.post { remark?.invoke() }
             // the game pauses while the settings (or the picker) are open
@@ -839,6 +844,8 @@ object CocoonArt {
             else {
                 GamePause.release(svc, "sheet")
                 if ((open == "set" || open == "pick") && dirty) { dirty = false; svc.ui.post { redrawLater() } }
+                // the settings shut: the game goes on – the buttons back to its screen (not while the places are edited)
+                if ((open == "set" || open == "pick") && !editingNow()) Thread { runCatching { Thread.sleep(200); if (Displays.keysReach(svc, gameDisplay) && Displays.focusedNow() != gameDisplay) Displays.focusTo(gameDisplay) } }.start()
             }
             infoBox.removeAllViews(); keys.removeAllViews()
             info.visibility = View.GONE; keys.visibility = View.GONE; panelBox.visibility = View.GONE; body.visibility = View.VISIBLE
@@ -862,7 +869,10 @@ object CocoonArt {
         val btns = mutableListOf<CompanionIcons.Btn>()
         val btnSlot = mutableListOf<Int>()
         var editing = false
+        editingNow = { editing }
         var grabbed = false
+        // the settings' symbol top right, picked with ▲ from the row
+        var gearSel = false
         var sel = 0
         var panelSel = 0
         var focused = false
@@ -878,7 +888,7 @@ object CocoonArt {
             val openAt = if (open.isEmpty() || open == "pick") -1 else btns.indexOfFirst { it.view.tag == open }
             val pickAt = if (open == "pick") sel else -1
             btns.forEachIndexed { i, b ->
-                val chosen = (keyed || editing) && (focused || editing) && openAt < 0 && pickAt < 0 && i == sel
+                val chosen = (keyed || editing) && (focused || editing) && openAt < 0 && pickAt < 0 && i == sel && !gearSel
                 CompanionIcons.mark(svc, pal, b, i == openAt || i == pickAt || chosen, grabbed && i == sel)
             }
             // the sheet's rows (the first child is the heading)
@@ -935,7 +945,7 @@ object CocoonArt {
                 spec == "dark" -> { dimStep = 1; setDim(svc, 1) }
                 spec == "cc" -> {
                     // over the game, which pauses meanwhile; the companion stays below
-                    ccFromCompanion = true
+                    ccFromCompanion = true; ccGame = gameDisplay
                     svc.perform(Action.CONTROL_CENTER)
                     if (svc.prefs.pauseOnFocus) GamePause.hold(svc, "cc", pkg, gameDisplay, giveBack = false)
                 }
@@ -1025,14 +1035,21 @@ object CocoonArt {
         sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
         // the settings: always top right (Michel 15.12.) – a touch, or Start
         val gearInk = CompanionIcons.GlyphDrawable(CompanionIcons.Glyph.GEAR, pal.onSurface, 0, CompanionIcons.inkOf(svc))
-        head.addView(android.widget.ImageView(svc).apply {
-            setImageDrawable(gearInk); setPadding(svc.dp(6), svc.dp(6), svc.dp(6), svc.dp(6))
+        val gearView = android.widget.ImageView(svc).apply {
+            setImageDrawable(gearInk); setPadding(svc.dp(7), svc.dp(7), svc.dp(7), svc.dp(7))
             isClickable = true
             setOnClickListener { showSheet("set") { fillSettings() }; wake(svc) }
-        }, android.widget.LinearLayout.LayoutParams(svc.dp(34), svc.dp(34)).apply { marginStart = svc.dp(10) })
-        gearHook = { gearInk.set(if (open == "set") pal.primary else pal.onSurface, 0) }
+        }
+        head.addView(gearView, android.widget.LinearLayout.LayoutParams(svc.dp(38), svc.dp(38)).apply { marginStart = svc.dp(10) })
+        val gearAcc = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
+        gearHook = {
+            val on = gearSel && keyed && open.isEmpty() && !editing
+            gearView.background = if (on) Look.shape(svc, pixel, gearAcc, 999f) else null
+            gearInk.set(if (on) onColor(gearAcc) else if (open == "set") gearAcc else pal.onSurface, 0)
+        }
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
+            tag = name
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
             addView(android.widget.LinearLayout(svc).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
@@ -1078,7 +1095,7 @@ object CocoonArt {
         panel.addView(option(t("Infos", "Facts"), t("System, Publisher, Genre beim Namen", "System, publisher, genre next to the name"),
             { if (svc.prefs.companionFacts) tr("An") else tr("Aus") }) { svc.prefs.companionFacts = !svc.prefs.companionFacts; later() })
         panel.addView(option(t("Plätze anpassen", "Customise the places"), t("Was auf den sechs Plätzen liegt und in welcher Reihenfolge (auch mit Nord)", "What is on the six places, and in which order (also with north)"),
-            { "›" }) { showSheet("set") {}; editing = true; grabbed = false; keyed = true; buildBar() })
+            { "›" }) { editing = true; grabbed = false; keyed = true; gearSel = false; showSheet("set") {}; buildBar() })
         panel.addView(option(t("Symbole", "Symbols"), t("Eine Reihe mit sechs, oder zwei Reihen Kacheln wie im Control Center", "One row of six, or two rows of tiles like the Control Center's"),
             { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; later() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
@@ -1086,8 +1103,36 @@ object CocoonArt {
         panel.addView(option(t("Spielwechsel-Frage", "Game-change question"), t("Showcase oder Spotlight (Select wechselt auch in der Frage)", "Showcase or Spotlight (Select switches in the question too)"),
             { ChangeViews.name(ChangeViews.mode(svc)) }) { ChangeViews.toggle(svc) })
         // the settings' rows, put back whenever the settings open (the picker uses the same card)
-        val settingsViews = (0 until panel.childCount).map { panel.getChildAt(it) }
-        fillSettings = { panel.removeAllViews(); settingsViews.forEach { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); panel.addView(v) }; panelSel = 0 }
+        // the settings in tabs (L1 / R1, or a touch on a tab), like the Control Center's pages
+        val settingsViews = (1 until panel.childCount).map { panel.getChildAt(it) }
+        val tabs = listOf(
+            t("Ansicht", "View") to listOf(t("Anordnung", "Layout"), t("Artwork", "Artwork"), t("Infos", "Facts"), t("Spielzeit", "Time played"), t("Helligkeit", "Brightness")),
+            t("Symbole", "Symbols") to listOf(t("Plätze anpassen", "Customise the places"), t("Symbole", "Symbols")),
+            t("Spiel & Bildschirm", "Game & screen") to listOf(t("Spiel pausieren", "Pause the game"), "Focus Mode", t("Bildschirm aus nach", "Screen off after"), t("Spielwechsel-Frage", "Game-change question")),
+        )
+        var settingsTab = 0
+        var showTab: (Int) -> Unit = {}
+        showTab = { tab ->
+            settingsTab = (tab + tabs.size) % tabs.size
+            panel.removeAllViews(); panelSel = 0
+            panel.addView(android.widget.LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, svc.dp(8))
+                addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_L1, 20))
+                tabs.forEachIndexed { k, (name, _) ->
+                    addView(label(name, 14f, if (k == settingsTab) pal.onSurface else pal.onSurfaceVariant, k == settingsTab).apply {
+                        gravity = Gravity.CENTER; setPadding(svc.dp(8), svc.dp(6), svc.dp(8), svc.dp(6))
+                        if (k == settingsTab) background = Look.shape(svc, pixel, pal.tile, svc.dp(14).toFloat(), svc.dp(1), pal.outline)
+                        setOnClickListener { showTab(k); remark?.invoke() }
+                    }, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_R1, 20))
+            })
+            val names = tabs[settingsTab].second
+            settingsViews.filter { (it.tag as? String) in names }.sortedBy { names.indexOf(it.tag as String) }
+                .forEach { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); panel.addView(v) }
+            panelBox.scrollTo(0, 0)
+        }
+        fillSettings = { showTab(settingsTab) }
         // what goes on a place: Hugminn's symbols, the emulator's, an app, or nothing
         openPick = { slot ->
             sel = btnSlot.indexOf(slot).coerceAtLeast(0)
@@ -1141,6 +1186,10 @@ object CocoonArt {
             if (!pad) return@handler false
             if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@handler true
             if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
+            // L1 / R1: the settings' tabs
+            if (open == "set" && (code == android.view.KeyEvent.KEYCODE_BUTTON_L1 || code == android.view.KeyEvent.KEYCODE_BUTTON_R1)) {
+                showTab(settingsTab + if (code == android.view.KeyEvent.KEYCODE_BUTTON_R1) 1 else -1); mark(); wake(svc); return@handler true
+            }
             // Start: the settings (top right) open or shut
             if (code == android.view.KeyEvent.KEYCODE_BUTTON_START && !editing) {
                 if (open == "set") showSheet("set") {} else { if (open.isNotEmpty()) showSheet(open) {}; showSheet("set") { fillSettings() } }
@@ -1186,20 +1235,26 @@ object CocoonArt {
             val inPanel = panelBox.visibility == View.VISIBLE
             when (code) {
                 // in the settings ◀ ▶ switch the chosen one's value (like A)
-                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(btns.size - 1) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (gearSel && !inPanel) Unit else if (!inPanel) sel = (sel - 1).coerceAtLeast(0) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (gearSel && !inPanel) Unit else if (!inPanel) sel = (sel + 1).coerceAtMost(btns.size - 1) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
                 android.view.KeyEvent.KEYCODE_DPAD_UP -> when {
                     inPanel -> panelSel = (panelSel - 1).coerceAtLeast(0)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, -svc.dp(90))
-                    tiles -> btnSlot.getOrNull(sel)?.let { btnSlot.indexOf(it - 3) }?.takeIf { it >= 0 }?.let { sel = it }
+                    gearSel -> Unit
+                    tiles && (btnSlot.getOrNull(sel) ?: 0) >= 3 -> btnSlot.getOrNull(sel)?.let { btnSlot.indexOf(it - 3) }?.takeIf { it >= 0 }?.let { sel = it }
+                    // from the (top) row up to the settings' symbol
+                    else -> gearSel = true
                 }
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when {
                     inPanel -> panelSel = (panelSel + 1).coerceAtMost(panel.childCount - 2)
                     info.visibility == View.VISIBLE -> info.smoothScrollBy(0, svc.dp(90))
+                    gearSel -> gearSel = false
                     tiles -> btnSlot.getOrNull(sel)?.let { btnSlot.indexOf(it + 3) }?.takeIf { it >= 0 }?.let { sel = it }
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER ->
-                    if (inPanel) panel.getChildAt(panelSel + 1)?.performClick() else { btns.getOrNull(sel)?.view?.performClick(); panelSel = 0 }
+                    if (inPanel) panel.getChildAt(panelSel + 1)?.performClick()
+                    else if (gearSel) { showSheet("set") { fillSettings() }; panelSel = 0 }
+                    else { btns.getOrNull(sel)?.view?.performClick(); panelSel = 0 }
                 android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent.KEYCODE_BACK -> when {
                     inPanel -> { showSheet(open) {}; if (editing) mark() }
                     open.isNotEmpty() -> showSheet(open) {}
