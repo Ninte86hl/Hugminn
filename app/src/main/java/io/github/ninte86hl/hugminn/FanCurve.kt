@@ -50,6 +50,8 @@ object FanCurve {
                 if (Root.exec("cat $PERIOD 2>/dev/null")?.trim()?.toIntOrNull() != null) { sp.edit().putBoolean("fan_measured", true).apply(); return@runCatching }
                 if (running) { Glyphs.note("lüfter-test: eigene Kurve läuft – später"); return@runCatching }
                 measuring = true
+                // nothing of Hugminn's holds the fan meanwhile
+                stopAgent(); Thread.sleep(300)
                 val mode = Device.sys(ctx, "fan_mode"); val speed = Device.sys(ctx, "fan_speed"); val pct = Device.sys(ctx, "fan_speed_percent")
                 fun read() = Root.exec("cat $DUTY 2>/dev/null")?.trim()?.toIntOrNull() ?: 0
                 fun level(m: String, spd: String?): Int {
@@ -284,10 +286,12 @@ object FanCurve {
     fun stop(restoreSmart: Boolean) {
         if (!running) return
         running = false
-        thread?.interrupt()
+        val t = thread
+        t?.interrupt()
         thread = null
         currentPct = -1
-        Thread { runCatching { Root.exec("rm -f $TARGET") } }.start()
+        // the agent goes once the curve's last write is done (a write still under way would bring the target back)
+        Thread { runCatching { t?.join(3_000); stopAgent() } }.start()
         if (restoreSmart) Thread { Root.exec("settings put system fan_mode 4") }.start()
     }
 
@@ -332,6 +336,9 @@ object FanCurve {
             Glyphs.note("lüfter: Halter gestartet (hält die Ansteuerung alle 120 ms)")
         }.onFailure { Glyphs.note("lüfter: Halter ging nicht – $it") }
     }
+
+    /** Ends the agent for sure: no target, and the process itself. */
+    private fun stopAgent() = Root.exec("rm -f $TARGET; [ -f $TARGET.pid ] && kill \$(cat $TARGET.pid) 2>/dev/null; rm -f $TARGET.pid")
 
     /** How often the firmware wrote its own duty while the curve held it (for the log): "count lastValue". */
     fun slams(): String? = Root.exec("cat $SLAMS 2>/dev/null")?.trim()
