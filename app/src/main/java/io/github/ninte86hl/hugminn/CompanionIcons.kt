@@ -50,7 +50,7 @@ object CompanionIcons {
         }
         val outer = FrameLayout(svc).apply { addView(discView, FrameLayout.LayoutParams(disc, disc, Gravity.CENTER)) }
         val label = TextView(svc).apply {
-            this.text = text; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
+            this.text = text; textSize = 13f; gravity = Gravity.CENTER; maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = Look.font(svc, pixel, false); setTextColor(pal.onSurfaceVariant)
         }

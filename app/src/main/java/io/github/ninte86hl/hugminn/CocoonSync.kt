@@ -643,11 +643,11 @@ object CocoonArt {
     private var dimDown = true
 
     /** Shade to [i]; from the middle on it catches the taps (the buttons under it can't be seen well). */
-    /** The lower screen's light, switched off while the companion there is black (setting "Light off"). */
+    /** The lower screen's light, switched off while the companion there is dark (a tap wakes it). */
     @Volatile private var lightOff = false
     private fun light(svc: HugminnService, on: Boolean) {
         if (on == !lightOff) return
-        if (!on && (!svc.prefs.companionLightOff || shadeDisplay == android.view.Display.DEFAULT_DISPLAY || shadeDisplay < 0)) return
+        if (!on && (shadeDisplay == android.view.Display.DEFAULT_DISPLAY || shadeDisplay < 0)) return
         lightOff = !on
         Root.run("echo ${if (on) 0 else if (Device.isThor) 4 else 1} > /sys/class/backlight/panel1-backlight/bl_power")
         Glyphs.note("companion: Beleuchtung unten ${if (on) "an" else "aus"}")
@@ -898,8 +898,9 @@ object CocoonArt {
                 else -> Thread { Displays.focusTo(gameDisplay); Thread.sleep(150); Root.exec("input -d $gameDisplay keyevent 4", 3_000); Glyphs.note("companion: Emulator-Menü (Zurück auf #$gameDisplay)") }.start()
             }
         }, blp())
-        // the sixth: the screen dark (black or light off) – a touch on the dark screen wakes it (Michel 15.12.)
-        bar.addView(button(CompanionIcons.Glyph.MOON, t("Abdunkeln", "Dim"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
+        // the sixth: the lower screen off (its light) – a touch on it wakes it (Michel 15.12.); on the top screen just black
+        val lower = display != android.view.Display.DEFAULT_DISPLAY
+        bar.addView(button(CompanionIcons.Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), keepDark = true) { dimStep = 1; setDim(svc, 1) }, blp())
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
@@ -931,12 +932,9 @@ object CocoonArt {
         panel.addView(option(t("Helligkeit", "Brightness"), t("Wie hell das Bild leuchtet", "How bright the picture is"), { lvlNames[svc.prefs.cocoonArtLevel.coerceIn(0, 2)] }) {
             svc.prefs.cocoonArtLevel = (svc.prefs.cocoonArtLevel + 1) % 3; pic.animate().alpha(level()).setDuration(200).start()
         })
-        panel.addView(option(t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"), { afterName(svc.prefs.cocoonShadeAfter) }) {
+        panel.addView(option(t("Bildschirm aus nach", "Screen off after"), t("Der Bildschirm geht aus, bis du ihn antippst", "The screen goes off until you tap it"), { afterName(svc.prefs.cocoonShadeAfter) }) {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
-        // dark = the lower screen's light off (touch still wakes it)
-        if (Displays.second(svc) != null) panel.addView(option(t("Beim Dunkelwerden", "When it goes dark"), t("Nur schwarz, oder die Beleuchtung ganz aus (spart Akku, Antippen weckt)", "Just black, or the backlight off (saves battery, a tap wakes it)"),
-            { if (svc.prefs.companionLightOff) t("Licht aus", "Light off") else t("Schwarz", "Black") }) { svc.prefs.companionLightOff = !svc.prefs.companionLightOff })
         // which screen the controller works on (Retroid's own setting, as in the Control Center)
         if (Device.sys(svc, "screen_focus_lock") != null) panel.addView(option("Focus Mode", t("Wohin die Tasten gehen – davon hängt ab, ob der Begleiter mit dem Steuerkreuz geht", "Where the buttons go – the companion takes the D-pad only where they come"),
             { Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim() ?: "0"] ?: "Auto-lock" }) {

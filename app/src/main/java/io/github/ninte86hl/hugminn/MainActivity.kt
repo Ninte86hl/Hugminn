@@ -1150,7 +1150,7 @@ class MainActivity : Activity() {
                 { if (prefs.cocoonShowTime) tr("An") else tr("Aus") }) { prefs.cocoonShowTime = !prefs.cocoonShowTime; redrawCompanion() }
                 .showIf { prefs.cocoonDim == 1 }
             val afters = listOf(5, 10, 15, 30, 60, 0)
-            row(cp, t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"),
+            row(cp, t("Bildschirm aus nach", "Screen off after"), t("Der Bildschirm geht aus, bis du ihn antippst", "The screen goes off until you tap it"),
                 { if (prefs.cocoonShadeAfter == 0) t("Nie", "Never") else "${prefs.cocoonShadeAfter} s" }) { prefs.cocoonShadeAfter = cycle(afters, prefs.cocoonShadeAfter) }
             row(cp, t("Knopf auf dem freien Bildschirm", "Button on the free screen"),
                 t("Automatisch: die eigene Ansicht deines Launchers für den zweiten Bildschirm, wenn er eine hat (Cocoon), sonst Hugminns App-Liste. Das Spiel läuft weiter.",
@@ -1161,9 +1161,6 @@ class MainActivity : Activity() {
             row(cp, t("Spiel pausieren", "Pause the game"),
                 t("Das Spiel hält an, solange die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App).", "The game pauses while the buttons are on the other screen (companion, app list, another app)."),
                 { if (prefs.pauseOnFocus) tr("An") else tr("Aus") }) { prefs.pauseOnFocus = !prefs.pauseOnFocus }
-            row(cp, t("Beim Dunkelwerden", "When it goes dark"),
-                t("Nur schwarz, oder die Beleuchtung des unteren Bildschirms ganz aus (spart Akku, Antippen weckt).", "Just black, or the lower screen's backlight off (saves battery, a tap wakes it)."),
-                { if (prefs.companionLightOff) t("Licht aus", "Light off") else t("Schwarz", "Black") }) { prefs.companionLightOff = !prefs.companionLightOff }
             row(cp, t("Spielwechsel-Frage", "Game-change question"),
                 t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. Select wechselt auch in der Frage.",
                     "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. Select switches in the question too."),
