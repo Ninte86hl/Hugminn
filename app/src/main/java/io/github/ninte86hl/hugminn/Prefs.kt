@@ -395,7 +395,8 @@ class Prefs(private val ctx: Context) {
 
     /** Hugminn's fan curve is in charge (custom fan mode). */
     var fanCustom: Boolean
-        get() = p.getBoolean("fanCustom", false)
+        // Hugminn's automatic curve is the standard (Michel 15.12.): on until someone picks another fan profile
+        get() = p.getBoolean("fanCustom", true)
         set(v) = p.edit().putBoolean("fanCustom", v).apply()
 
     /** Size of the performance overlay (1 = normal). */
@@ -626,7 +627,8 @@ class Prefs(private val ctx: Context) {
         get() = p.getString("launcherPerf", "0") ?: "0"
         set(v) = p.edit().putString("launcherPerf", v).apply()
     var launcherFan: String
-        get() = p.getString("launcherFan", "1") ?: "1"
+        // on the home screen too: the automatic curve ("6"), whatever the performance profile
+        get() = p.getString("launcherFan", "6") ?: "6"
         set(v) = p.edit().putString("launcherFan", v).apply()
 
     var launcherProfile: Boolean
