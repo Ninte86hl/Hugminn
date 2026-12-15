@@ -1352,7 +1352,7 @@ class ControlCenter(private val svc: HugminnService) {
         }
         // touch opens the profiles, like A
         sp.onA?.let { a -> c.setOnClickListener { if (!editing) a() } }
-        return c to Item(c, sp.onA)
+        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else null)
     }
 
     /** Large Bluetooth card: on/off and the paired devices with their battery; touch connects. */
@@ -1877,7 +1877,7 @@ class ControlCenter(private val svc: HugminnService) {
             graph?.let { g -> s.frameTimesMs.takeLast(20).forEach { g.push(it) } }
         }
         sp.onA?.let { a -> c.setOnClickListener { if (!editing) a() } }
-        return c to Item(c, sp.onA)
+        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else null)
     }
 
 
@@ -1971,11 +1971,11 @@ class ControlCenter(private val svc: HugminnService) {
             graphUpdates += { s -> r.update(s) }
             return c
         }
-        fun info(icon: IconView.Kind, title: String, onA: (() -> Unit)? = null, bar: GaugeBar? = null, update: (TextView, TextView, Metrics.Sample) -> Unit): View {
+        fun info(icon: IconView.Kind, title: String, onA: (() -> Unit)? = null, bar: GaugeBar? = null, onY: (() -> Unit)? = null, update: (TextView, TextView, Metrics.Sample) -> Unit): View {
             val c = card()
             if (onA != null) {
                 c.setOnClickListener { onA() }
-                cardItems += Item(c, onA)
+                cardItems += Item(c, onA, onY = onY)
             }
             val head = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
             head.addView(IconView(svc, icon, 18).apply { setColor(pal.onSurfaceVariant) })
@@ -2022,9 +2022,10 @@ class ControlCenter(private val svc: HugminnService) {
                 big.text = Device.perfLabel(svc)
                 sub.text = t("CPU bis %.2f GHz", "CPU up to %.2f GHz").format(s.cpuMhz / 1000f)
             }
+            // A: the profiles (taken at once), north: the automatic curve's own view
             CcBlock.FAN -> info(IconView.Kind.FAN, tr("LÜFTER"), onA = {
-                profileMenu(tr("Lüfterprofil"), "fan_mode", Device.fanProfiles) { v -> Device.setFan(v) { refreshAll() } }
-            }) { big, sub, _ ->
+                profileMenu(tr("Lüfterprofil"), "fan_mode", Device.fanProfiles) { v -> chooseFan(v) }
+            }, onY = { fanCurveEditor() }) { big, sub, _ ->
                 big.text = Device.fanLabel(svc)
                 // the real turns where the device tells them (Retroid's fan_speed setting is no live value)
                 sub.text = FanCurve.lastRpm.takeIf { it >= 0 }?.let { t("$it U/min", "$it rpm") } ?: ""
@@ -2426,9 +2427,20 @@ class ControlCenter(private val svc: HugminnService) {
 
     // ---------- sub menus ----------
 
-    /** Fan profile: the firmware's ones directly, "custom" opens Hugminn's fan curve. */
+    /** Fan profile, taken at once – "Automatisch" too (Hugminn's curve; its own view is on the north button). */
     private fun chooseFan(v: String) {
-        if (v == "6") { svc.ui.post { fanCurveEditor() }; return }
+        if (v == "6") {
+            Thread {
+                if (!FanCurve.available()) {
+                    svc.ui.post { Toast.makeText(svc, tr("Dieses Gerät erlaubt keine eigene Lüftersteuerung"), Toast.LENGTH_LONG).show() }
+                    return@Thread
+                }
+                svc.prefs.fanCustom = true
+                FanCurve.start(svc)
+                svc.ui.postDelayed({ refreshAll() }, 600)
+            }.start()
+            return
+        }
         FanCurve.stop(restoreSmart = false)
         svc.prefs.fanCustom = false
         Device.setFan(v) { refreshAll() }
