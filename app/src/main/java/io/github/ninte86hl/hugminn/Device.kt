@@ -181,15 +181,19 @@ object Device {
         if (fanBefore == null) return
         Thread {
             runCatching {
-                for (i in 0 until 15) {
+                // the firmware switches to its own fan (Smart) a little later: watch 3 s, put it back each time
+                var put = false
+                for (i in 0 until 30) {
                     Thread.sleep(100)
                     val now = app?.let { sys(it, "fan_mode") } ?: return@runCatching
                     if (now != fanBefore) {
                         Root.exec(FanCurve.holdLine() ?: Root.putSetting("system", "fan_mode", fanBefore))
-                        Glyphs.note("lüfter: Leistungsprofil $value hat das Lüfterprofil auf $now gestellt – zurück auf $fanBefore")
-                        return@runCatching
+                        if (!put) Glyphs.note("lüfter: Leistungsprofil $value hat das Lüfterprofil auf $now gestellt (nach ${(i + 1) * 100} ms) – zurück auf $fanBefore")
+                        put = true
                     }
                 }
+                // what the Control Center shows: the profile as it is now, not the moment between
+                HugminnService.instance?.let { s -> s.ui.post { runCatching { s.controlCenter.refreshFromOutside() } } }
             }
         }.start()
     }

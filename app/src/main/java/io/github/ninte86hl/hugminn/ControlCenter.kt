@@ -303,6 +303,8 @@ class ControlCenter(private val svc: HugminnService) {
     private fun shape(color: Int, radius: Float, stroke: Int = 0, strokeColor: Int = 0) = Look.shape(svc, pixel, color, radius, stroke, strokeColor)
 
     private fun refreshAll() = svc.ui.postDelayed({ refreshers.forEach { it() } }, 300)
+    /** From outside (the fan put back after a performance change): the open Control Center shows it again. */
+    fun refreshFromOutside() = refreshAll()
 
     /** Colour of active tiles: chosen in the editor, or the Material You accent. */
     private fun tileOn() = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
