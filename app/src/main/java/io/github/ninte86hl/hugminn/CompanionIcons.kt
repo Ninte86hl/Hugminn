@@ -32,6 +32,16 @@ object CompanionIcons {
     }
     fun extraGlyph(v: String) = when (v) { "shot" -> Glyph.SHOT; "last" -> Glyph.LAST; "switcher" -> Glyph.SWITCHER; else -> Glyph.MENU }
 
+    /** How the symbols are drawn in each style. */
+    enum class Ink { FILLED, DUO, OUTLINE, PIXEL, DOTS }
+    fun inkOf(svc: HugminnService) = when (svc.prefs.uiStyle) {
+        UiStyle.PIXEL -> Ink.PIXEL
+        UiStyle.DOTS -> Ink.DOTS
+        UiStyle.GLASS -> Ink.OUTLINE
+        UiStyle.COCOON -> Ink.DUO
+        else -> Ink.FILLED
+    }
+
     fun round(svc: HugminnService) = svc.prefs.uiStyle == UiStyle.MODERN || svc.prefs.uiStyle == UiStyle.DOTS
 
     class Btn(val view: LinearLayout, val outer: FrameLayout, val disc: FrameLayout, val label: TextView, val glyph: GlyphDrawable?, val tile: Boolean = false)
@@ -39,7 +49,7 @@ object CompanionIcons {
     /** The other look: a tile like the Control Center's (symbol left, word right), three to a row in two rows. */
     fun tileButton(svc: HugminnService, pal: Palette, glyph: Glyph?, app: Drawable?, text: String, act: () -> Unit): Btn {
         val pixel = Look.pixel(svc)
-        val g = glyph?.let { GlyphDrawable(it, pal.onSurface, pal.tile) }
+        val g = glyph?.let { GlyphDrawable(it, pal.onSurface, pal.tile, inkOf(svc)) }
         val icon = FrameLayout(svc).apply {
             addView(ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageDrawable(app ?: g) },
                 FrameLayout.LayoutParams(svc.dp(if (app != null) 28 else 24), svc.dp(if (app != null) 28 else 24), Gravity.CENTER))
@@ -68,7 +78,7 @@ object CompanionIcons {
             if (r - l == or - ol) return@addOnLayoutChangeListener
             val t = v as TextView
             val room = (r - l - t.paddingLeft - t.paddingRight).toFloat()
-            val words = t.text.split(' ', '-').filter { it.isNotEmpty() }
+            val words = t.text.split(' ').filter { it.isNotEmpty() }
             if (words.isEmpty() || room <= 0) return@addOnLayoutChangeListener
             val p = android.graphics.Paint(t.paint)
             var sp = maxSp
@@ -83,7 +93,7 @@ object CompanionIcons {
         val pixel = Look.pixel(svc)
         val ringGap = svc.dp(5)
         val disc = svc.dp(discDp)
-        val g = glyph?.let { GlyphDrawable(it, pal.onSurface, pal.tile) }
+        val g = glyph?.let { GlyphDrawable(it, pal.onSurface, pal.tile, inkOf(svc)) }
         val discView = FrameLayout(svc).apply {
             addView(ImageView(svc).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -133,18 +143,55 @@ object CompanionIcons {
     }
 
     /** The symbols, drawn on a 24 × 24 grid. */
-    class GlyphDrawable(private val g: Glyph, private var ink: Int, private var hole: Int) : Drawable() {
+    class GlyphDrawable(private val g: Glyph, private var ink: Int, private var hole: Int, private val mode: Ink = Ink.FILLED) : Drawable() {
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         fun set(ink: Int, hole: Int) { this.ink = ink; this.hole = hole; invalidateSelf() }
+        private val out = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun draw(c: Canvas) {
             val b = bounds
             val s = minOf(b.width(), b.height()) / 24f
-            c.save()
-            c.translate(b.left + (b.width() - 24 * s) / 2f, b.top + (b.height() - 24 * s) / 2f)
-            c.scale(s, s)
-            fill.color = ink; line.color = ink; line.strokeWidth = 2.4f
+            val x0 = b.left + (b.width() - 24 * s) / 2f
+            val y0 = b.top + (b.height() - 24 * s) / 2f
+            when (mode) {
+                Ink.PIXEL, Ink.DOTS -> {
+                    // drawn on a small grid, then shown as square pixels or as round dots (like the style's text)
+                    val n = if (mode == Ink.PIXEL) 12 else 11
+                    val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ALPHA_8)
+                    val bc = Canvas(bmp)
+                    bc.scale(n / 24f, n / 24f)
+                    fill.isAntiAlias = false; line.isAntiAlias = false
+                    shapes(bc, 0xFF000000.toInt(), 2.6f, Paint.Style.FILL)
+                    fill.isAntiAlias = true; line.isAntiAlias = true
+                    val cell = 24 * s / n
+                    out.color = ink
+                    for (y in 0 until n) for (x in 0 until n) {
+                        if (android.graphics.Color.alpha(bmp.getPixel(x, y)) < 110) continue
+                        val cx = x0 + x * cell; val cy = y0 + y * cell
+                        if (mode == Ink.PIXEL) c.drawRect(cx, cy, cx + cell + 0.5f, cy + cell + 0.5f, out)
+                        else c.drawCircle(cx + cell / 2, cy + cell / 2, cell * 0.4f, out)
+                    }
+                    bmp.recycle()
+                }
+                else -> {
+                    c.save(); c.translate(x0, y0); c.scale(s, s)
+                    when (mode) {
+                        // Liquid Glass: thin lines, like the system's own symbols
+                        Ink.OUTLINE -> shapes(c, ink, 1.7f, Paint.Style.STROKE)
+                        // Cocoon: soft – a light fill with the line on top
+                        Ink.DUO -> { shapes(c, (ink and 0x00FFFFFF) or 0x55000000, 2.4f, Paint.Style.FILL); shapes(c, ink, 1.9f, Paint.Style.STROKE) }
+                        else -> shapes(c, ink, 2.4f, Paint.Style.FILL)
+                    }
+                    c.restore()
+                }
+            }
+        }
+
+        /** The symbol on the 24 × 24 grid: [style] FILL draws the shapes filled, STROKE as lines of [w]. */
+        private fun shapes(c: Canvas, color: Int, w: Float, style: Paint.Style) {
+            fill.style = style; fill.strokeWidth = w; fill.strokeJoin = Paint.Join.ROUND
+            fill.color = color; line.color = color; line.strokeWidth = if (style == Paint.Style.STROKE) w + 0.6f else w
             fun rr(l: Float, t: Float, r: Float, bt: Float, rad: Float, p: Paint = fill) = c.drawRoundRect(RectF(l, t, r, bt), rad, rad, p)
             when (g) {
                 Glyph.INFO -> { c.drawCircle(12f, 5.5f, 2.1f, fill); rr(10f, 9.5f, 14f, 20.5f, 1.4f) }
@@ -197,7 +244,6 @@ object CompanionIcons {
                     rr(9.5f, 4f, 21.5f, 20f, 2.5f)
                 }
             }
-            c.restore()
         }
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: ColorFilter?) {}
