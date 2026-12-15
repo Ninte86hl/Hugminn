@@ -387,8 +387,8 @@ object LaunchGuard {
                 addView(label(if (newGame.isNotBlank()) t("$newGame starten?", "Start $newGame?") else t("Neues Spiel starten?", "Start the new game?"), 24f, pal.onSurface, true).apply {
                     maxLines = 2; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
                 })
-                addView(label(oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet – nicht gespeicherter Fortschritt kann verloren gehen.", "$it will be closed – unsaved progress may be lost.") }
-                    ?: t("Das laufende Spiel wird beendet – nicht gespeicherter Fortschritt kann verloren gehen.", "The running game will be closed – unsaved progress may be lost."),
+                addView(label(oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet.\nNicht gespeicherter Fortschritt kann verloren gehen.", "$it will be closed.\nUnsaved progress may be lost.") }
+                    ?: t("Das laufende Spiel wird beendet.\nNicht gespeicherter Fortschritt kann verloren gehen.", "The running game will be closed.\nUnsaved progress may be lost."),
                     14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0); gravity = Gravity.CENTER })
                 // what changes: the core (RetroArch) – filled in once the running one is read
                 val ind = label("", 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(14), 0, 0) }
