@@ -668,16 +668,17 @@ object CocoonArt {
         val levels = floatArrayOf(1f, 0.7f, 0.45f)
         fun level() = levels[svc.prefs.cocoonArtLevel.coerceIn(0, 2)]
         var keyHandler: ((android.view.KeyEvent) -> Boolean)? = null
+        // a touch: the choice is shown again only once the D-pad or the stick is used
+        var onTouch: (() -> Unit)? = null
+        // the stick and a D-pad that arrives as a hat: like the D-pad's keys
+        val hat = HatInput(svc.ui) { code -> if (code != 0) keyHandler?.invoke(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)) }
+        // Auto-lock: a touch here leaves the buttons on this screen (Michel 15.12.) – D-pad and stick pick the symbols,
+        // B (with nothing open) hands them back to the game, as does a touch on the game's screen
         val root = object : FrameLayout(svc) {
             override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = keyHandler?.invoke(event) ?: super.dispatchKeyEvent(event)
-            // a touch here (Auto-lock: the buttons follow it) – the buttons go back to the game; only the app list keeps them
+            override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean = if (hat.onMotion(event)) true else super.dispatchGenericMotionEvent(event)
             override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) Thread { runCatching {
-                    Thread.sleep(300)
-                    if (AppDrawer.isOpen || svc.anySwitcherOpen) return@runCatching
-                    if (svc.topAppOn(gameDisplay) == null || !Displays.keysReach(svc, gameDisplay)) return@runCatching
-                    if (Displays.focusedNow() != gameDisplay) { Displays.focusTo(gameDisplay); Glyphs.note("companion: berührt – Tasten zurück ans Spiel #$gameDisplay") }
-                } }.start()
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) onTouch?.invoke()
                 return super.dispatchTouchEvent(ev)
             }
         }.apply { background = Look.ground(svc, pal) }
@@ -919,20 +920,29 @@ object CocoonArt {
         var sel = 1
         var panelSel = 0
         var focused = false
+        // the choice coloured only after the D-pad or the stick was used here (not after a touch)
+        var keyed = false
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
-            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, focused && panel.visibility != View.VISIBLE && i == sel) }
+            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, keyed && focused && panel.visibility != View.VISIBLE && i == sel) }
             // the settings' rows (the first child is the heading)
             for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
+        onTouch = { if (keyed) { keyed = false; mark() } }
         keyHandler = handler@{ ev ->
             val code = ev.keyCode
             val pad = android.view.KeyEvent.isGamepadButton(code) || code in intArrayOf(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BACK)
             if (!pad) return@handler false
             if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@handler true
             if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
+            // the first D-pad press only shows where the choice is
+            val dir = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+                code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            val ok = code == android.view.KeyEvent.KEYCODE_BUTTON_A || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
+            if ((dir || ok) && !keyed && panel.visibility != View.VISIBLE && info.visibility != View.VISIBLE) { keyed = true; focused = true; mark(); wake(svc); return@handler true }
+            if (dir) keyed = true
             val inPanel = panel.visibility == View.VISIBLE
             when (code) {
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0)
