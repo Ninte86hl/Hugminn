@@ -234,10 +234,12 @@ object GamePause {
         } ?: run { if (owners.contains("focus")) release(svc, "focus"); return }
         val (gamePkg, gameDisplay) = game
         val focusPkg = svc.topAppOn(focusDisplay)
-        if (focusDisplay != gameDisplay && focusPkg != null && focusPkg != svc.packageName && focusPkg != gamePkg) {
+        // the companion (Hugminn's own window) on the focused screen counts like an app there (Michel 15.12.)
+        val companionThere = CocoonArt.shownOn() == focusDisplay
+        if (focusDisplay != gameDisplay && (companionThere || (focusPkg != null && focusPkg != svc.packageName && focusPkg != gamePkg))) {
             // only when the focus has just moved there (after a touch on the cover it may still be reported there)
             if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
-                Glyphs.note("pause: Fokus auf #$focusDisplay ($focusPkg), Spiel auf #$gameDisplay")
+                Glyphs.note("pause: Fokus auf #$focusDisplay (${if (companionThere) "Begleiter" else focusPkg}), Spiel auf #$gameDisplay")
                 hold(svc, "focus", gamePkg, gameDisplay)
             }
         } else if (focusDisplay == gameDisplay && focusPkg == gamePkg && owners.contains("focus")) release(svc, "focus")

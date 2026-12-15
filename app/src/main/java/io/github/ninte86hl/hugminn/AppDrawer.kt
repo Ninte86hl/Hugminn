@@ -99,6 +99,8 @@ object AppDrawer {
     }
     /** The screen of the game behind the list: the other one (the game may run on the lower screen, the list on top). */
     @Volatile var gameDisplay = android.view.Display.DEFAULT_DISPLAY
+    /** The screen the list is on (the companion's). */
+    @Volatile private var listDisplay = -1
         private set
     @Volatile private var resuming = false
 
@@ -225,6 +227,7 @@ object AppDrawer {
         close()
         isOpen = true
         gameDisplay = Displays.second(svc)?.let { s -> if (display == s.id) android.view.Display.DEFAULT_DISPLAY else s.id } ?: android.view.Display.DEFAULT_DISPLAY
+        listDisplay = display
         Glyphs.note("apps: Liste auf #$display, Spiel auf #$gameDisplay")
         val t0 = android.os.SystemClock.uptimeMillis()
         Thread {
@@ -278,6 +281,19 @@ object AppDrawer {
 
     /** Back to the companion; the buttons go back to the app on the top screen. */
     private fun back(svc: HugminnService) {
+        // Auto-lock (the buttons follow the touch): back in the companion the buttons stay there and the game stays
+        // paused (Michel 15.12.); only with the focus locked to the game's screen do they go back to the game
+        val auto = Displays.second(svc) != null && listDisplay >= 0 && listDisplay != gameDisplay &&
+            (Device.sys(svc, "screen_focus_lock")?.trim().let { it == null || it == "0" })
+        if (auto && svc.topAppOn(gameDisplay).let { it != null && it != svc.packageName && Apps.typeOf(it) != AppType.APP }) {
+            GamePause.handOver(svc, "apps", "focus", listDisplay)
+            close(linger = 350)
+            runCatching { CocoonArt.refresh(svc) }
+            val d = listDisplay
+            Thread { runCatching { Thread.sleep(300); if (Displays.focusedNow() != d) Displays.focusTo(d) } }.start()
+            Glyphs.note("apps: zurück im Begleiter – Tasten bleiben auf #$d, Spiel bleibt angehalten")
+            return
+        }
         close(linger = 350)
         runCatching { CocoonArt.refresh(svc) }
         val top = svc.topAppOn(gameDisplay) ?: return

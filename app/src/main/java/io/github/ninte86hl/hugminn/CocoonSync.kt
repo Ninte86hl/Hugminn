@@ -342,6 +342,9 @@ object CocoonArt {
     private fun pendingScreen(pkg: String): Int = windowOn[pkg]?.takeIf { it.second >= pendingAt - 1_000 }?.first ?: android.view.Display.DEFAULT_DISPLAY
 
     /** The game changed under the same app (game change by Hugminn): draw the companion anew. */
+    /** The screen the companion is shown on right now, null when none. */
+    fun shownOn(): Int? = view?.takeIf { it.isAttachedToWindow }?.display?.displayId
+
     fun refresh(svc: HugminnService) { shownKey = null; dismissedKey = null; runCatching { tick(svc) } }
 
     /** A short word on what a shortcut does (companion's button list). */
