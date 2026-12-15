@@ -759,13 +759,16 @@ object CocoonArt {
             }
             played?.let { body.addView(label(playedText(it), 13f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0) }) }
         }
-        root.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(28), svc.dp(54), svc.dp(28), svc.dp(70)) })
+        // the symbol row at the bottom: its disc size follows the screen (short side), the rest of the screen above it
+        val discDp = ((minOf(dm.widthPixels, dm.heightPixels) / dm.density) * 0.12f).toInt().coerceIn(44, 64)
+        val barSpace = svc.dp(discDp + 10 + 22 + 16)
+        root.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(28), svc.dp(54), svc.dp(28), barSpace) })
         // the game info, the buttons and the settings: one at a time, as a card over the picture
         // the cards like the Control Center's tiles in the chosen design
         fun card() = Look.shape(svc, pixel, pal.tile, svc.dp(22).toFloat(), if (pal.tileEdge != 0) svc.dp(1) else svc.dp(1), if (pal.tileEdge != 0) pal.tileEdge else pal.outline)
         val infoBox = android.widget.LinearLayout(svc).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(svc.dp(18), svc.dp(14), svc.dp(18), svc.dp(14)) }
         val info = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; isVerticalScrollBarEnabled = true; addView(infoBox) }
-        root.addView(info, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), svc.dp(70)) })
+        root.addView(info, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
         val keys = android.widget.LinearLayout(svc).apply {
             orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
             setPadding(svc.dp(26), svc.dp(18), svc.dp(26), svc.dp(18)); background = card(); isClickable = true
@@ -792,21 +795,18 @@ object CocoonArt {
             addView(label(k, 12f, pal.onSurfaceVariant, lines = 2), android.widget.LinearLayout.LayoutParams(svc.dp(if (pixel || pal.dots) 200 else 170), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(label(v, 13f, pal.onSurface, true, lines = 2), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        // the hints below: big, plain symbols with a word – tappable, and picked with the D-pad
+        // the row below: big symbols with a word (round or rounded by style) – tappable, and picked with the D-pad
         val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER }
         val tileR = 999f
-        fun button(icon: String, text: String, act: () -> Unit) = android.widget.LinearLayout(svc).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(svc.dp(6), svc.dp(4), svc.dp(14), svc.dp(4))
-            addView(android.widget.TextView(svc).apply {
-                this.text = icon; textSize = 17f; gravity = Gravity.CENTER; setTextColor(0xFF222222.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
-                background = rounded(0xFFF1F1F1.toInt(), 999f)
-            }, android.widget.LinearLayout.LayoutParams(svc.dp(34), svc.dp(34)))
-            addView(label(text, 14f, pal.onSurface).apply { setPadding(svc.dp(8), 0, 0, 0) })
-            isClickable = true
-            setOnClickListener { act(); wake(svc) }
+        val btns = mutableListOf<CompanionIcons.Btn>()
+        fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, act: (View) -> Unit): View {
+            lateinit var bt: CompanionIcons.Btn
+            bt = CompanionIcons.button(svc, pal, glyph, app, text, discDp) { act(bt.view); wake(svc) }
+            btns += bt
+            return bt.view
         }
-        fun blp() = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(46)).apply { setMargins(svc.dp(6), 0, svc.dp(6), 0) }
-        bar.addView(button("i", t("Spielinfo", "Game info")) {
+        fun blp() = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        bar.addView(button(CompanionIcons.Glyph.INFO, t("Spielinfo", "Game info")) {
             showSheet("info") {
                 infoBox.addView(label(title, 18f, pal.onSurface, true, lines = 2).apply { setPadding(0, 0, 0, svc.dp(6)) })
                 factsOf(svc, rom).takeIf { it.isNotEmpty() }?.let { infoBox.addView(row(t("Jahr · Publisher · Genre", "Year · Publisher · Genre"), it.joinToString(" · "))) }
@@ -818,8 +818,9 @@ object CocoonArt {
             }
         }, blp())
         // like the Home key: the launcher in its normal view (to start another app on this screen too)
-        bar.addView(launcherButton(svc, pal), android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(40)).apply { setMargins(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3)) })
-        bar.addView(button("✚", t("Tasten", "Buttons")) {
+        val appsList = when (svc.prefs.companionButton) { 1 -> false; 2 -> true; else -> !svc.launcherHasLower() }
+        bar.addView(button(if (appsList) CompanionIcons.Glyph.APPS else CompanionIcons.Glyph.HOME, if (appsList) t("Apps", "Apps") else t("Launcher", "Launcher")) { v -> launcherAct(svc, v, appsList) }, blp())
+        bar.addView(button(CompanionIcons.Glyph.PAD, t("Tasten", "Buttons")) {
             // like the game info: a card over everything, each shortcut with its glyphs, its name and a word on what it does
             showSheet("keys") {
                 infoBox.addView(label(t("Tasten im Spiel", "In-game buttons"), 18f, pal.onSurface, true).apply { setPadding(0, 0, 0, svc.dp(8)) })
@@ -842,8 +843,26 @@ object CocoonArt {
                 }
             }
         }, blp())
-        bar.addView(button("⚙", t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
-        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, svc.dp(50), Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(12)) })
+        bar.addView(button(CompanionIcons.Glyph.GEAR, t("Einstellungen", "Settings")) { showSheet("set") {} }, blp())
+        // the fifth: chosen in Hugminn's settings (emulator menu, screenshot, last app, switcher or an app)
+        val extra = svc.prefs.companionExtra
+        val extraApp = extra.removePrefix("app:").takeIf { extra.startsWith("app:") && it.isNotBlank() }
+        val extraIcon = extraApp?.let { p -> runCatching { svc.packageManager.getApplicationIcon(p) }.getOrNull() }
+        bar.addView(button(if (extraIcon != null) null else CompanionIcons.extraGlyph(extra), CompanionIcons.extraName(svc, extra), extraIcon) { v ->
+            when {
+                extraApp != null -> svc.packageManager.getLaunchIntentForPackage(extraApp)?.let { i ->
+                    // on the companion's own screen
+                    val opts = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(v.display?.displayId ?: display).toBundle()
+                    runCatching { svc.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), opts) }.onFailure { svc.startApp(i) }
+                }
+                extra == "shot" -> svc.perform(Action.SCREENSHOT)
+                extra == "last" -> svc.perform(Action.LAST_APP)
+                extra == "switcher" -> svc.perform(Action.SWITCHER)
+                // the emulator's own menu: Back on the game's screen (RetroArch, Dolphin, DuckStation, M64Plus …)
+                else -> Thread { Displays.focusTo(gameDisplay); Thread.sleep(150); Root.exec("input -d $gameDisplay keyevent 4", 3_000); Glyphs.note("companion: Emulator-Menü (Zurück auf #$gameDisplay)") }.start()
+            }
+        }, blp())
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
             addView(android.widget.LinearLayout(svc).apply {
@@ -878,7 +897,7 @@ object CocoonArt {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
         // the same size as the game info and the buttons
-        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), svc.dp(70)) })
+        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -903,7 +922,7 @@ object CocoonArt {
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
-            targets.forEachIndexed { i, v -> v.foreground = ring(focused && panel.visibility != View.VISIBLE && i == sel, tileR, pal.primary) }
+            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, focused && panel.visibility != View.VISIBLE && i == sel) }
             // the settings' rows (the first child is the heading)
             for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
         }
@@ -1035,21 +1054,24 @@ object CocoonArt {
             text = if (apps) "▦  " + t("Apps", "Apps") else "⌂  " + t("Launcher", "Launcher"); textSize = 14f; setTextColor(pal.onPrimary); typeface = Look.font(svc, px, true)
         })
         isClickable = true
-        setOnClickListener {
+        setOnClickListener { launcherAct(svc, this, apps) }
+    }
+
+    /** The launcher (or app list) button's job: the list on the companion's own screen, or the launcher's view there. */
+    fun launcherAct(svc: HugminnService, v: View, apps: Boolean) {
             // touch feedback: a short click
             runCatching {
                 val vib = if (android.os.Build.VERSION.SDK_INT >= 31) svc.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
                 else @Suppress("DEPRECATION") svc.getSystemService(android.os.Vibrator::class.java)
                 vib?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
             }
-            val d = Displays.second(svc)?.id ?: return@setOnClickListener
+            val d = Displays.second(svc)?.id ?: return
             svc.mediaKick()
             // the list on the companion's own screen (the top one when the game runs below)
-            if (apps) { AppDrawer.open(svc, display?.displayId ?: d); return@setOnClickListener }
+            if (apps) { AppDrawer.open(svc, v.display?.displayId ?: d); return }
             launcherBelow = true; lowerAppSince = false; launcherBelowTop = svc.topAppOn(android.view.Display.DEFAULT_DISPLAY)
             hide()
             svc.lowerLauncherOnly(d)
-        }
     }
 
     /**

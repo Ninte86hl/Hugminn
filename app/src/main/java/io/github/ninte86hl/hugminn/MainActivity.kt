@@ -1158,6 +1158,25 @@ class MainActivity : Activity() {
                 { when (prefs.companionButton) { 1 -> t("Launcher", "Launcher"); 2 -> t("Apps", "Apps"); else -> t("Automatisch", "Automatic") } }) {
                 prefs.companionButton = cycle(listOf(0, 1, 2), prefs.companionButton); redrawCompanion()
             }
+            // the fifth symbol of the companion: an action or an app of one's own
+            row(cp, t("Fünftes Symbol", "Fifth symbol"),
+                t("Das Symbol rechts im Begleiter: Emulator-Menü (Zurück im Spiel), Bildschirmfoto, letzte App, Switcher oder eine App deiner Wahl.",
+                    "The symbol on the right of the companion: emulator menu (Back in the game), screenshot, last app, switcher or an app of your choice."),
+                { CompanionIcons.extraName(this, prefs.companionExtra) }) {
+                val cur = if (prefs.companionExtra.startsWith("app:")) "app" else prefs.companionExtra
+                val next = CompanionIcons.extras[(CompanionIcons.extras.indexOf(cur) + 1) % CompanionIcons.extras.size]
+                if (next != "app") { prefs.companionExtra = next; redrawCompanion() }
+                else {
+                    // every app with a launcher entry, by name
+                    val main = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                    val apps = packageManager.queryIntentActivities(main, 0).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                        .distinctBy { it.first }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }
+                    android.app.AlertDialog.Builder(this).setTitle(t("App für das fünfte Symbol", "App for the fifth symbol"))
+                        .setItems(apps.map { it.second }.toTypedArray()) { _, w -> prefs.companionExtra = "app:${apps[w].first}"; redrawCompanion(); afterChange.forEach { it() } }
+                        .setNegativeButton(t("Abbrechen", "Cancel")) { _, _ -> prefs.companionExtra = "menu"; redrawCompanion(); afterChange.forEach { it() } }
+                        .show()
+                }
+            }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),

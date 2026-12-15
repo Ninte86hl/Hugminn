@@ -253,6 +253,11 @@ class Prefs(private val ctx: Context) {
         get() = enumOr(p.getString("uiStyle", null), UiStyle.DOTS)
         set(v) = p.edit().putString("uiStyle", v.name).apply()
 
+    /** The companion's fifth symbol: "menu" (emulator menu), "shot", "last", "switcher" or "app:<package>". */
+    var companionExtra: String
+        get() = p.getString("companionExtra", "menu") ?: "menu"
+        set(v) = p.edit().putString("companionExtra", v).apply()
+
     /** Look of the game-change question on two screens: "showcase" (default) or "spotlight" – Select switches. */
     var changeView: String
         get() = p.getString("changeView", "showcase") ?: "showcase"
