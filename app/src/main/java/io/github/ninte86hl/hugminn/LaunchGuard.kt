@@ -125,6 +125,9 @@ object LaunchGuard {
         // game ran (it may be below, the new one starts on top); the pictures stay while the game changes and let the
         // keys through to RetroArch. One screen: everything there.
         val display = if (sec != null && !parked && !stuck) android.view.Display.DEFAULT_DISPLAY else raScreen()
+        // what was in front before the question (game, app or launcher) and where the buttons went: cancel goes back there
+        val beforeTop = listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).associateWith { svc.topAppOn(it) }
+        val beforeFocus = if (sec != null) Displays.focusedNow() else null
         val other = if (parked || stuck) null else sec?.id
         Glyphs.note("doppelstart: Frage · RetroArch auf #${raOn() ?: "?"} (zuletzt #${svc.lastScreenOf[pkg]}) · Bilder #$display · Frage #${other ?: display}")
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
@@ -145,8 +148,15 @@ object LaunchGuard {
         var newPic: View? = null
         fun mark() {
             // the frame takes the chosen button's colour: the accent for A, the text colour for B
-            quitBtn?.foreground = if (sel == 0) rounded(0, 999f, svc.dp(3), pal.primary) else null
-            stayBtn?.foreground = if (sel == 1) rounded(0, 999f, svc.dp(3), pal.onSurface) else null
+            // two screens: only the chosen button is coloured (Michel 15.12.), the other one plain like the Home button
+            if (other != null) listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
+                val bl = b as? LinearLayout ?: return@forEach
+                val fill = if (on) (svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary) else pal.tile
+                bl.foreground = null
+                bl.background = rounded(fill, 999f, if (on) 0 else svc.dp(1), if (on) 0 else pal.outline)
+                bl.getChildAt(0)?.background = if (on) rounded(pal.surface, 999f) else null
+                (bl.getChildAt(bl.childCount - 1) as? TextView)?.apply { setTextColor(if (on) onColor(fill) else pal.onSurface); typeface = Look.font(svc, pixel, on) }
+            }
             if (newPic != null) {
                 // one screen: the chosen side in white – its picture framed, its button filled
                 newPic?.alpha = 1f
@@ -310,7 +320,8 @@ object LaunchGuard {
             background = rounded(fill, 999f, if (on) 0 else svc.dp(1), if (on) 0 else pal.outline)
             setPadding(svc.dp(6), 0, svc.dp(if (narrow) 12 else 18), 0)
             val chip = Glyphs.chip(svc, svc.prefs, pal, key, if (narrow) 22 else 26)
-            if (on) addView(FrameLayout(svc).apply { background = rounded(pal.surface, 999f); setPadding(svc.dp(2), svc.dp(2), svc.dp(2), svc.dp(2)); addView(chip) }) else addView(chip)
+            // the chip in a ring (shown only while the button is the chosen one)
+            addView(FrameLayout(svc).apply { if (on) background = rounded(pal.surface, 999f); setPadding(svc.dp(2), svc.dp(2), svc.dp(2), svc.dp(2)); addView(chip) })
             addView(label(text, if (narrow) 13f else 15f, if (on) onColor(fill) else pal.onSurface, on).apply { setPadding(svc.dp(if (narrow) 6 else 8), 0, 0, 0); maxLines = 1 })
             isClickable = true
             setOnClickListener { act() }
@@ -338,6 +349,17 @@ object LaunchGuard {
             if (guarded) History.all(svc).filter { it.isGame && it.pkg == pkg && (it.rom == newRom || it.title.equals(newGame, ignoreCase = true)) && !it.title.equals(oldGame ?: "", ignoreCase = true) }
                 .forEach { History.remove(svc, it); Glyphs.note("doppelstart: ${it.title} aus dem Verlauf genommen") }
             val launch = svc.packageManager.getLaunchIntentForPackage(pkg)
+            // two screens: back to the view before the question – the game only if it was in front, else the
+            // launcher or app stays as it is (the Aufpasser kept the start away from the emulator)
+            if (sec != null && !(RetroArch.isRa(pkg) && !guarded)) {
+                val gameAt = beforeTop.entries.firstOrNull { it.value == pkg }?.key
+                Thread {
+                    if (gameAt != null) { taskToFront(svc, pkg); Displays.focusGame(svc, pkg, gameAt) }
+                    else beforeFocus?.let { Thread.sleep(150); Displays.focusTo(it) }
+                    Glyphs.note("doppelstart: abgebrochen – zurück zu ${if (gameAt != null) "Spiel auf #$gameAt" else "${beforeTop[beforeFocus ?: 0] ?: "?"} (#${beforeFocus ?: "?"})"}")
+                }.start()
+                return
+            }
             // its task to the front as it is (the launcher intent showed Dolphin's own menu for a moment first)
             if (backToOld()) Unit else if (taskToFront(svc, pkg)) Unit else if (launch != null) runCatching { svc.startApp(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
             // two screens: just the old game again, the companion on the other screen as before;
@@ -418,7 +440,7 @@ object LaunchGuard {
                 addView(LinearLayout(svc).apply {
                     addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = svc.dp(10) })
-                    addView(col(stayBtn!!, if (sec != null) (if (RetroArch.isRa(pkg) && !guarded) t("Zurück zum Spiel,\nes wird neu geladen", "Back to the game,\nit reloads") else t("Zurück zum Spiel,\nes läuft weiter", "Back to the game,\nit keeps running"))
+                    addView(col(stayBtn!!, if (sec != null) (if (RetroArch.isRa(pkg) && !guarded) t("Zurück zum Spiel,\nes wird neu geladen", "Back to the game,\nit reloads") else (if (beforeTop.containsValue(pkg)) t("Zurück zum Spiel,\nes läuft weiter", "Back to the game,\nit keeps running") else t("Zurück zur letzten Ansicht,\ndas Spiel läuft weiter", "Back to where you were,\nthe game keeps running")))
                         else if (RetroArch.isRa(pkg) && !guarded) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
