@@ -609,8 +609,11 @@ object LaunchGuard {
 
     /** [pkg]'s task to the front unchanged (game screen stays on top) – false: no task known or refused. */
     private fun taskToFront(svc: HugminnService, pkg: String): Boolean {
-        val task = svc.taskOf(pkg)
-        if (task <= 0) return false
+        // the switcher's list may be old (Hugminn itself restarted the emulator meanwhile): Android's own then
+        var task = svc.taskOf(pkg)
+        if (task <= 0) task = Root.execLong("dumpsys activity activities | grep -E ${Root.quote("Task\\{[^ ]+ #[0-9]+ .*A=[0-9]+:$pkg( |\\})")} | head -1", 3_000)
+            ?.let { Regex("#(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: -1
+        if (task <= 0) { Glyphs.note("doppelstart: keine Aufgabe von $pkg gefunden"); return false }
         return runCatching { svc.getSystemService(android.app.ActivityManager::class.java).moveTaskToFront(task, 0); true }.getOrDefault(false)
             .also { Glyphs.note("doppelstart: $pkg nach vorne (Aufgabe $task) → $it") }
     }
