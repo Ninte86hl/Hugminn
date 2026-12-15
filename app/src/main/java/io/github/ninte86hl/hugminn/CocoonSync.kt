@@ -990,7 +990,10 @@ object CocoonArt {
                         three.forEachIndexed { k, v -> addView(v, android.widget.LinearLayout.LayoutParams(0, svc.dp(56), 1f).apply { if (k > 0) marginStart = svc.dp(8) }) }
                     }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(56)).apply { if (n > 0) topMargin = svc.dp(8) })
                 }
-            } else views.forEach { bar.addView(it, blp()) }
+            } else views.forEach { v ->
+                // an empty place: a gap of the same width, but no height (a bare view would take the whole screen's height)
+                bar.addView(v, if (v.tag == null && btns.none { it.view === v }) android.widget.LinearLayout.LayoutParams(0, 1, 1f) else blp())
+            }
             sel = sel.coerceIn(0, (btns.size - 1).coerceAtLeast(0))
             mark()
         }
