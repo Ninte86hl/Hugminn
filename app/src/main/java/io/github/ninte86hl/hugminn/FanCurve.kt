@@ -137,6 +137,19 @@ object FanCurve {
         }.start()
     }
 
+    /** The fan's real turns per minute (the PWM node's "speed", where the device has it – Duo: yes), else null. */
+    @Volatile var lastRpm = -1
+        private set
+
+    fun rpm(): Int? {
+        val v = Root.exec("cat ${DUTY.substringBeforeLast('/')}/speed 2>/dev/null")?.trim()?.toIntOrNull()
+        lastRpm = v ?: -1
+        return v
+    }
+
+    /** For places that can't wait (the small tile): reads in the background, shows the last reading. */
+    fun rpmSoon(then: () -> Unit) { Thread { runCatching { rpm() }; then() }.start() }
+
     fun speedPct(): Int? {
         if (running && currentPct >= 0) return currentPct
         // (the Duo has no period node: Retroid's full speed is 30 000, see NO_PERIOD)

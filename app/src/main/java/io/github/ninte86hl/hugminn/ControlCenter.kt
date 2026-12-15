@@ -1338,9 +1338,12 @@ class ControlCenter(private val svc: HugminnService) {
         if (!perf) {
             fun fan() = thread {
                 val pct = runCatching { FanCurve.speedPct() }.getOrNull()
+                val rpm = runCatching { FanCurve.rpm() }.getOrNull()?.takeIf { it >= 0 }
                 FanCurve.diag(svc)
                 svc.ui.post {
                     metric.text = pct?.let { "$it %" } ?: "–"
+                    // the real turns where the device tells them (Duo)
+                    metricLabel.text = if (rpm != null) t("Drehzahl · $rpm U/min", "Speed · $rpm rpm") else t("Drehzahl", "Fan speed")
                     if (pct != null) bar.set(pct / 100f, GaugeColors.of(pal, gp, pct / 100f))
                 }
             }
@@ -2023,7 +2026,9 @@ class ControlCenter(private val svc: HugminnService) {
                 profileMenu(tr("Lüfterprofil"), "fan_mode", Device.fanProfiles) { v -> Device.setFan(v) { refreshAll() } }
             }) { big, sub, _ ->
                 big.text = Device.fanLabel(svc)
-                sub.text = Device.fanSpeed(svc)?.let { t("Drehzahl $it", "Speed $it") } ?: ""
+                // the real turns where the device tells them (Retroid's fan_speed setting is no live value)
+                sub.text = FanCurve.lastRpm.takeIf { it >= 0 }?.let { t("$it U/min", "$it rpm") } ?: ""
+                FanCurve.rpmSoon { svc.ui.post { FanCurve.lastRpm.takeIf { it >= 0 }?.let { sub.text = t("$it U/min", "$it rpm") } } }
             }
             CcBlock.BATTERY -> info(IconView.Kind.PLUG, tr("AKKU")) { big, sub, s ->
                 big.text = "${s.batPct} %"
