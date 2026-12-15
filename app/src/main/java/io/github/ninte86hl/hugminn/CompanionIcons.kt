@@ -45,7 +45,7 @@ object CompanionIcons {
         val pm = ctx.packageManager
         return when {
             spec == "info" -> SlotLook(Glyph.INFO, t("Spielinfo", "Game info"), null)
-            spec == "apps" -> if (appsList) Look(Glyph.APPS, t("Apps", "Apps"), null) else SlotLook(Glyph.HOME, t("Launcher", "Launcher"), null)
+            spec == "apps" -> if (appsList) SlotLook(Glyph.APPS, t("Apps", "Apps"), null) else SlotLook(Glyph.HOME, t("Launcher", "Launcher"), null)
             spec == "keys" -> SlotLook(Glyph.PAD, t("Tasten", "Buttons"), null)
             spec == "set" -> SlotLook(Glyph.GEAR, t("Einstellungen", "Settings"), null)
             spec == "dark" -> SlotLook(Glyph.MOON, if (lower) t("Unterer Bildschirm aus", "Lower screen off") else t("Bildschirm dunkel", "Screen dark"), null)
