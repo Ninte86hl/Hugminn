@@ -634,7 +634,7 @@ object CocoonArt {
     }
 
     /** The shade that falls after a while without a touch (battery, OLED); a touch lifts it. */
-    private val shadeDown = Runnable { shade?.let { dimStep = 1; it.isClickable = true; it.animate().alpha(1f).setDuration(800).start() } }
+    private val shadeDown = Runnable { shade?.let { dimStep = 1; it.isClickable = true; it.animate().alpha(1f).setDuration(800).withEndAction { HugminnService.instance?.let { s -> light(s, false) } }.start() } }
     private var shade: View? = null
 
     /** The steps of the shade, from bright to (almost) off. */
@@ -643,7 +643,19 @@ object CocoonArt {
     private var dimDown = true
 
     /** Shade to [i]; from the middle on it catches the taps (the buttons under it can't be seen well). */
+    /** The lower screen's light, switched off while the companion there is black (setting "Light off"). */
+    @Volatile private var lightOff = false
+    private fun light(svc: HugminnService, on: Boolean) {
+        if (on == !lightOff) return
+        if (!on && (!svc.prefs.companionLightOff || shadeDisplay == android.view.Display.DEFAULT_DISPLAY || shadeDisplay < 0)) return
+        lightOff = !on
+        Root.run("echo ${if (on) 0 else if (Device.isThor) 4 else 1} > /sys/class/backlight/panel1-backlight/bl_power")
+        Glyphs.note("companion: Beleuchtung unten ${if (on) "an" else "aus"}")
+    }
+    @Volatile private var shadeDisplay = -1
+
     private fun setDim(svc: HugminnService, i: Int) {
+        light(svc, i == 0)
         val sh = shade ?: return
         sh.animate().alpha(DIM[i]).setDuration(260).start()
         sh.isClickable = i >= 1
@@ -653,6 +665,7 @@ object CocoonArt {
     }
 
     private fun wake(svc: HugminnService) {
+        light(svc, true)
         dimStep = 0; dimDown = true; shade?.isClickable = false
         shade?.animate()?.alpha(0f)?.setDuration(200)?.start()
         svc.ui.removeCallbacks(shadeDown)
@@ -732,8 +745,28 @@ object CocoonArt {
             if (disp != null) @Suppress("DEPRECATION") disp.getRealMetrics(m) else m.setTo(svc.resources.displayMetrics)
         }
         val side = svc.prefs.cocoonArtLayout == 1
-        val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
-        if (side) {
+        // the symbol row at the bottom: its disc size follows the screen (short side), the rest of the screen above it
+        val discDp = ((minOf(dm.widthPixels, dm.heightPixels) / dm.density) * 0.12f).toInt().coerceIn(44, 64)
+        val barSpace = svc.dp(discDp + 10 + 22 + 16)
+        // a scene (Cocoon's hero, ES-DE's fanart) is wide: shown whole in its own shape, the facts in one line below (Michel 15.12.)
+        val wide = kind == 0 && picBmp != null && picBmp.width > picBmp.height * 1.15f
+        val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side && !wide) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
+        if (wide) {
+            val availW = dm.widthPixels - svc.dp(56)
+            val availH = dm.heightPixels - svc.dp(54) - barSpace - svc.dp(if (played != null) 84 else 60)
+            val ratio = picBmp!!.width.toFloat() / picBmp.height
+            var w = availW.toFloat(); var h = w / ratio
+            if (h > availH) { h = availH.toFloat(); w = h * ratio }
+            pic.scaleType = ImageView.ScaleType.FIT_XY
+            pic.setPadding(0, 0, 0, 0)
+            body.addView(pic, android.widget.LinearLayout.LayoutParams(w.toInt(), h.toInt()))
+            val line = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(label(title, 20f, pal.onSurface, true))
+            if (facts.isNotEmpty()) line.addView(label(facts.joinToString(" · "), 12.5f, onGround).apply { setPadding(svc.dp(14), 0, 0, 0) },
+                android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(line, android.widget.LinearLayout.LayoutParams(w.toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = svc.dp(12) })
+            played?.let { body.addView(label(playedText(it), 13f, onGround), android.widget.LinearLayout.LayoutParams(w.toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = svc.dp(6) }) }
+        } else if (side) {
             // picture left, the facts right of it
             val ps = (minOf(dm.widthPixels * 0.44f, dm.heightPixels * 0.58f)).toInt()
             body.addView(pic, android.widget.LinearLayout.LayoutParams(ps, ps))
@@ -763,9 +796,6 @@ object CocoonArt {
             }
             played?.let { body.addView(label(playedText(it), 13f, onGround).apply { gravity = Gravity.CENTER; setPadding(0, svc.dp(10), 0, 0) }) }
         }
-        // the symbol row at the bottom: its disc size follows the screen (short side), the rest of the screen above it
-        val discDp = ((minOf(dm.widthPixels, dm.heightPixels) / dm.density) * 0.12f).toInt().coerceIn(44, 64)
-        val barSpace = svc.dp(discDp + 10 + 22 + 16)
         root.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(28), svc.dp(54), svc.dp(28), barSpace) })
         // the game info, the buttons and the settings: one at a time, as a card over the picture
         // the cards like the Control Center's tiles in the chosen design
@@ -779,19 +809,21 @@ object CocoonArt {
         }
         root.addView(keys, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { bottomMargin = svc.dp(30) })
         val panel = android.widget.LinearLayout(svc).apply {
-            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE; isClickable = true
-            setPadding(svc.dp(20), svc.dp(14), svc.dp(20), svc.dp(14)); background = card()
+            orientation = android.widget.LinearLayout.VERTICAL; isClickable = true
+            setPadding(svc.dp(20), svc.dp(14), svc.dp(20), svc.dp(14))
         }
+        // the settings scroll (ten of them do not fit every lower screen)
+        val panelBox = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; addView(panel) }
         var open = ""
         fun showSheet(which: String, fill: () -> Unit) {
             infoBox.removeAllViews(); keys.removeAllViews()
-            info.visibility = View.GONE; keys.visibility = View.GONE; panel.visibility = View.GONE; body.visibility = View.VISIBLE
+            info.visibility = View.GONE; keys.visibility = View.GONE; panelBox.visibility = View.GONE; body.visibility = View.VISIBLE
             if (open == which) { open = ""; return }
             open = which; fill()
             when (which) {
                 "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
                 "keys" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
-                "set" -> { panel.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+                "set" -> { panelBox.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
             }
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
@@ -900,16 +932,36 @@ object CocoonArt {
         panel.addView(option(t("Dunkel nach", "Dark after"), t("Der Bildschirm wird schwarz, bis du ihn antippst", "The screen goes black until you tap it"), { afterName(svc.prefs.cocoonShadeAfter) }) {
             svc.prefs.cocoonShadeAfter = afters[(afters.indexOf(svc.prefs.cocoonShadeAfter) + 1) % afters.size]
         })
+        // dark = the lower screen's light off (touch still wakes it)
+        if (Displays.second(svc) != null) panel.addView(option(t("Beim Dunkelwerden", "When it goes dark"), t("Nur schwarz, oder die Beleuchtung ganz aus (spart Akku, Antippen weckt)", "Just black, or the backlight off (saves battery, a tap wakes it)"),
+            { if (svc.prefs.companionLightOff) t("Licht aus", "Light off") else t("Schwarz", "Black") }) { svc.prefs.companionLightOff = !svc.prefs.companionLightOff })
+        // which screen the controller works on (Retroid's own setting, as in the Control Center)
+        if (Device.sys(svc, "screen_focus_lock") != null) panel.addView(option("Focus Mode", t("Wohin die Tasten gehen – davon hängt ab, ob der Begleiter mit dem Steuerkreuz geht", "Where the buttons go – the companion takes the D-pad only where they come"),
+            { Device.focusModes[Device.sys(svc, "screen_focus_lock")?.trim() ?: "0"] ?: "Auto-lock" }) {
+            val ks = Device.focusModes.keys.toList()
+            val next = ks[(ks.indexOf(Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") + 1) % ks.size]
+            Device.setSys("screen_focus_lock", next) { svc.ui.post { redraw() } }
+        })
+        panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
+            { if (svc.prefs.pauseOnFocus) tr("An") else tr("Aus") }) { svc.prefs.pauseOnFocus = !svc.prefs.pauseOnFocus })
+        panel.addView(option(t("Fünftes Symbol", "Fifth symbol"), t("Rechts in der Reihe – eine App wählst du in Hugminns Einstellungen", "On the right of the row – an app is picked in Hugminn's settings"),
+            { CompanionIcons.extraName(svc, svc.prefs.companionExtra) }) {
+            val list = CompanionIcons.extras.filter { it != "app" }
+            val cur = svc.prefs.companionExtra
+            svc.prefs.companionExtra = list[(list.indexOf(cur) + 1).coerceAtLeast(0) % list.size]; redraw()
+        })
+        panel.addView(option(t("Spielwechsel-Frage", "Game-change question"), t("Showcase oder Spotlight (Select wechselt auch in der Frage)", "Showcase or Spotlight (Select switches in the question too)"),
+            { ChangeViews.name(ChangeViews.mode(svc)) }) { ChangeViews.toggle(svc) })
         // the same size as the game info and the buttons
-        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
+        root.addView(panelBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        shade = sh
+        shade = sh; shadeDisplay = display
         dimStep = 0; dimDown = true
         // a tap: one step darker, down to (almost) off; from there each tap one step brighter again
         val step = View.OnClickListener {
-            panel.visibility = View.GONE
+            panelBox.visibility = View.GONE
             // one tap: completely black; the next: the artwork again
             dimStep = if (dimStep == 0) 1 else 0
             setDim(svc, dimStep)
@@ -928,9 +980,10 @@ object CocoonArt {
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
-            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, keyed && focused && panel.visibility != View.VISIBLE && i == sel) }
+            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, keyed && focused && panelBox.visibility != View.VISIBLE && i == sel) }
             // the settings' rows (the first child is the heading)
-            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panel.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
+            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
+            if (panelBox.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
         onTouch = { if (keyed) { keyed = false; mark() } }
@@ -944,9 +997,9 @@ object CocoonArt {
             val dir = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
                 code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
             val ok = code == android.view.KeyEvent.KEYCODE_BUTTON_A || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
-            if ((dir || ok) && !keyed && panel.visibility != View.VISIBLE && info.visibility != View.VISIBLE) { keyed = true; focused = true; mark(); wake(svc); return@handler true }
+            if ((dir || ok) && !keyed && panelBox.visibility != View.VISIBLE && info.visibility != View.VISIBLE) { keyed = true; focused = true; mark(); wake(svc); return@handler true }
             if (dir) keyed = true
-            val inPanel = panel.visibility == View.VISIBLE
+            val inPanel = panelBox.visibility == View.VISIBLE
             when (code) {
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!inPanel) sel = (sel - 1).coerceAtLeast(0)
                 android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!inPanel) sel = (sel + 1).coerceAtMost(targets.size - 1)
@@ -1362,7 +1415,7 @@ object CocoonArt {
     }
 
     private fun hideArt() {
-        HugminnService.instance?.let { CocoonMute.off(it, "companion") }
+        HugminnService.instance?.let { CocoonMute.off(it, "companion"); light(it, true) }
         shade = null; recolor = null
         val v = view ?: run { shownKey = null; return }
         view = null

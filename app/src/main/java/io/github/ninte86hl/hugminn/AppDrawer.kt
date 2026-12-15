@@ -245,6 +245,8 @@ object AppDrawer {
             Thread.sleep(400)
             if (!isOpen) return@Thread
             // test: Hugminn's see-through pause screen over the game (no keys, nothing frozen) instead of pause keys
+            // the setting "pause the game" off: the game goes on while the list is open
+            if (!svc.prefs.pauseOnFocus) return@Thread
             val g = svc.topAppOn(gameDisplay)
             if (g != null && g != svc.packageName && Apps.typeOf(g) != AppType.APP) { GamePause.hold(svc, "apps", g, gameDisplay); return@Thread }
             runCatching { pauseTop(svc) }

@@ -1158,6 +1158,16 @@ class MainActivity : Activity() {
                 { when (prefs.companionButton) { 1 -> t("Launcher", "Launcher"); 2 -> t("Apps", "Apps"); else -> t("Automatisch", "Automatic") } }) {
                 prefs.companionButton = cycle(listOf(0, 1, 2), prefs.companionButton); redrawCompanion()
             }
+            row(cp, t("Spiel pausieren", "Pause the game"),
+                t("Das Spiel hält an, solange die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App).", "The game pauses while the buttons are on the other screen (companion, app list, another app)."),
+                { if (prefs.pauseOnFocus) tr("An") else tr("Aus") }) { prefs.pauseOnFocus = !prefs.pauseOnFocus }
+            row(cp, t("Beim Dunkelwerden", "When it goes dark"),
+                t("Nur schwarz, oder die Beleuchtung des unteren Bildschirms ganz aus (spart Akku, Antippen weckt).", "Just black, or the lower screen's backlight off (saves battery, a tap wakes it)."),
+                { if (prefs.companionLightOff) t("Licht aus", "Light off") else t("Schwarz", "Black") }) { prefs.companionLightOff = !prefs.companionLightOff }
+            row(cp, t("Spielwechsel-Frage", "Game-change question"),
+                t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. Select wechselt auch in der Frage.",
+                    "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. Select switches in the question too."),
+                { if (prefs.changeView == "spotlight") "Spotlight" else "Showcase" }) { prefs.changeView = if (prefs.changeView == "spotlight") "showcase" else "spotlight" }
             // the fifth symbol of the companion: an action or an app of one's own
             row(cp, t("Fünftes Symbol", "Fifth symbol"),
                 t("Das Symbol rechts im Begleiter: Emulator-Menü (Zurück im Spiel), Bildschirmfoto, letzte App, Switcher oder eine App deiner Wahl.",

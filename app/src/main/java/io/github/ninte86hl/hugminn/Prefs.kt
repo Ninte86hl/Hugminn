@@ -253,6 +253,16 @@ class Prefs(private val ctx: Context) {
         get() = enumOr(p.getString("uiStyle", null), UiStyle.DOTS)
         set(v) = p.edit().putString("uiStyle", v.name).apply()
 
+    /** The companion going dark switches the lower screen's backlight off (a tap wakes it). */
+    var companionLightOff: Boolean
+        get() = p.getBoolean("companionLightOff", false)
+        set(v) = p.edit().putBoolean("companionLightOff", v).apply()
+
+    /** The game pauses while the buttons are on the other screen (companion, app list, another app). */
+    var pauseOnFocus: Boolean
+        get() = p.getBoolean("pauseOnFocus", true)
+        set(v) = p.edit().putBoolean("pauseOnFocus", v).apply()
+
     /** The companion's fifth symbol: "menu" (emulator menu), "shot", "last", "switcher" or "app:<package>". */
     var companionExtra: String
         get() = p.getString("companionExtra", "menu") ?: "menu"

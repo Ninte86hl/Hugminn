@@ -238,7 +238,7 @@ object GamePause {
         val companionThere = CocoonArt.shownOn() == focusDisplay
         if (focusDisplay != gameDisplay && (companionThere || (focusPkg != null && focusPkg != svc.packageName && focusPkg != gamePkg))) {
             // only when the focus has just moved there (after a touch on the cover it may still be reported there)
-            if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil) {
+            if (moved && !owners.contains("focus") && System.currentTimeMillis() > quietUntil && svc.prefs.pauseOnFocus) {
                 Glyphs.note("pause: Fokus auf #$focusDisplay (${if (companionThere) "Begleiter" else focusPkg}), Spiel auf #$gameDisplay")
                 hold(svc, "focus", gamePkg, gameDisplay)
             }
