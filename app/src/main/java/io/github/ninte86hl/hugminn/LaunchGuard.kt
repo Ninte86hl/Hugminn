@@ -134,7 +134,7 @@ object LaunchGuard {
         }
         val other = if (parked || stuck) null else sec?.id
         Glyphs.note("doppelstart: Frage · RetroArch auf #${raOn() ?: "?"} (zuletzt #${svc.lastScreenOf[pkg]}) · Bilder #$display · Frage #${other ?: display}")
-        if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
+        if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal, pkg)
         val ctx = Displays.wmFor(svc, other ?: display)
         // "RetroArch (AArch64)" → "RetroArch": the build in brackets is too much information here
         val app = Apps.label(svc, pkg).replace(Regex("\\s*\\(.*\\)\\s*$"), "").ifBlank { Apps.label(svc, pkg) }
@@ -147,10 +147,13 @@ object LaunchGuard {
         var quitBtn: View? = null
         var stayBtn: View? = null
         var sel = 0
+        var bottomMark: ((Int) -> Unit)? = null
+        var bottomNote: TextView? = null
         // one screen: the two games side by side (old → new); the chosen side stands out
         var oldPic: View? = null
         var newPic: View? = null
         fun mark() {
+            if (other != null) { bottomMark?.invoke(sel); return }
             // the frame takes the chosen button's colour: the accent for A, the text colour for B
             // two screens: only the chosen button is coloured (Michel 15.12.), the other one plain like the Home button
             if (other != null) listOf(quitBtn to (sel == 0), stayBtn to (sel == 1)).forEach { (b, on) ->
@@ -401,67 +404,39 @@ object LaunchGuard {
             // one screen: straight to the launcher (the old game stays in the background)
             else svc.ui.postDelayed({ svc.perform(Action.HOME); Glyphs.note("doppelstart: zurück zum Launcher") }, 150)
         }
+        // two screens: the texts of both looks (Showcase, Spotlight) and the lower screen built from them
+        val gameInFront = beforeTop.containsValue(pkg)
+        val raReload = RetroArch.isRa(pkg) && !guarded
+        val texts = ChangeViews.Texts(
+            title = if (newGame.isNotBlank()) t("$newGame starten?", "Start $newGame?") else t("Neues Spiel starten?", "Start the new game?"),
+            warn = (oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet.", "$it will be closed.") } ?: t("Das laufende Spiel wird beendet.", "The running game will be closed.")) +
+                " " + t("Nicht gespeicherter Fortschritt kann verloren gehen.", "Unsaved progress may be lost."),
+            start = t("Starten", "Start"),
+            startSub = oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet", "$it will be closed") } ?: t("Das laufende Spiel wird beendet", "The running game will be closed"),
+            stay = if (gameInFront || raReload) t("Weiterspielen", "Keep playing") else t("Abbrechen", "Cancel"),
+            staySub = if (raReload) t("Zurück zum Spiel, es wird neu geladen", "Back to the game, it reloads")
+                else if (gameInFront) t("Zurück zum Spiel, es läuft weiter", "Back to the game, it keeps running")
+                else t("Zurück zur letzten Ansicht, das Spiel läuft weiter", "Back to where you were, the game keeps running"),
+            home = t("Startbildschirm", "Home screen"),
+            homeSub = t("Im Launcher bleiben, das Spiel läuft im Hintergrund", "Stay in the launcher, the game keeps running"),
+        )
+        fun lowerView(): View {
+            val b = ChangeViews.box(svc, other ?: display)
+            val bt = ChangeViews.bottom(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg), texts) { i ->
+                buzz(svc)
+                if (i == 0) quit() else if (i == 1) cancel() else toStart()
+            }
+            bottomMark = bt.mark; bottomNote = bt.note
+            return bt.view
+        }
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(svc.dp(28), svc.dp(22), svc.dp(28), svc.dp(20))
             background = Look.shape(svc, pixel, pal.surfaceHigh, svc.dp(22).toFloat(), svc.dp(1), pal.outline)
             if (other != null) {
-                // as on a console, over the whole screen: short; the games' pictures and names are on the other screen
-                background = null
-                setPadding(svc.dp(32), svc.dp(36), svc.dp(32), svc.dp(18))
-                // the question names the new game; what ends is said below it (Michel 15.12.)
-                addView(label(if (newGame.isNotBlank()) t("$newGame starten?", "Start $newGame?") else t("Neues Spiel starten?", "Start the new game?"), 24f, pal.onSurface, true).apply {
-                    maxLines = 2; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                addView(label(oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet.\nNicht gespeicherter Fortschritt kann verloren gehen.", "$it will be closed.\nUnsaved progress may be lost.") }
-                    ?: t("Das laufende Spiel wird beendet.\nNicht gespeicherter Fortschritt kann verloren gehen.", "The running game will be closed.\nUnsaved progress may be lost."),
-                    14f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0); gravity = Gravity.CENTER })
-                // what changes: the core (RetroArch) – filled in once the running one is read
-                val ind = label("", 13f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(14), 0, 0) }
-                addView(ind)
-                if (RetroArch.isRa(pkg) && core != null) Thread {
-                    // every process of RetroArch (the core sits in the game's one, not always the first)
-                    val raw = Root.execLong("for p in \$(pidof ${Root.quote(pkg)}); do grep -o '[A-Za-z0-9_]*_libretro[A-Za-z0-9_]*' /proc/\$p/maps 2>/dev/null; done | head -n1", 4_000)
-                    val old = raw?.trim()?.lines()?.firstOrNull()?.substringBefore("_libretro")?.takeIf { it.isNotBlank() }
-                    Glyphs.note("doppelstart: Core alt=${old ?: "?"} (${raw?.trim()?.take(60)}) neu=$core")
-                    fun nice(c: String) = c.replace('_', ' ').split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-                    val neu = core.lowercase().replace(' ', '_').replace('-', '_')
-                    val text = when {
-                        old == null -> t("Core · ${nice(neu)}", "Core · ${nice(neu)}")
-                        old.equals(neu, true) -> t("Gleicher Core · ${nice(neu)}", "Same core · ${nice(neu)}")
-                        else -> t("Anderer Core · ${nice(old)} ➜ ${nice(neu)}", "Other core · ${nice(old)} ➜ ${nice(neu)}")
-                    }
-                    svc.ui.post { ind.text = text; if (old != null && !old.equals(neu, true)) ind.setTextColor(pal.primary) }
-                }.start()
-                addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-                fun col(btn: View, note: String) = LinearLayout(svc).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                    addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(52)))
-                    addView(label(note, 12f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(8), 0, 0) })
-                }
-                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, t("Ja, starten", "Yes, start"), true) { buzz(svc); quit() }.apply { gravity = Gravity.CENTER }
-                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, t("Abbrechen", "Cancel"), false) { buzz(svc); cancel() }.apply { gravity = Gravity.CENTER }
-                addView(LinearLayout(svc).apply {
-                    addView(col(quitBtn!!, t("Altes Spiel beenden,\nneues starten", "Quit the old game,\nstart the new one")),
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = svc.dp(10) })
-                    addView(col(stayBtn!!, if (sec != null) (if (RetroArch.isRa(pkg) && !guarded) t("Zurück zum Spiel,\nes wird neu geladen", "Back to the game,\nit reloads") else (if (beforeTop.containsValue(pkg)) t("Zurück zum Spiel,\nes läuft weiter", "Back to the game,\nit keeps running") else t("Zurück zur letzten Ansicht,\ndas Spiel läuft weiter", "Back to where you were,\nthe game keeps running")))
-                        else if (RetroArch.isRa(pkg) && !guarded) t("Zurück in den Switcher,\nvoriges Spiel wird neu geladen", "Back to the switcher,\nthe previous game reloads") else t("Zurück in den Switcher,\ndas Spiel läuft weiter", "Back to the switcher,\nthe game keeps running")),
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = svc.dp(10) })
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = svc.dp(20); rightMargin = svc.dp(20) })
-                addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-                // Home on its own at the bottom edge – a button of its own like the two above, only slimmer
-                addView(LinearLayout(svc).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                    addView(LinearLayout(svc).apply {
-                        gravity = Gravity.CENTER
-                        background = rounded(pal.tile, 999f, svc.dp(1), pal.outline)
-                        setPadding(svc.dp(6), svc.dp(4), svc.dp(20), svc.dp(4))
-                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 26))
-                        addView(label(t("Startbildschirm", "Home screen"), 15f, pal.onSurface, true).apply { setPadding(svc.dp(10), 0, 0, 0) })
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(44)))
-                    addView(label(t("Im Launcher bleiben, das Spiel läuft im Hintergrund", "Stay in the launcher, the game keeps running"), 12f, pal.onSurfaceVariant).apply { setPadding(0, svc.dp(4), 0, 0) })
-                    isClickable = true; setOnClickListener { buzz(svc); toStart() }
-                })
+                // two screens: Showcase or Spotlight (ChangeViews), filling the lower screen
+                background = null; setPadding(0, 0, 0, 0)
+                addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
                 return@apply
             }
             addView(label(if (stuck) t("RetroArch hat noch ein Spiel offen", "RetroArch still has a game open") else if (parked) t("RetroArch läuft schon", "RetroArch is already running") else if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
@@ -533,8 +508,23 @@ object LaunchGuard {
                 isClickable = true; setOnClickListener { toStart() }
             })
         }
+        // RetroArch: what changes – the core (filled in once the running one is read)
+        if (other != null) if (RetroArch.isRa(pkg) && core != null) Thread {
+            // every process of RetroArch (the core sits in the game's one, not always the first)
+            val raw = Root.execLong("for p in \$(pidof ${Root.quote(pkg)}); do grep -o '[A-Za-z0-9_]*_libretro[A-Za-z0-9_]*' /proc/\$p/maps 2>/dev/null; done | head -n1", 4_000)
+            val old = raw?.trim()?.lines()?.firstOrNull()?.substringBefore("_libretro")?.takeIf { it.isNotBlank() }
+            Glyphs.note("doppelstart: Core alt=${old ?: "?"} (${raw?.trim()?.take(60)}) neu=$core")
+            fun nice(c: String) = c.replace('_', ' ').split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            val neu = core.lowercase().replace(' ', '_').replace('-', '_')
+            val text = when {
+                old == null -> t("Core · ${nice(neu)}", "Core · ${nice(neu)}")
+                old.equals(neu, true) -> t("Gleicher Core · ${nice(neu)}", "Same core · ${nice(neu)}")
+                else -> t("Anderer Core · ${nice(old)} ➜ ${nice(neu)}", "Other core · ${nice(old)} ➜ ${nice(neu)}")
+            }
+            svc.ui.post { bottomNote?.let { n -> n.text = text; n.visibility = View.VISIBLE; if (old != null && !old.equals(neu, true)) n.setTextColor(pal.primary) } }
+        }.start()
         // D-pad as a hat / the stick: a short buzz when the choice moves
-        val hat = HatInput(svc.ui) { code -> if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
+        val hat = HatInput(svc.ui) { code -> if (code != 0) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) }
         val root = object : FrameLayout(svc) {
             // the D-pad of some handhelds arrives as a hat (motion), not as keys: taken here too, so the launcher behind gets nothing
             override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean { if (!covering) hat.onMotion(event); return true }
@@ -545,6 +535,22 @@ object LaunchGuard {
             }
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
         keyHandler = { e ->
+            // two screens: the chosen look decides the directions; Select switches the look (both screens)
+            if (other != null) when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val to = ChangeViews.move(ChangeViews.mode(svc), sel, e.keyCode)
+                    if (to != sel) { if (e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = to; mark() }
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (sel == 1) cancel() else toStart()
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> cancel()
+                KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
+                KeyEvent.KEYCODE_BUTTON_SELECT -> if (!covering) {
+                    val m = ChangeViews.toggle(svc)
+                    Glyphs.note("doppelstart: Ansicht → ${ChangeViews.name(m)}")
+                    card.removeAllViews(); card.addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                    mark(); topRebuild?.invoke()
+                }
+            } else
                 when (e.keyCode) {
                     // two screens: A left, B right; one screen: B left (under the running game), A right (under the new one)
                     KeyEvent.KEYCODE_DPAD_LEFT -> { val to = if (other == null) 1 else 0; if (sel != to && e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = to; mark() }
@@ -772,45 +778,17 @@ object LaunchGuard {
     private var changeWm: WindowManager? = null
 
     /** The other screen during the question: old game → new game, each with its cover; while quitting it says so. */
-    private fun showChange(svc: HugminnService, display: Int, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, pal: Palette) {
+    /** Rebuilds the upper screen in the look now chosen (Select on the question). */
+    private var topRebuild: (() -> Unit)? = null
+
+    private fun showChange(svc: HugminnService, display: Int, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, pal: Palette, pkg: String) {
         hideChange()
-        val pixel = Look.pixel(svc)
         val ctx = Displays.wmFor(svc, display)
-        fun label(s: String, sp: Float, c: Int, bold: Boolean = false) = TextView(svc).apply {
-            text = s; textSize = sp; setTextColor(c); gravity = Gravity.CENTER; maxLines = 2
-            typeface = Look.font(svc, pixel, bold)
-        }
-        fun card(rom: String?, name: String, dim: Boolean) = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            val img = android.widget.ImageView(svc).apply {
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                background = Look.shape(svc, pixel, pal.tile, svc.dp(18).toFloat())
-                clipToOutline = true
-                alpha = if (dim) 0.55f else 1f
-            }
-            fun load() { rom?.let { r -> CocoonArt.artForRom(svc, r, "icon") { load() }?.let { img.setImageBitmap(it) } } }
-            load()
-            addView(img, LinearLayout.LayoutParams(svc.dp(200), svc.dp(200)))
-            // the full name, up to two lines (a "2" at the end must not get lost)
-            addView(label(name, 14f, if (dim) pal.onSurfaceVariant else pal.onSurface, !dim).apply {
-                setPadding(0, svc.dp(10), 0, 0); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(svc.dp(260), LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        val arrow = label("➜", 44f, pal.primary, true).apply { setPadding(svc.dp(26), 0, svc.dp(26), svc.dp(30)) }
-        val row = LinearLayout(svc).apply {
-            gravity = Gravity.CENTER
-            addView(card(oldRom, oldGame ?: t("Vorheriges Spiel", "Previous game"), true))
-            addView(arrow)
-            addView(card(newRom, newGame, false))
-        }
-        val col = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(label(t("Spielwechsel", "Change of game"), 20f, pal.onSurface, true).apply { setPadding(0, 0, 0, svc.dp(22)) })
-            addView(row)
-        }
+        val b = ChangeViews.box(svc, display)
+        fun content() = ChangeViews.top(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg))
         // while the question is open this screen takes the buttons too (whichever screen Android gives them to);
         // once the game changes it lets them through (RetroArch's quit keys)
-        val hat = HatInput(svc.ui) { code -> if (asking) { if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) } }
+        val hat = HatInput(svc.ui) { code -> if (asking) { if (code != 0) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) } }
         val root = object : FrameLayout(svc) {
             override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean { if (asking) hat.onMotion(event); return true }
             override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -819,11 +797,8 @@ object LaunchGuard {
                 return true
             }
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
-        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        // the arrow moves gently, so the screen reads as "from … to …"
-        android.animation.ObjectAnimator.ofFloat(arrow, View.TRANSLATION_X, -svc.dp(8).toFloat(), svc.dp(8).toFloat()).apply {
-            duration = 700; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE; start()
-        }
+        root.addView(content(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        topRebuild = { if (change === root) { root.removeAllViews(); root.addView(content(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) } }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -835,6 +810,7 @@ object LaunchGuard {
     }
 
     private fun hideChange() {
+        topRebuild = null
         val v = change ?: return
         change = null
         runCatching { changeWm?.removeViewImmediate(v) }

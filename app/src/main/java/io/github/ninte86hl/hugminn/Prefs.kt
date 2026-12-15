@@ -253,6 +253,11 @@ class Prefs(private val ctx: Context) {
         get() = enumOr(p.getString("uiStyle", null), UiStyle.DOTS)
         set(v) = p.edit().putString("uiStyle", v.name).apply()
 
+    /** Look of the game-change question on two screens: "showcase" (default) or "spotlight" – Select switches. */
+    var changeView: String
+        get() = p.getString("changeView", "showcase") ?: "showcase"
+        set(v) = p.edit().putString("changeView", v).apply()
+
     /** Colour of active tiles (0 = Material You accent). */
     var tileColor: Int
         get() = p.getInt("tileColor", 0)
