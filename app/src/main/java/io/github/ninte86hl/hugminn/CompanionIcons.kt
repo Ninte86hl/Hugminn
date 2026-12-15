@@ -50,14 +50,28 @@ object CompanionIcons {
         }
         val outer = FrameLayout(svc).apply { addView(discView, FrameLayout.LayoutParams(disc, disc, Gravity.CENTER)) }
         val label = TextView(svc).apply {
-            this.text = text; textSize = 13f; gravity = Gravity.CENTER; maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            // two lines at most, broken between words only: a long word (wide pixel fonts) makes the text smaller instead
+            this.text = text; gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; maxLines = 2
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            textSize = 13f
+            addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
+                if (r - l == or - ol) return@addOnLayoutChangeListener
+                val tv = v as TextView
+                val room = (r - l - tv.paddingLeft - tv.paddingRight).toFloat()
+                val words = tv.text.split(' ', '-').filter { it.isNotEmpty() }
+                val p = android.graphics.Paint(tv.paint)
+                var sp = 13f
+                fun widest(): Float { p.textSize = sp * tv.resources.displayMetrics.scaledDensity; return words.maxOf { p.measureText(it) } }
+                while (sp > 8f && widest() > room) sp -= 0.5f
+                if (sp != 13f) tv.post { tv.textSize = sp }
+            }
             typeface = Look.font(svc, pixel, false); setTextColor(pal.onSurfaceVariant)
         }
         val view = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(outer, LinearLayout.LayoutParams(disc + 2 * ringGap, disc + 2 * ringGap))
-            addView(label, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = svc.dp(2) })
+            addView(label, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, svc.dp(34)).apply { topMargin = svc.dp(2) })
             isClickable = true
             setOnClickListener { act() }
         }

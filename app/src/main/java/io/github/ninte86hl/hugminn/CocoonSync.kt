@@ -747,7 +747,7 @@ object CocoonArt {
         val side = svc.prefs.cocoonArtLayout == 1
         // the symbol row at the bottom: its disc size follows the screen (short side), the rest of the screen above it
         val discDp = ((minOf(dm.widthPixels, dm.heightPixels) / dm.density) * 0.12f).toInt().coerceIn(44, 64)
-        val barSpace = svc.dp(discDp + 10 + 22 + 16)
+        val barSpace = svc.dp(discDp + 10 + 36 + 14)
         // a scene (Cocoon's hero, ES-DE's fanart) is wide: shown whole in its own shape, the facts in one line below (Michel 15.12.)
         val wide = kind == 0 && picBmp != null && picBmp.width > picBmp.height * 1.15f
         val body = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER; orientation = if (side && !wide) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL }
@@ -815,7 +815,9 @@ object CocoonArt {
         // the settings scroll (ten of them do not fit every lower screen)
         val panelBox = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; addView(panel) }
         var open = ""
+        var remark: (() -> Unit)? = null
         fun showSheet(which: String, fill: () -> Unit) {
+            svc.ui.post { remark?.invoke() }
             infoBox.removeAllViews(); keys.removeAllViews()
             info.visibility = View.GONE; keys.visibility = View.GONE; panelBox.visibility = View.GONE; body.visibility = View.VISIBLE
             if (open == which) { open = ""; return }
@@ -832,7 +834,8 @@ object CocoonArt {
             addView(label(v, 13f, pal.onSurface, true, lines = 2), android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         // the row below: big symbols with a word (round or rounded by style) – tappable, and picked with the D-pad
-        val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER }
+        // the discs on one line, whether a word below takes one line or two
+        val bar = android.widget.LinearLayout(svc).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val tileR = 999f
         val btns = mutableListOf<CompanionIcons.Btn>()
         fun button(glyph: CompanionIcons.Glyph?, text: String, app: android.graphics.drawable.Drawable? = null, keepDark: Boolean = false, act: (View) -> Unit): View {
@@ -980,13 +983,16 @@ object CocoonArt {
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         fun mark() {
-            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, keyed && focused && panelBox.visibility != View.VISIBLE && i == sel) }
+            // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
+            val openAt = when (open) { "info" -> 0; "keys" -> 2; "set" -> 3; else -> -1 }
+            btns.forEachIndexed { i, b -> CompanionIcons.mark(svc, pal, b, i == openAt || (keyed && focused && openAt < 0 && i == sel)) }
             // the settings' rows (the first child is the heading)
             for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
             if (panelBox.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
         }
         root.viewTreeObserver.addOnWindowFocusChangeListener { has -> focused = has; mark() }
         onTouch = { if (keyed) { keyed = false; mark() } }
+        remark = { mark() }
         keyHandler = handler@{ ev ->
             val code = ev.keyCode
             val pad = android.view.KeyEvent.isGamepadButton(code) || code in intArrayOf(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BACK)
