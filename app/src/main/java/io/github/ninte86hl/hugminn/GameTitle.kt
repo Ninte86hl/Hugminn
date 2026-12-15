@@ -38,6 +38,9 @@ object GameTitle {
     private val melonNow = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
 
     /** melonDS's running game as found at its last game screen (sets [lastRom]). */
+    /** Emulators that keep no game file open (melonDS, Joey64): the game they were last told to start counts. */
+    private fun keepsNoFile(pkg: String) = pkg.startsWith("me.magnum.melon") || pkg.startsWith("com.joeysretro.joey64")
+
     private fun fromMelon(pkg: String): String? = melonNow[pkg]?.let { (p, t) -> lastRom = p; t }
 
     /** "lastPlayed" as a time: a number, or a date in one of the usual forms; 0 when not readable. */
@@ -88,7 +91,7 @@ object GameTitle {
 
     fun setKnown(pkg: String, rom: String, title: String) {
         declined.remove(pkg)
-        if (pkg.startsWith("me.magnum.melon")) melonNow[pkg] = rom to title
+        if (keepsNoFile(pkg)) melonNow[pkg] = rom to title
         startedName[pkg] = java.net.URLDecoder.decode(rom, "UTF-8").substringAfterLast('/').substringAfterLast("%2F")
         romPaths = romPaths + (pkg to rom)
         titles = titles + (pkg to title)
@@ -125,7 +128,7 @@ object GameTitle {
             val menu = CocoonArt.inMenu(svc, pkg) == true || (pkg.startsWith("com.retroarch") && !raCore(pkg).also { d.append("  RetroArch-Core geladen: ").append(it).append('\n') })
             val title = if (menu) null.also { d.append("  (im eigenen Menü: ").append(svc.activityOf[pkg]).append(")\n") }
                 else if (open == null && openChecked && holdsOpen(pkg)) null.also { d.append("  (kein Spiel offen: im Menü)\n") }
-                else open ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
+                else open ?: (if (keepsNoFile(pkg)) fromMelon(pkg) else null) ?: fromLog(pkg, d) ?: fromRetroArchHistory(pkg, d)
                     ?: fromMelon(pkg)
                     ?: fromCocoonLaunch(pkg, d)?.let { t ->
                         // Cocoon's last start was stopped and cancelled (bridge): the game before it runs
@@ -157,7 +160,7 @@ object GameTitle {
             if (romPaths.containsKey(pkg)) romPaths = romPaths - pkg
             return null
         }
-        val t = open ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: fromMelon(pkg) ?: titles[pkg]
+        val t = open ?: (if (keepsNoFile(pkg)) fromMelon(pkg) else null) ?: fromLog(pkg, null) ?: fromRetroArchHistory(pkg, null) ?: fromMelon(pkg) ?: titles[pkg]
         if (t != null && titles[pkg] != t) titles = titles + (pkg to t)
         lastRom?.let { r -> (pathOfIntent(r) ?: r).let { p ->
             if (romPaths[pkg] != p) romPaths = romPaths + (pkg to p)
