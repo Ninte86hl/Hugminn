@@ -89,7 +89,7 @@ g != 0 && h == 1 { h = 0; for (i = 1; i <= NF; i++) { split(${'$'}i, a, "="); ms
 g == 0 && mine && ${'$'}1 == "totalFrames" { lf = ${'$'}3 + 0; if (lf > blf) cand = 1; else cand = 0 }
 g == 0 && mine && cand && ${'$'}1 == "averageFPS" { blf = lf; bla = ${'$'}3 + 0 }
 BEGIN { g = 1 }
-# two screens (Duo): the display's own cadence also counts the other screen – the game's layer histogram wins
+# two screens (Duo): the display cadence also counts the other screen, so the game layer histogram wins (no quote marks in here: the program sits in single quotes)
 function done() { if (D == 1 && mine && lh != "" && lf > mlf) { mlf = lf; mh = lh } }
 END {
   done()
