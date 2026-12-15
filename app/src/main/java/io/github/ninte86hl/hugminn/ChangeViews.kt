@@ -109,7 +109,14 @@ object ChangeViews {
         if (m == Mode.SHOWCASE) {
             // the running game, paused: its hero picture over the whole screen, darkened; logo (or name) on top
             addView(pic(svc, old.rom, listOf("hero", "icon"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(View(svc).apply { setBackgroundColor(0xB8000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            // darker towards the middle and the edges, so the picture keeps its colours and the text stays readable
+            addView(View(svc).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = b.w * 0.75f
+                    colors = intArrayOf(0xCC000000.toInt(), 0x8C000000.toInt(), 0xD9000000.toInt())
+                }
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
             val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
             col.addView(pauseMark(svc, b.px(15f)), LinearLayout.LayoutParams(b.px(15f), b.px(15f)))
             val name = text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 7.5f, 0xFFFFFFFF.toInt(), true, b, 2, true)
@@ -155,13 +162,13 @@ object ChangeViews {
                 }
                 factsLoad()
                 addView(facts, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
-                addView(text(svc, t("neu", "new"), 3.6f, accent(svc, pal), true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = b.px(3f) })
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
-        addView(card, FrameLayout.LayoutParams(cardW, cardH, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = b.px(7f) })
-        // the running game below it, small: paused, closed on the start
+        // the card and, right below it, the running game: one block in the middle of the screen
         val stripH = b.px(15f)
-        addView(LinearLayout(svc).apply {
+        val block = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        block.addView(card, LinearLayout.LayoutParams(cardW, cardH))
+        block.addView(LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(0x99000000.toInt(), b.u * 3)
             setPadding(b.px(2f), b.px(2f), b.px(3f), b.px(2f))
@@ -173,7 +180,9 @@ object ChangeViews {
                 addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4.2f, 0xFFFFFFFF.toInt(), true, b))
                 addView(text(svc, t("⏸ angehalten · wird beim Start beendet", "⏸ paused · closed on start"), 3.4f, 0xFFFFB74D.toInt(), false, b))
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        }, FrameLayout.LayoutParams(cardW, stripH, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = b.px(5f) })
+        }, LinearLayout.LayoutParams(cardW, stripH).apply { topMargin = b.px(3f) })
+        addView(block, FrameLayout.LayoutParams(MATCH, MATCH))
+        block.gravity = Gravity.CENTER
         card.translationX = b.w.toFloat()
         card.post { card.animate().translationX(0f).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start() }
     }
@@ -211,10 +220,11 @@ object ChangeViews {
         if (m == Mode.SHOWCASE) {
             val wide = b.ratio >= 1.25f
             val rowH = b.px(if (wide) 15f else 14f)
-            fun row(i: Int, icon: View, label: String, sub: String) = LinearLayout(svc).apply {
+            val gap = b.px(2.5f)
+            fun row(i: Int, code: Int, label: String, sub: String) = LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(b.px(3f), 0, b.px(4f), 0)
-                addView(icon, LinearLayout.LayoutParams(rowH - b.px(5f), rowH - b.px(5f)))
+                setPadding(b.px(3.5f), 0, b.px(4f), 0)
+                addView(chipOf(code, 7f))
                 val l = text(svc, label, 4.6f, pal.onSurface, true, b)
                 val s = text(svc, sub, 3.2f, pal.onSurfaceVariant, false, b)
                 addView(LinearLayout(svc).apply {
@@ -224,48 +234,29 @@ object ChangeViews {
                 isClickable = true; setOnClickListener { act(i) }
                 options[i] = Option(this, l, s, rowH / 2f)
             }
-            fun cover(g: Game, units: Float) = pic(svc, g.rom, listOf("icon"), ImageView.ScaleType.CENTER_CROP, g.pkg).apply {
-                background = Look.shape(svc, pixel, pal.tile, b.u * units); clipToOutline = true
-            }
-            val list = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
-            val rows = listOf(
-                row(0, cover(new, 2f), tx.start, tx.startSub),
-                row(1, cover(old, 2f), tx.stay, tx.staySub),
-                row(2, chipOf(KeyEvent.KEYCODE_HOME, 9f), tx.home, tx.homeSub),
-            )
-            val head = LinearLayout(svc).apply {
+            // the question over the full width
+            root.addView(text(svc, tx.title, 6.2f, pal.onSurface, true, b, 2))
+            root.addView(text(svc, tx.warn, 3.4f, pal.onSurfaceVariant, false, b, 2), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) })
+            root.addView(note, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
+            root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
+            val list = LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(svc, tx.title, 6.2f, pal.onSurface, true, b, 2))
-                addView(text(svc, tx.warn, 3.4f, pal.onSurfaceVariant, false, b, 2), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) })
-                addView(note, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
+                row(0, KeyEvent.KEYCODE_BUTTON_A, tx.start, tx.startSub).let { addView(it, LinearLayout.LayoutParams(MATCH, rowH)) }
+                row(1, KeyEvent.KEYCODE_BUTTON_B, tx.stay, tx.staySub).let { addView(it, LinearLayout.LayoutParams(MATCH, rowH).apply { topMargin = gap }) }
+                row(2, KeyEvent.KEYCODE_HOME, tx.home, tx.homeSub).let { addView(it, LinearLayout.LayoutParams(MATCH, rowH).apply { topMargin = gap }) }
             }
             if (wide) {
-                // 16:9 and 4:3: the new game's cover on the left, question and list on the right
-                val side = minOf((b.h * 0.46f).toInt(), (b.w * 0.32f).toInt())
+                // 16:9 and 4:3: the new game's cover on the left, exactly as tall as the list beside it
+                val side = 3 * rowH + 2 * gap
                 root.addView(LinearLayout(svc).apply {
-                    addView(LinearLayout(svc).apply {
-                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                        addView(cover(new, 4f), LinearLayout.LayoutParams(side, side))
-                        addView(text(svc, new.name ?: "", 4f, pal.onSurface, true, b, 2, true), LinearLayout.LayoutParams(side, WRAP).apply { topMargin = b.px(2.5f) })
-                    }, LinearLayout.LayoutParams(side, MATCH))
-                    list.addView(head)
-                    list.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-                    rows.forEachIndexed { i, r -> list.addView(r, LinearLayout.LayoutParams(MATCH, rowH).apply { if (i > 0) topMargin = b.px(2.5f) }) }
-                    addView(list, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = pad })
-                }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            } else {
-                // near-square screens: a small cover next to the question, the list over the full width
-                root.addView(LinearLayout(svc).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(cover(new, 3f), LinearLayout.LayoutParams(b.px(24f), b.px(24f)))
-                    addView(head, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = b.px(4f) })
-                })
-                root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-                rows.forEachIndexed { i, r -> root.addView(r, LinearLayout.LayoutParams(MATCH, rowH).apply { if (i > 0) topMargin = b.px(2.5f) }) }
-                root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 0.6f))
-            }
-            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_SELECT to other, KeyEvent.KEYCODE_BUTTON_B to t("Zurück", "Back"), KeyEvent.KEYCODE_BUTTON_A to "OK")),
-                LinearLayout.LayoutParams(MATCH, b.px(8f)).apply { topMargin = b.px(2f) })
+                    addView(pic(svc, new.rom, listOf("icon"), ImageView.ScaleType.CENTER_CROP, new.pkg).apply {
+                        background = Look.shape(svc, pixel, pal.tile, b.u * 4); clipToOutline = true
+                    }, LinearLayout.LayoutParams(side, side))
+                    addView(list, LinearLayout.LayoutParams(0, side, 1f).apply { marginStart = pad })
+                }, LinearLayout.LayoutParams(MATCH, WRAP))
+            } else root.addView(list, LinearLayout.LayoutParams(MATCH, WRAP)) // near-square screens: the list over the full width
+            root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
+            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)))
         } else {
             // Spotlight: the question in a box, two big buttons, the home bar along the bottom
             root.addView(LinearLayout(svc).apply {
@@ -278,11 +269,11 @@ object ChangeViews {
                 addView(note, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
             }, LinearLayout.LayoutParams(MATCH, WRAP))
             root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-            val btnH = b.px(18f)
+            val btnH = b.px(23f)
             fun big(i: Int, code: Int, label: String) = LinearLayout(svc).apply {
                 gravity = Gravity.CENTER
                 addView(chipOf(code, 6f))
-                val l = text(svc, label, 5f, pal.onSurface, true, b)
+                val l = text(svc, label, 5.6f, pal.onSurface, true, b)
                 addView(l, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2.5f) })
                 isClickable = true; setOnClickListener { act(i) }
                 options[i] = Option(this, l, null, b.u * 5)
@@ -292,7 +283,7 @@ object ChangeViews {
                 addView(big(0, KeyEvent.KEYCODE_BUTTON_A, tx.start), LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = b.px(4f) })
             }, LinearLayout.LayoutParams(MATCH, btnH))
             root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-            val homeH = b.px(11f)
+            val homeH = b.px(13f)
             root.addView(LinearLayout(svc).apply {
                 gravity = Gravity.CENTER
                 addView(chipOf(KeyEvent.KEYCODE_HOME, 5.5f))

@@ -414,11 +414,11 @@ object LaunchGuard {
             start = t("Starten", "Start"),
             startSub = oldGame?.takeIf { it.isNotBlank() }?.let { t("$it wird beendet", "$it will be closed") } ?: t("Das laufende Spiel wird beendet", "The running game will be closed"),
             stay = if (gameInFront || raReload) t("Weiterspielen", "Keep playing") else t("Abbrechen", "Cancel"),
-            staySub = if (raReload) t("Zurück zum Spiel, es wird neu geladen", "Back to the game, it reloads")
-                else if (gameInFront) t("Zurück zum Spiel, es läuft weiter", "Back to the game, it keeps running")
-                else t("Zurück zur letzten Ansicht, das Spiel läuft weiter", "Back to where you were, the game keeps running"),
+            staySub = if (raReload) t("Zurück zum Spiel, wird neu geladen", "Back to the game, it reloads")
+                else if (gameInFront) t("Zurück zum Spiel", "Back to the game")
+                else t("Zurück, das Spiel läuft weiter", "Back, the game keeps running"),
             home = t("Startbildschirm", "Home screen"),
-            homeSub = t("Im Launcher bleiben, das Spiel läuft im Hintergrund", "Stay in the launcher, the game keeps running"),
+            homeSub = t("Spiel läuft im Hintergrund weiter", "The game keeps running in the background"),
         )
         fun lowerView(): View {
             val b = ChangeViews.box(svc, other ?: display)
