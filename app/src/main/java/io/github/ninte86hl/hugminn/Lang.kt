@@ -74,6 +74,7 @@ object Lang {
         "Android-Einstellungen" to "Android settings",
         "Keine Kacheln – mit Y auswählen" to "No tiles – choose them with Y",
         "Eigene Lüfterkurve" to "Custom fan curve",
+        "Lüfter automatisch" to "Automatic fan",
         "◀ ▶ Punkt · ▲ ▼ Drehzahl · A aktivieren · B zurück" to "◀ ▶ point · ▲ ▼ speed · A activate · B back",
         "Dieses Gerät erlaubt keine eigene Lüftersteuerung" to "This device does not allow custom fan control",
         "WLAN ausschalten" to "Turn Wi-Fi off",

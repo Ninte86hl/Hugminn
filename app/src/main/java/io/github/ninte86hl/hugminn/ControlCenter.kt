@@ -2519,7 +2519,7 @@ class ControlCenter(private val svc: HugminnService) {
             elevation = 12f * d
             isClickable = true
         }
-        box.addView(text(tr("Eigene Lüfterkurve"), 18f, pal.onSurface, bold = true))
+        box.addView(text(tr("Lüfter automatisch"), 18f, pal.onSurface, bold = true))
         val info = text("", 12f, pal.onSurfaceVariant).apply { setPadding(0, 4 * d, 0, 4 * d) }
         box.addView(info)
         val pts = svc.prefs.fanCurve.toMutableList()
