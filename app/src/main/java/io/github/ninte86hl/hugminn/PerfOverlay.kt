@@ -17,6 +17,7 @@ enum class OverlayItem(val id: String, private val labelDe: String) {
     GPU("gpu", "GPU"),
     RAM("ram", "RAM"),
     TEMP("temp", "Temperatur"),
+    FAN("fan", "Lüfter"),
     POWER("power", "Leistungsaufnahme"),
     BATTERY("battery", "Akku"),
     CLOCK("clock", "Uhrzeit");
@@ -57,6 +58,11 @@ class PerfOverlay(private val svc: HugminnService) {
 
     @Volatile private var busy = false
 
+    /** The fan, read with each sample when the overlay shows it: share of full duty, turns per minute. */
+    @Volatile private var wantFan = false
+    @Volatile private var fanPct: Int? = null
+    @Volatile private var fanRpm: Int? = null
+
     private val tick = object : Runnable {
         override fun run() {
             val m = metrics ?: return
@@ -64,6 +70,7 @@ class PerfOverlay(private val svc: HugminnService) {
                 busy = true
                 Thread {
                     val s = try { m.sample() } catch (t: Throwable) { null }
+                    if (wantFan) runCatching { fanPct = FanCurve.speedPct(); fanRpm = FanCurve.rpm() }
                     busy = false
                     if (s != null) svc.ui.post { if (view != null) updates.forEach { it(s) } }
                 }.start()
@@ -82,6 +89,7 @@ class PerfOverlay(private val svc: HugminnService) {
         // all sizes follow the chosen overlay size
         fun sz(v: Int) = (v * d * k).toInt()
         updates.clear()
+        wantFan = false
         // colours, font and frame follow the chosen style and light/dark, like the Control Center
         val pal = Palette(svc)
         val style = p.uiStyle
@@ -133,6 +141,14 @@ class PerfOverlay(private val svc: HugminnService) {
                 OverlayItem.GPU -> label().also { t -> addItem(t); updates += { s -> t.text = "GPU ${s.gpuPct.toInt()} %"; t.setTextColor(GaugeColors.of(pal, gp, s.gpuPct / 100f)) } }
                 OverlayItem.RAM -> label().also { t -> addItem(t); updates += { s -> t.text = "RAM %.1f GB".format(s.ramUsedMb / 1024f) } }
                 OverlayItem.TEMP -> label().also { t -> addItem(t); updates += { s -> t.text = "${s.cpuTemp.toInt()} °C"; t.setTextColor(GaugeColors.of(pal, gp, (s.cpuTemp - 40f) / 45f)) } }
+                OverlayItem.FAN -> label().also { tv ->
+                    addItem(tv); wantFan = true
+                    updates += { _ ->
+                        val p = fanPct; val r = fanRpm
+                        tv.text = t("Lüfter ", "Fan ") + listOfNotNull(p?.let { "$it %" }, r?.let { t("$it U/min", "$it rpm") }).joinToString(" · ").ifEmpty { "–" }
+                        if (p != null) tv.setTextColor(GaugeColors.of(pal, gp, p / 100f))
+                    }
+                }
                 OverlayItem.POWER -> label().also { t -> addItem(t); updates += { s -> t.text = "%.1f W".format(s.watts) } }
                 OverlayItem.BATTERY -> label().also { t -> addItem(t); updates += { s -> t.text = "${s.batPct} %" + if (s.charging) " ⚡" else "" } }
                 OverlayItem.CLOCK -> addItem(android.widget.TextClock(svc).apply {
