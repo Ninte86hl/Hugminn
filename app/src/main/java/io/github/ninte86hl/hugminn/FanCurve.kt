@@ -198,8 +198,16 @@ object FanCurve {
                     // the curve test holds the fan where it wants it meanwhile
                     if (forced != null) { Thread.sleep(500); continue }
                     val want = percentFor(Prefs(app).fanCurve, temp, Prefs(app).fanHot)
-                    // change gently (max 5 % per step) so the fan doesn't jump audibly; faster when it gets hot
-                    pct = if (want > pct) minOf(want, pct + if (temp >= 80) 20 else 5) else maxOf(want, pct - 3)
+                    // cool (below the first point, 40 °C): the fan may stop – off under 38 °C, back on from 42 °C
+                    // (a band, so it doesn't switch on and off around 40); it restarts with a short push
+                    val off = offWhenCool(app) && (temp < OFF_BELOW || (pct == 0 && temp < ON_FROM))
+                    pct = when {
+                        off -> 0
+                        pct == 0 -> maxOf(want, KICK)
+                        // change gently (max 5 % per step) so the fan doesn't jump audibly; faster when it gets hot
+                        want > pct -> minOf(want, pct + if (temp >= 80) 20 else 5)
+                        else -> maxOf(want, pct - 3)
+                    }
                     currentPct = pct
                     // re-assert the mode too: the firmware's own fan tile could have changed it
                     Root.exec("[ \"\$(settings get system fan_mode)\" = 6 ] || settings put system fan_mode 6; echo ${period * pct / 100} > $DUTY")
@@ -211,6 +219,13 @@ object FanCurve {
             }
         }.apply { isDaemon = true; name = "hugminn-fan"; start() }
     }
+
+    /** Fan off while the device is cool (below the curve's first point): the person's choice in the editor. */
+    const val OFF_BELOW = 38f
+    const val ON_FROM = 42f
+    private const val KICK = 35
+    fun offWhenCool(ctx: Context) = ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("fan_off_cool", false)
+    fun setOffWhenCool(ctx: Context, on: Boolean) = ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).edit().putBoolean("fan_off_cool", on).apply()
 
     /** Set while the curve test runs: the loop leaves the fan alone. */
     @Volatile private var forced: Int? = null

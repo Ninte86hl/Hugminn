@@ -2528,6 +2528,12 @@ class ControlCenter(private val svc: HugminnService) {
         box.addView(view, lp(600 * d, 250 * d))
         box.addView(text(t("◀ ▶ Punkt oder Grenze · ▲ ▼ ändern · A aktivieren", "◀ ▶ point or limit · ▲ ▼ change · A activate"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 6 * d, 0, 0) })
         box.addView(text(t("X Standard · Y Test · B zurück", "X default · Y test · B back"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 2 * d, 0, 0) })
+        // below 40 °C the fan may stop altogether (Select switches it)
+        val coolLine = text("", 12f, pal.onSurface, bold = true).apply { setPadding(0, 4 * d, 0, 0) }
+        fun showCool() { coolLine.text = if (FanCurve.offWhenCool(svc)) t("Select · Unter 40 °C aus: an", "Select · Off below 40 °C: on") else t("Select · Unter 40 °C aus: aus", "Select · Off below 40 °C: off") }
+        showCool()
+        coolLine.setOnClickListener { FanCurve.setOffWhenCool(svc, !FanCurve.offWhenCool(svc)); showCool() }
+        box.addView(coolLine)
         /** Point [i] to [pct] %, or (i = past the points) the limit to [pct] °C. */
         fun change(i: Int, pct: Int) {
             if (i >= pts.size) {
@@ -2549,7 +2555,8 @@ class ControlCenter(private val svc: HugminnService) {
             val t = FanCurve.currentTemp.takeIf { it > 0 } ?: 0f
             view.liveTemp = t
             info.text = if (FanCurve.isRunning()) t("Aktiv · jetzt ${t.toInt()} °C → ${FanCurve.currentPct} %", "Active · now ${t.toInt()} °C → ${FanCurve.currentPct} %") else
-                t("Unter ${FanCurve.MIN} % geht es nie, ab $limit °C läuft der Lüfter voll", "Never below ${FanCurve.MIN} %, from $limit °C the fan runs at full speed")
+                (if (FanCurve.offWhenCool(svc)) t("Unter 40 °C steht der Lüfter, sonst nie unter ${FanCurve.MIN} %; ab $limit °C läuft er voll", "Below 40 °C the fan stops, otherwise never below ${FanCurve.MIN} %; from $limit °C it runs at full speed")
+                else t("Unter ${FanCurve.MIN} % geht es nie, ab $limit °C läuft der Lüfter voll", "Never below ${FanCurve.MIN} %, from $limit °C the fan runs at full speed"))
         }
         refreshInfo()
         val tickInfo = object : Runnable { override fun run() { if (menuView === box) { refreshInfo(); svc.ui.postDelayed(this, 1000) } } }
@@ -2581,6 +2588,7 @@ class ControlCenter(private val svc: HugminnService) {
                     }.start()
                     closeMenu()
                 }
+                KeyEvent.KEYCODE_BUTTON_SELECT -> { FanCurve.setOffWhenCool(svc, !FanCurve.offWhenCool(svc)); showCool() }
                 // back to Hugminn's default curve (applied at once if the curve is running)
                 KeyEvent.KEYCODE_BUTTON_X -> {
                     FanCurve.DEFAULT.forEachIndexed { i, v -> if (i < pts.size) pts[i] = v }
