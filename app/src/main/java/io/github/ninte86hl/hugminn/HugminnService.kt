@@ -275,6 +275,9 @@ class HugminnService : AccessibilityService() {
                         val path = GameTitle.pathOfIntent(raw) ?: raw
                         Glyphs.note("verlauf: $pkg startet selbst ${path.substringAfterLast('/')}")
                         if (path.startsWith("/")) History.fromEmulator(this@HugminnService, pkg, path, GameTitle.fromPath(path))
+                        // the companion shows this game (Joey64's library hands its game over in the start itself)
+                        GameTitle.setKnown(pkg, path, GameTitle.fromPath(path) ?: path.substringAfterLast('/').substringBeforeLast('.'))
+                        ui.postDelayed({ runCatching { CocoonArt.tick(this@HugminnService) } }, 800)
                     } }.start()
                     return
                 }
