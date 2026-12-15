@@ -852,8 +852,9 @@ object CocoonArt {
         fun ring(on: Boolean, r: Float, c: Int): android.graphics.drawable.Drawable? =
             if (!on) null else rounded(0, r, svc.dp(3), c)
         var headHook: () -> Unit = {}
+        var gearHook: () -> Unit = {}
         fun mark() {
-            headHook()
+            headHook(); gearHook()
             // the symbol of the sheet that is open stays marked (shows what is open); else the D-pad's choice
             val openAt = if (open.isEmpty() || open == "pick") -1 else btns.indexOfFirst { it.view.tag == open }
             val pickAt = if (open == "pick") sel else -1
@@ -995,14 +996,14 @@ object CocoonArt {
         }
         buildBar()
         sel = btns.indexOfFirst { it.view.tag == "apps" }.coerceAtLeast(0)
-        // the header says how to customise (north), a touch on it does the same
-        head.addView(android.widget.LinearLayout(svc).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, svc.dp(14), 0)
-            addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_Y, 18))
-            addView(label(t("Anpassen", "Customise"), 12f, onGround).apply { setPadding(svc.dp(5), 0, 0, 0) })
+        // the settings: always top right (Michel 15.12.) – a touch, or Start
+        val gearInk = CompanionIcons.GlyphDrawable(CompanionIcons.Glyph.GEAR, pal.onSurface, 0, CompanionIcons.inkOf(svc))
+        head.addView(android.widget.ImageView(svc).apply {
+            setImageDrawable(gearInk); setPadding(svc.dp(6), svc.dp(6), svc.dp(6), svc.dp(6))
             isClickable = true
-            setOnClickListener { editing = !editing; grabbed = false; keyed = editing; buildBar(); wake(svc) }
-        }, 2)
+            setOnClickListener { showSheet("set") { fillSettings() }; wake(svc) }
+        }, android.widget.LinearLayout.LayoutParams(svc.dp(34), svc.dp(34)).apply { marginStart = svc.dp(10) })
+        gearHook = { gearInk.set(if (open == "set") pal.primary else pal.onSurface, 0) }
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(svc.dp(10), 0, svc.dp(10), svc.dp(8)) })
         fun option(name: String, help: String, value: () -> String, next: () -> Unit) = android.widget.LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = svc.dp(50); setPadding(svc.dp(6), svc.dp(3), svc.dp(6), svc.dp(3))
@@ -1046,6 +1047,8 @@ object CocoonArt {
         })
         panel.addView(option(t("Infos", "Facts"), t("System, Publisher, Genre beim Namen", "System, publisher, genre next to the name"),
             { if (svc.prefs.companionFacts) tr("An") else tr("Aus") }) { svc.prefs.companionFacts = !svc.prefs.companionFacts; redraw() })
+        panel.addView(option(t("Plätze anpassen", "Customise the places"), t("Was auf den sechs Plätzen liegt und in welcher Reihenfolge (auch mit Nord)", "What is on the six places, and in which order (also with north)"),
+            { "›" }) { showSheet("set") {}; editing = true; grabbed = false; keyed = true; buildBar() })
         panel.addView(option(t("Symbole", "Symbols"), t("Eine Reihe mit sechs, oder zwei Reihen Kacheln wie im Control Center", "One row of six, or two rows of tiles like the Control Center's"),
             { if (svc.prefs.companionTiles) t("Kacheln", "Tiles") else t("Reihe", "Row") }) { svc.prefs.companionTiles = !svc.prefs.companionTiles; redraw() })
         panel.addView(option(t("Spiel pausieren", "Pause the game"), t("Wenn die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App)", "When the buttons are on the other screen (companion, app list, another app)"),
@@ -1108,6 +1111,11 @@ object CocoonArt {
             if (!pad) return@handler false
             if (ev.action != android.view.KeyEvent.ACTION_DOWN) return@handler true
             if (sh.alpha > 0.5f) { setDim(svc, 0); dimStep = 0; wake(svc); return@handler true }
+            // Start: the settings (top right) open or shut
+            if (code == android.view.KeyEvent.KEYCODE_BUTTON_START && !editing) {
+                if (open == "set") showSheet("set") {} else { if (open.isNotEmpty()) showSheet(open) {}; showSheet("set") { fillSettings() } }
+                mark(); wake(svc); return@handler true
+            }
             val sheetOpen = panelBox.visibility == View.VISIBLE || info.visibility == View.VISIBLE
             // north: customise the places (again: pick the chosen one up to move it, or put it down)
             if (!sheetOpen && code == android.view.KeyEvent.KEYCODE_BUTTON_Y) {

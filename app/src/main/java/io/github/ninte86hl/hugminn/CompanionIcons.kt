@@ -33,12 +33,13 @@ object CompanionIcons {
             val extra = prefs.companionExtra
             prefs.companionSymbols.split(',').map { it.trim() }.map { if (it == "extra") extra else it }.joinToString("|")
         }
-        val l = raw.split('|').map { it.trim() }.take(PLACES).toMutableList()
+        // the settings are top right now: their old place becomes free
+        val l = raw.split('|').map { it.trim() }.map { if (it == "set") "" else it }.take(PLACES).toMutableList()
         while (l.size < PLACES) l += ""
         return l
     }
     fun saveSlots(prefs: Prefs, l: List<String>) { prefs.companionSlots = l.take(PLACES).joinToString("|") }
-    val defaults = listOf("info", "apps", "keys", "set", "menu", "dark")
+    val defaults = listOf("info", "apps", "keys", "menu", "cc", "dark")
 
     class SlotLook(val glyph: Glyph?, val name: String, val icon: Drawable?)
     fun look(ctx: android.content.Context, spec: String, appsList: Boolean = true, lower: Boolean = true): SlotLook {
@@ -74,7 +75,7 @@ object CompanionIcons {
     fun choices(ctx: android.content.Context): List<Choice> {
         val hug = t("Hugminn", "Hugminn")
         val emu = t("Emulator · Tastenkürzel", "Emulator · shortcut")
-        return listOf("info", "apps", "keys", "set", "dark", "cc", "switcher", "last", "shot").map { Choice(it, look(ctx, it).name, hug) } +
+        return listOf("info", "apps", "keys", "dark", "cc", "switcher", "last", "shot").map { Choice(it, look(ctx, it).name, hug) } +
             Choice("menu", look(ctx, "menu").name, t("Emulator · Zurück im Spiel", "Emulator · Back in the game")) +
             listOf(Hotkeys.Act.SAVE, Hotkeys.Act.LOAD, Hotkeys.Act.SLOT, Hotkeys.Act.FAST, Hotkeys.Act.REWIND, Hotkeys.Act.PAUSE,
                 Hotkeys.Act.RESET, Hotkeys.Act.FPS, Hotkeys.Act.SWAP, Hotkeys.Act.LAYOUT).map { Choice("hk:${it.name}", it.label, emu) }
