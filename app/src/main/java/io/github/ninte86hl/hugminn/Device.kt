@@ -22,7 +22,13 @@ object Device {
     // Values as used by the shared Retroid/AYN firmware (fan 6 = custom speed from fan_speed).
     val perfKey = "performance_mode"
 
-    val perfProfiles get() = linkedMapOf("0" to "Normal", "1" to tr("Leistung"), "2" to tr("Hohe Leistung"))
+    val perfProfiles get() = linkedMapOf(PerfEco.KEY to tr("Energiesparen"), "0" to "Normal", "1" to tr("Leistung"), "2" to tr("Hohe Leistung"))
+
+    /** The performance profile as Hugminn sees it: "eco" while Hugminn's own Energiesparen holds. */
+    fun perfNow(ctx: Context): String? = if (PerfEco.active) PerfEco.KEY else sys(ctx, perfKey)
+
+    /** A profile setting now (performance: with Energiesparen). */
+    fun current(ctx: Context, key: String): String? = if (key == perfKey) perfNow(ctx) else sys(ctx, key)
     val fanProfiles get() = linkedMapOf("0" to tr("Aus"), "1" to tr("Leise"), "4" to "Smart", "5" to "Sport", "6" to tr("Automatisch"))
 
     /** App context, for writing settings without root. */
@@ -162,7 +168,7 @@ object Device {
     }
 
     fun fanLabel(ctx: Context) = profileLabel(ctx, "fan_mode", fanProfiles)
-    fun perfLabel(ctx: Context) = profileLabel(ctx, perfKey, perfProfiles)
+    fun perfLabel(ctx: Context) = if (PerfEco.active) tr("Energiesparen") else profileLabel(ctx, perfKey, perfProfiles)
 
     fun setFan(value: String, then: () -> Unit) = put("fan_mode", value, then)
     /**
@@ -170,6 +176,10 @@ object Device {
      * stays (put back after a moment; Hugminn's automatic curve re-asserts itself anyway).
      */
     fun setPerf(value: String, keepFan: Boolean = true, then: () -> Unit) {
+        // Hugminn's own Energiesparen (Normal underneath, the clocks capped)
+        val ctx = app
+        if (value == PerfEco.KEY) { ctx?.let { PerfEco.on(it) }; then(); return }
+        if (ctx != null && PerfEco.active) PerfEco.off(ctx)
         val fanBefore = if (keepFan) app?.let { sys(it, "fan_mode") } else null
         // the automatic curve: its fan right back in the same go, so the fan doesn't spin up in between
         val hold = if (keepFan) FanCurve.holdLine() else null

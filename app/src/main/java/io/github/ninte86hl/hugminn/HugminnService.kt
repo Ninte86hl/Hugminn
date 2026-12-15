@@ -357,6 +357,8 @@ class HugminnService : AccessibilityService() {
         } else ui.postDelayed({
             FanCurve.measure(this) { if (prefs.fanCustom && FanCurve.available()) FanCurve.start(this) }
         }, 15_000)
+        // Energiesparen chosen last time: the caps again
+        Thread { runCatching { PerfEco.resume(this) } }.start()
         // LED effect chosen last time keeps running
         Thread { runCatching { LedFx.resume(this) } }.start()
     }
@@ -381,6 +383,8 @@ class HugminnService : AccessibilityService() {
         if (::overlay.isInitialized) overlay.hide()
         LedFx.stop()
         FanCurve.stop(restoreSmart = true)
+        // the clocks free again (the profile stays chosen for the next start)
+        runCatching { PerfEco.off(this, forget = false) }
         instance = null
         super.onDestroy()
     }

@@ -2630,7 +2630,7 @@ class ControlCenter(private val svc: HugminnService) {
     }
 
     private fun profileMenu(title: String, key: String, table: Map<String, String>, sel: Int = -1, set: (String) -> Unit) {
-        val cur = Device.sys(svc, key)
+        val cur = Device.current(svc, key)
         val entries = table.map { (v, name) -> MenuEntry(name, checked = v == cur) { set(v) } }.toMutableList()
         if (cur != null && cur !in table) entries += MenuEntry(t("Profil $cur (unbekannt)", "Profile $cur (unknown)"), checked = true, run = null)
         // per app: remember the current profile for the app under the Control Center (e.g. an emulator)

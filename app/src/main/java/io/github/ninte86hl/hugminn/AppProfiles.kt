@@ -90,7 +90,7 @@ object AppProfiles {
     }
 
     private fun remember(svc: HugminnService) {
-        basePerf = Device.sys(svc, Device.perfKey)
+        basePerf = Device.perfNow(svc)
         baseFan = Device.sys(svc, "fan_mode")
         baseCurve = svc.prefs.fanCustom
     }
@@ -156,7 +156,7 @@ object AppProfiles {
 
     private fun apply(svc: HugminnService, perf: String?, fan: String?, curve: Boolean) = applier.execute {
         // a profile that sets the fan itself right after: no putting back of the old one
-        if (perf != null && perf != Device.sys(svc, Device.perfKey)) Device.setPerf(perf, keepFan = fan == null && !curve) {}
+        if (perf != null && perf != Device.perfNow(svc)) Device.setPerf(perf, keepFan = fan == null && !curve) {}
         if (curve && FanCurve.available()) {
             if (!FanCurve.isRunning()) FanCurve.start(svc)
         } else if (fan != null) {

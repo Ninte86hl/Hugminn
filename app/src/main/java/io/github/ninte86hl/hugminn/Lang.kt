@@ -59,6 +59,7 @@ object Lang {
         "Drehung sperren" to "Rotation lock",
         "Gesperrt" to "Locked",
         "Automatisch" to "Automatic",
+        "Energiesparen" to "Power saving",
         "Bildschirm an" to "Keep screen on",
         "Speicher leeren" to "Free memory",
         "Querformat erzwingen" to "Force landscape",
