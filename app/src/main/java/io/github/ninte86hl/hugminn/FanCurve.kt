@@ -58,10 +58,21 @@ object FanCurve {
                     for (i in 0 until 20) { Thread.sleep(250); v = read(); if (v == last) { if (++same >= 3) break } else { same = 0; last = v } }
                     return v
                 }
-                val full = level("6", "100")
+                var full = level("6", "100")
+                val retroidFull = full
+                Thread.sleep(1_500)
+                val rpmFull = rpm() ?: -1
+                // the node takes more than Retroid's 100 %? 50 000 by hand (mode 6) – a clearly faster fan says so
+                var rpm50 = -1
+                if (full in 1 until 50_000) {
+                    Root.exec("settings put system fan_mode 6; echo 50000 > $DUTY")
+                    Thread.sleep(3_000)
+                    rpm50 = rpm() ?: -1
+                    if (rpmFull > 0 && rpm50 > rpmFull * 1.08) full = 50_000
+                }
                 val sport = level("5", null)
                 Root.exec("settings put system fan_speed ${speed ?: 51}; settings put system fan_speed_percent ${pct ?: 51}; settings put system fan_mode ${mode ?: 4}")
-                Glyphs.note("lüfter-test: Custom 100 % → $full · Sport → $sport · zurück auf fan_mode=$mode")
+                Glyphs.note("lüfter-test: Retroids 100 % → $retroidFull ($rpmFull U/min) · 50000 von Hand → $rpm50 U/min · volle Drehzahl = $full · Sport → $sport · zurück auf fan_mode=$mode")
                 if (full > 0) {
                     learnedFull = full; periodCache = 0
                     sp.edit().putInt("fan_full_duty", full).putBoolean("fan_measured", true).apply()
@@ -190,8 +201,11 @@ object FanCurve {
                 hot = Prefs(app).fanHot
                 val first = percentFor(Prefs(app).fanCurve, cpuTemp())
                 // custom mode and the first duty in one go (the mode switch alone may spin the fan up)
-                Root.exec("settings put system fan_mode 6; echo ${period * first / 100} > $DUTY")
+                Root.exec("settings put system fan_mode 6; ${pin(period * first / 100)}")
+                startAgent(app)
                 var pct = first
+                var loops = 0
+                var lastSlams: String? = null
                 while (running) {
                     val temp = cpuTemp()
                     currentTemp = temp
@@ -210,7 +224,9 @@ object FanCurve {
                     }
                     currentPct = pct
                     // re-assert the mode too: the firmware's own fan tile could have changed it
-                    Root.exec("[ \"\$(settings get system fan_mode)\" = 6 ] || settings put system fan_mode 6; echo ${period * pct / 100} > $DUTY")
+                    Root.exec("[ \"\$(settings get system fan_mode)\" = 6 ] || settings put system fan_mode 6; ${pin(period * pct / 100)}")
+                    // now and then: how often the firmware tried its own duty (the agent put ours back)
+                    if (++loops % 15 == 0) slams()?.let { sl -> if (sl != lastSlams) { lastSlams = sl; Glyphs.note("lüfter: Firmware-Eingriffe zurückgesetzt: $sl (Anzahl, letzter Wert)") } }
                     Thread.sleep(2_000)
                 }
             } catch (_: InterruptedException) {
@@ -247,7 +263,7 @@ object FanCurve {
                     if (!testing) return@forEachIndexed
                     forced = p
                     step(i)
-                    Root.exec("settings put system fan_mode 6; echo ${period * p.coerceIn(MIN, 100) / 100} > $DUTY")
+                    Root.exec("settings put system fan_mode 6; ${pin(period * p.coerceIn(MIN, 100) / 100)}")
                     Thread.sleep(1_800)
                 }
                 forced = null
@@ -271,10 +287,55 @@ object FanCurve {
         thread?.interrupt()
         thread = null
         currentPct = -1
+        Thread { runCatching { Root.exec("rm -f $TARGET") } }.start()
         if (restoreSmart) Thread { Root.exec("settings put system fan_mode 4") }.start()
     }
 
     fun isRunning() = running
+
+    /*
+     * The fan agent (after PULSE, keiretrogaming/pulse): the firmware writes its own duty when something changes
+     * (a performance profile, game ↔ home), even in manual mode 6 – the fan spins up until the curve's next step.
+     * A small root shell loop holds the duty Hugminn wants: every 120 ms it compares the node with the target and
+     * puts it back. It ends by itself when the target file goes (curve stopped) or Hugminn's process is gone.
+     */
+    private const val TARGET = "/data/local/tmp/hugminn-fan.target"
+    private const val SLAMS = "/data/local/tmp/hugminn-fan.slams"
+
+    /** Shell: the duty now, and as the agent's target. */
+    private fun pin(duty: Int) = "echo $duty > $TARGET; echo $duty > $DUTY"
+
+    private fun startAgent(ctx: Context) {
+        runCatching {
+            val f = java.io.File(ctx.filesDir, "fanpin.sh")
+            f.writeText("""
+                D=$DUTY
+                T=$TARGET
+                S=$SLAMS
+                P=${android.os.Process.myPid()}
+                [ -f ${'$'}T.pid ] && kill ${'$'}(cat ${'$'}T.pid) 2>/dev/null
+                echo ${'$'}${'$'} > ${'$'}T.pid
+                echo "0 -" > ${'$'}S; chmod 644 ${'$'}S
+                n=0
+                while [ -d /proc/${'$'}P ] && [ -f ${'$'}T ]; do
+                  w=; read -r w < ${'$'}T
+                  if [ -n "${'$'}w" ]; then
+                    d=; read -r d < ${'$'}D
+                    if [ "${'$'}d" != "${'$'}w" ]; then echo "${'$'}w" > ${'$'}D; n=${'$'}((n + 1)); echo "${'$'}n ${'$'}d" > ${'$'}S; fi
+                  fi
+                  sleep 0.12
+                done
+                rm -f ${'$'}T.pid
+            """.trimIndent() + "
+")
+            f.setReadable(true, false)
+            Root.exec("setsid sh ${f.absolutePath} </dev/null >/dev/null 2>&1 &")
+            Glyphs.note("lüfter: Halter gestartet (hält die Ansteuerung alle 120 ms)")
+        }.onFailure { Glyphs.note("lüfter: Halter ging nicht – $it") }
+    }
+
+    /** How often the firmware wrote its own duty while the curve held it (for the log): "count lastValue". */
+    fun slams(): String? = Root.exec("cat $SLAMS 2>/dev/null")?.trim()
 
     /**
      * Shell lines that put the automatic curve's fan back at once (custom mode, its current duty) – for right
@@ -284,7 +345,7 @@ object FanCurve {
     fun holdLine(): String? {
         if (!running || currentPct < 0) return null
         val period = if (periodCache > 0) periodCache else NO_PERIOD
-        return "settings put system fan_mode 6; echo ${period * currentPct / 100} > $DUTY"
+        return "settings put system fan_mode 6; ${pin(period * currentPct / 100)}"
     }
 
     private fun cpuTemp(): Float {
