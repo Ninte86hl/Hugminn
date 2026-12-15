@@ -128,6 +128,10 @@ object LaunchGuard {
         // what was in front before the question (game, app or launcher) and where the buttons went: cancel goes back there
         val beforeTop = listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).associateWith { svc.topAppOn(it) }
         val beforeFocus = if (sec != null) Displays.focusedNow() else null
+        // other emulators (Dolphin, M64Plus AE, Joey64 …): the game in front pauses while the question is open – e.g. from the switcher
+        if (!RetroArch.isRa(pkg) && !parked && !stuck) beforeTop.entries.firstOrNull { it.value == pkg }?.key?.let { at ->
+            gamePaused = true; GamePause.hold(svc, "launchguard", pkg, at)
+        }
         val other = if (parked || stuck) null else sec?.id
         Glyphs.note("doppelstart: Frage · RetroArch auf #${raOn() ?: "?"} (zuletzt #${svc.lastScreenOf[pkg]}) · Bilder #$display · Frage #${other ?: display}")
         if (other != null) showChange(svc, display, oldGame, newGame, oldRom, newRom, pal)
@@ -837,8 +841,10 @@ object LaunchGuard {
         changeWm = null
     }
 
+    @Volatile private var gamePaused = false
     fun hide() {
         covering = false
+        if (gamePaused) { gamePaused = false; HugminnService.instance?.let { GamePause.release(it, "launchguard") } }
         keyHandler = null
         homeHandler = null
         HugminnService.instance?.let { CocoonMute.off(it, "guard") }
