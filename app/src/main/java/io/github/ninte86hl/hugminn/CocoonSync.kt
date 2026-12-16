@@ -832,7 +832,16 @@ object CocoonArt {
             setPadding(svc.dp(20), svc.dp(14), svc.dp(20), svc.dp(14))
         }
         // the settings scroll (ten of them do not fit every lower screen)
-        val panelBox = android.widget.ScrollView(svc).apply { visibility = View.GONE; background = card(); isClickable = true; addView(panel) }
+        val panelBox = android.widget.ScrollView(svc).apply { isClickable = true; addView(panel) }
+        // the card: a fixed head (the tabs, or the picker's title) over the scrolling rows – the head never scrolls away
+        val panelHead = FrameLayout(svc)
+        val panelCard = android.widget.LinearLayout(svc).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; visibility = View.GONE; background = card(); isClickable = true
+            addView(panelHead, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(panelBox, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        // the rows start at index 1 of [panel]: index 0 is an empty stand-in (the head lives in [panelHead])
+        fun headTo(v: View?) { panelHead.removeAllViews(); v?.let { panelHead.addView(it) }; panel.addView(View(svc), 0, android.widget.LinearLayout.LayoutParams(1, 0)) }
         var open = ""
         var remark: (() -> Unit)? = null
         // settings changed while open: the companion is drawn again once they close (not while one switches through them)
@@ -851,13 +860,13 @@ object CocoonArt {
                 if ((open == "set" || open == "pick") && !editingNow()) Thread { runCatching { Thread.sleep(200); if (Displays.keysReach(svc, gameDisplay) && Displays.focusedNow() != gameDisplay) Displays.focusTo(gameDisplay) } }.start()
             }
             infoBox.removeAllViews(); keys.removeAllViews()
-            info.visibility = View.GONE; keys.visibility = View.GONE; panelBox.visibility = View.GONE; body.visibility = View.VISIBLE
+            info.visibility = View.GONE; keys.visibility = View.GONE; panelCard.visibility = View.GONE; body.visibility = View.VISIBLE
             if (open == which) { open = ""; return }
             open = which; fill()
             when (which) {
                 "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
                 "keys" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
-                "set", "pick" -> { panelBox.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+                "set", "pick" -> { panelCard.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
             }
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
@@ -891,12 +900,12 @@ object CocoonArt {
             val openAt = if (open.isEmpty() || open == "pick") -1 else btns.indexOfFirst { it.view.tag == open }
             val pickAt = if (open == "pick") sel else -1
             btns.forEachIndexed { i, b ->
-                val chosen = (keyed || editing) && (focused || editing) && openAt < 0 && pickAt < 0 && i == sel && !gearSel
+                val chosen = (keyed || editing) && (focused || editing) && open.isEmpty() && i == sel && !gearSel
                 CompanionIcons.mark(svc, pal, b, i == openAt || i == pickAt || chosen, grabbed && i == sel)
             }
             // the sheet's rows (the first child is the heading)
-            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelBox.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
-            if (panelBox.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
+            for (i in 1 until panel.childCount) panel.getChildAt(i).foreground = ring(focused && panelCard.visibility == View.VISIBLE && i == panelSel + 1, svc.dp(10).toFloat(), pal.primary)
+            if (panelCard.visibility == View.VISIBLE) panel.getChildAt(panelSel + 1)?.let { c -> panelBox.post { panelBox.smoothScrollTo(0, (c.top - svc.dp(40)).coerceAtLeast(0)) } }
         }
         // like the Home key: the launcher in its normal view (to start another app on this screen too)
         val appsList = when (svc.prefs.companionButton) { 1 -> false; 2 -> true; else -> !svc.launcherHasLower() }
@@ -1123,8 +1132,8 @@ object CocoonArt {
             // the tab's name in a filled pill between L1 and R1, the dots below – as in the Control Center's menus
             val n = tabs.size
             val tabAcc = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
-            panel.addView(android.widget.LinearLayout(svc).apply {
-                orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, svc.dp(10))
+            val tabHead = android.widget.LinearLayout(svc).apply {
+                orientation = android.widget.LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, svc.dp(14), 0, svc.dp(8))
                 addView(android.widget.LinearLayout(svc).apply {
                     gravity = Gravity.CENTER
                     addView(Glyphs.chip(svc, svc.prefs, pal, android.view.KeyEvent.KEYCODE_BUTTON_L1, 22).apply { setOnClickListener { showTab(settingsTab - 1); remark?.invoke() } })
@@ -1141,7 +1150,8 @@ object CocoonArt {
                         setOnClickListener { showTab(k); remark?.invoke() }
                     }, android.widget.LinearLayout.LayoutParams(svc.dp(if (k == settingsTab) 16 else 6), svc.dp(6)).apply { marginStart = svc.dp(3); marginEnd = svc.dp(3) })
                 })
-            })
+            }
+            headTo(tabHead)
             val names = tabs[settingsTab].second
             settingsViews.filter { (it.tag as? String) in names }.sortedBy { names.indexOf(it.tag as String) }
                 .forEach { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); panel.addView(v) }
@@ -1160,11 +1170,11 @@ object CocoonArt {
             fun heading(text: String) = label(text, 17f, pal.onSurface, true).apply { setPadding(svc.dp(6), 0, 0, svc.dp(6)) }
             showSheet("pick") {
                 panel.removeAllViews(); panelSel = 0
-                panel.addView(heading(t("Platz ${slot + 1}", "Place ${slot + 1}")))
+                headTo(heading(t("Platz ${slot + 1}", "Place ${slot + 1}")).apply { setPadding(svc.dp(26), svc.dp(14), 0, svc.dp(6)) })
                 CompanionIcons.choices(svc).forEach { c -> panel.addView(option(c.name, c.group, { if (c.spec == cur) "✓" else "" }) { choose(c.spec) }) }
                 panel.addView(option(t("App …", "App …"), t("Eine App mit ihrem eigenen Icon", "An app with its own icon"), { if (cur.startsWith("app:")) CompanionIcons.look(svc, cur).name else "" }) {
                     panel.removeAllViews(); panelSel = 0
-                    panel.addView(heading(t("App für Platz ${slot + 1}", "App for place ${slot + 1}")))
+                    headTo(heading(t("App für Platz ${slot + 1}", "App for place ${slot + 1}")).apply { setPadding(svc.dp(26), svc.dp(14), 0, svc.dp(6)) })
                     CompanionIcons.apps(svc).forEach { (ap, name) -> panel.addView(option(name, "", { if (cur == "app:$ap") "✓" else "" }) { choose("app:$ap") }) }
                     panelBox.scrollTo(0, 0); mark()
                 })
@@ -1173,7 +1183,7 @@ object CocoonArt {
             panelBox.scrollTo(0, 0); mark()
         }
         // the same size as the game info and the buttons
-        root.addView(panelBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
+        root.addView(panelCard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1181,7 +1191,7 @@ object CocoonArt {
         dimStep = 0; dimDown = true
         // a tap: one step darker, down to (almost) off; from there each tap one step brighter again
         val step = View.OnClickListener {
-            panelBox.visibility = View.GONE
+            panelCard.visibility = View.GONE
             // one tap: completely black; the next: the artwork again
             dimStep = if (dimStep == 0) 1 else 0
             setDim(svc, dimStep)
@@ -1210,7 +1220,7 @@ object CocoonArt {
                 if (open == "set") showSheet("set") {} else { if (open.isNotEmpty()) showSheet(open) {}; showSheet("set") { fillSettings() } }
                 mark(); wake(svc); return@handler true
             }
-            val sheetOpen = panelBox.visibility == View.VISIBLE || info.visibility == View.VISIBLE
+            val sheetOpen = panelCard.visibility == View.VISIBLE || info.visibility == View.VISIBLE
             // north: customise the places (again: pick the chosen one up to move it, or put it down)
             if (!sheetOpen && code == android.view.KeyEvent.KEYCODE_BUTTON_Y) {
                 if (!editing) { editing = true; grabbed = false; keyed = true; buildBar() } else { grabbed = !grabbed; mark() }
@@ -1245,9 +1255,9 @@ object CocoonArt {
             val dir = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
                 code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
             val ok = code == android.view.KeyEvent.KEYCODE_BUTTON_A || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
-            if ((dir || ok) && !keyed && panelBox.visibility != View.VISIBLE && info.visibility != View.VISIBLE) { keyed = true; focused = true; mark(); wake(svc); return@handler true }
+            if ((dir || ok) && !keyed && panelCard.visibility != View.VISIBLE && info.visibility != View.VISIBLE) { keyed = true; focused = true; mark(); wake(svc); return@handler true }
             if (dir) keyed = true
-            val inPanel = panelBox.visibility == View.VISIBLE
+            val inPanel = panelCard.visibility == View.VISIBLE
             when (code) {
                 // in the settings ◀ ▶ switch the chosen one's value (like A)
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (gearSel && !inPanel) Unit else if (!inPanel) sel = (sel - 1).coerceAtLeast(0) else if (open == "set") panel.getChildAt(panelSel + 1)?.performClick()
