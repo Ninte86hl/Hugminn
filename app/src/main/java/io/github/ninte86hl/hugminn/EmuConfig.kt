@@ -14,7 +14,7 @@ import android.view.KeyEvent
 object EmuConfig {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emuconfig", Context.MODE_PRIVATE)
 
-    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP, M64, FLYCAST }
+    private enum class Kind { RETROARCH, AZAHAR, MELON, DOLPHIN, ARMSX, STENZEK, PPSSPP, M64, FLYCAST, THREAD3D }
 
     private fun kindOf(pkg: String) = when {
         pkg.startsWith("com.retroarch") -> Kind.RETROARCH
@@ -26,6 +26,7 @@ object EmuConfig {
         pkg.startsWith("org.ppsspp") -> Kind.PPSSPP
         pkg.startsWith("org.mupen64plusae") -> Kind.M64
         pkg.startsWith("com.flycast") -> Kind.FLYCAST
+        pkg.startsWith("org.thread3d") -> Kind.THREAD3D
         else -> null
     }
 
@@ -42,6 +43,7 @@ object EmuConfig {
         Kind.PPSSPP -> ppKeys.keys
         Kind.M64 -> m64Funcs.values.toSet() + Hotkeys.Act.FPS // FPS: Hugminn's own display
         Kind.FLYCAST -> flyNames.keys + Hotkeys.Act.FPS
+        Kind.THREAD3D -> t3Keys.keys
         Kind.STENZEK, null -> null
     }
 
@@ -53,6 +55,7 @@ object EmuConfig {
         Kind.ARMSX -> "/data/data/$pkg/shared_prefs/ARMSX2.xml"
         Kind.STENZEK -> "/data/data/$pkg/shared_prefs/${pkg}_preferences.xml"
         Kind.M64 -> "/data/data/$pkg/files/Profiles/controller.cfg"
+        Kind.THREAD3D -> "/storage/emulated/0/Android/data/$pkg/files/settings.txt"
         else -> null
     }
 
@@ -184,7 +187,45 @@ object EmuConfig {
         Kind.PPSSPP -> (chosen ?: ppssppControls(pkg))?.let { readPpsspp(it) }
         Kind.M64 -> chosen?.let { readM64(pkg, it) }
         Kind.FLYCAST -> (chosen ?: flycastMapping(pkg))?.let { readFlycast(it) }
+        Kind.THREAD3D -> (chosen ?: defaultPath(pkg))?.let { readThread3d(it) }
         null -> null
+    }
+
+    /**
+     * Thread3D (from the Cocoon team, 16.12.): settings.txt in its Android/data folder, "pad_save=select+r",
+     * "pad_ff=select+zr", "none" when unset; ff_button: one button for fast forward on its own.
+     */
+    private val t3Keys = linkedMapOf(
+        Hotkeys.Act.SAVE to "pad_save",
+        Hotkeys.Act.LOAD to "pad_load",
+        Hotkeys.Act.FAST to "pad_ff",
+        Hotkeys.Act.MENU to "pad_menu",
+    )
+
+    private fun t3Button(name: String): Int? = when (name.trim().lowercase().removePrefix("button_")) {
+        "select" -> KeyEvent.KEYCODE_BUTTON_SELECT; "start" -> KeyEvent.KEYCODE_BUTTON_START
+        "a" -> KeyEvent.KEYCODE_BUTTON_A; "b" -> KeyEvent.KEYCODE_BUTTON_B; "x" -> KeyEvent.KEYCODE_BUTTON_X; "y" -> KeyEvent.KEYCODE_BUTTON_Y
+        "l", "l1" -> KeyEvent.KEYCODE_BUTTON_L1; "r", "r1" -> KeyEvent.KEYCODE_BUTTON_R1
+        "zl", "l2" -> KeyEvent.KEYCODE_BUTTON_L2; "zr", "r2" -> KeyEvent.KEYCODE_BUTTON_R2
+        "l3", "thumbl" -> KeyEvent.KEYCODE_BUTTON_THUMBL; "r3", "thumbr" -> KeyEvent.KEYCODE_BUTTON_THUMBR
+        "up" -> KeyEvent.KEYCODE_DPAD_UP; "down" -> KeyEvent.KEYCODE_DPAD_DOWN; "left" -> KeyEvent.KEYCODE_DPAD_LEFT; "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+        "home", "mode" -> KeyEvent.KEYCODE_BUTTON_MODE
+        else -> null
+    }
+
+    private fun t3Combo(v: String?): IntArray? {
+        if (v == null || v.isBlank() || v == "none") return null
+        val keys = v.split('+').map { t3Button(it) ?: return null }
+        return keys.toIntArray().takeIf { it.isNotEmpty() }
+    }
+
+    private fun readThread3d(file: String): Map<Hotkeys.Act, IntArray>? {
+        val v = keyValues(lines(file, "^(pad_(save|load|ff|menu)|ff_button)=") ?: return null)
+        val m = HashMap<Hotkeys.Act, IntArray>()
+        t3Keys.forEach { (act, key) -> t3Combo(v[key])?.let { m[act] = it } }
+        // fast forward on a button of its own when no combination is set
+        if (Hotkeys.Act.FAST !in m) t3Combo(v["ff_button"])?.let { m[Hotkeys.Act.FAST] = it }
+        return m
     }
 
     /** The settings lines matching [pattern], joined into one line (the firmware's root returns the first line only). */
