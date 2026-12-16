@@ -29,7 +29,7 @@ object Apps {
         "org.dolphinemu" to "GameCube / Wii", "info.cemu" to "Wii U", "org.mupen64plusae" to "Nintendo 64", "com.joeysretro.joey64" to "Nintendo 64",
         "me.magnum.melond" to "Nintendo DS", "com.dsemu.drastic" to "Nintendo DS", "org.citra" to "Nintendo 3DS",
         "io.github.lime3ds" to "Nintendo 3DS", "org.azahar_emu" to "Nintendo 3DS", "io.github.borked3ds" to "Nintendo 3DS",
-        "io.github.mandarine3ds" to "Nintendo 3DS", "org.yuzu" to "Switch", "dev.eden" to "Switch", "dev.legacy.eden" to "Switch",
+        "io.github.mandarine3ds" to "Nintendo 3DS", "org.thread3d" to "Nintendo 3DS", "org.yuzu" to "Switch", "dev.eden" to "Switch", "dev.legacy.eden" to "Switch",
         "org.sudachi" to "Switch", "skyline.emu" to "Switch", "io.recompiled.redream" to "Dreamcast", "com.flycast" to "Dreamcast",
         "it.dbtecno.pizzaboy" to "Game Boy", "com.retroarch" to "RetroArch",
         // from the Obtainium Emulation Pack (RJNY)
@@ -46,7 +46,7 @@ object Apps {
     private val emulatorPackages = listOf(
         "org.dolphinemu", "org.ppsspp", "xyz.aethersx2", "xyz.nethersx2", "com.github.stenzek.duckstation",
         "me.magnum.melond", "com.dsemu.drastic", "org.citra", "io.github.lime3ds", "org.azahar_emu",
-        "io.github.borked3ds", "org.yuzu", "dev.eden", "dev.legacy.eden", "org.sudachi", "io.github.mandarine3ds",
+        "io.github.borked3ds", "org.thread3d", "org.yuzu", "dev.eden", "dev.legacy.eden", "org.sudachi", "io.github.mandarine3ds",
         "org.mupen64plusae", "com.joeysretro.joey64", "io.recompiled.redream", "com.flycast", "com.explusalpha", "com.fms.",
         "skyline.emu", "org.vita3k", "info.cemu", "com.swordfish.lemuroid", "org.scummvm", "com.winlator",
         "app.gamenative", "com.github.stenzek.aethersx2", "net.rpcs3", "ru.vita3k", "org.mozilla.dosbox",
@@ -76,7 +76,7 @@ object Apps {
 
     fun isFrontend(pkg: String?) = pkg != null && frontends.any { pkg.startsWith(it) }
 
-    private val emulatorNames = Regex("(?i)azahar|citra|lime3ds|borked3ds|mandarine3ds|melond|drastic|ppsspp|duckstation|aethersx2|nethersx2|armsx2|flycast|mupen64|joey64|vita3k|winlator")
+    private val emulatorNames = Regex("(?i)azahar|citra|lime3ds|borked3ds|mandarine3ds|melond|drastic|ppsspp|duckstation|aethersx2|nethersx2|armsx2|flycast|mupen64|joey64|thread3d|vita3k|winlator")
 
     fun typeOf(pkg: String?): AppType = when {
         pkg == null -> AppType.APP

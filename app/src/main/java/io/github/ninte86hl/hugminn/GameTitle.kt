@@ -222,7 +222,7 @@ object GameTitle {
     /** The last open-files look reached the app (it runs and its files could be listed). */
     @Volatile private var openChecked = false
     private val learnedOpen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-    private val keepsOpen = listOf("org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds",
+    private val keepsOpen = listOf("org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "org.thread3d",
         "org.dolphinemu", "com.github.stenzek.duckstation", "com.armsx2", "dev.eden", "org.yuzu", "org.sudachi", "org.ppsspp")
 
     /** Emulators that keep the running game's file open: none open means no game (still in their menus). */

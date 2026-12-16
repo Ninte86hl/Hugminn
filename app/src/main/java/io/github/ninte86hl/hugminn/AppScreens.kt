@@ -9,9 +9,9 @@ import android.content.Context
  */
 object AppScreens {
     /** DS/3DS emulators: they draw on both screens themselves. */
-    private val presetPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo")
+    private val presetPrefixes = listOf("me.magnum.melond", "org.azahar_emu", "org.citra", "io.github.lime3ds", "io.github.borked3ds", "io.github.mandarine3ds", "com.dsemu.drastic", "dev.igawa6.edenduo", "org.thread3d")
     // forks under other package names too (io.github.rfandango.azahar …): by the emulator's name in the package
-    private val presetNames = Regex("(?i)melon|azahar|citra|lime3ds|borked3ds|mandarine|drastic|edenduo")
+    private val presetNames = Regex("(?i)melon|azahar|citra|lime3ds|borked3ds|mandarine|drastic|edenduo|thread3d")
 
     /** Uses both screens unless the user says otherwise (the DS/3DS emulators). */
     fun preset(pkg: String): Boolean = presetPrefixes.any { pkg.startsWith(it) } || presetNames.containsMatchIn(pkg)
