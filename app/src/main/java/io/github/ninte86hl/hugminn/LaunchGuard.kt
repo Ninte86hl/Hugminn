@@ -625,7 +625,8 @@ object LaunchGuard {
         if (view != null) return
         val newGame = title ?: GameTitle.fromPath(rom) ?: rom.substringAfterLast('/').substringBeforeLast('.')
         // in a game: its game screen exists (asked Android – the window events can miss it on the lower screen)
-        val inGame = Root.execLong("dumpsys activity activities | grep -cE ${Root.quote("$pkg/[^ ]*${if (pkg.contains("joey64")) "(MainActivity|GameStart)" else "(EmulationActivity|EmulatorActivity|game[.]GameActivity)"}")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
+        // Thread3D shows menu and game in the same screen: its open game file tells
+        val inGame = if (pkg.startsWith("org.thread3d")) runCatching { GameTitle.current(pkg) }.getOrNull() != null else Root.execLong("dumpsys activity activities | grep -cE ${Root.quote("$pkg/[^ ]*${if (pkg.contains("joey64")) "(MainActivity|GameStart)" else "(EmulationActivity|EmulatorActivity|game[.]GameActivity)"}")}", 3_000)?.trim()?.lines()?.lastOrNull()?.toIntOrNull()?.let { it > 0 }
             ?: (CocoonArt.inMenu(svc, pkg) == false)
         // the running game: from the emulator's open files (it may have been started in the emulator itself, not via Cocoon)
         val now = if (inGame) runCatching { GameTitle.current(pkg) }.getOrNull() else null

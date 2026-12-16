@@ -455,6 +455,8 @@ object CocoonArt {
             Glyphs.note("companion: $pkg jetzt auf #$gameDisplay, Companion auf #$target")
         }
         if (!menu && dualCapable(svc, pkg) && usesBothNow(svc, pkg, gameDisplay)) { trace("nichts: $pkg nutzt beide Bildschirme"); return hide() }
+        // the emulator draws on the other screen itself (its own window there, e.g. Thread3D's lower 3DS screen): leave it free
+        if (drawsOn(svc, pkg, target)) { trace("nichts: $pkg zeichnet selbst auf #$target"); return hide() }
         // just went from the menu into a game: find out which one first (keep what is shown meanwhile)
         if (starting) needsFresh.remove(pkg)
         if (!menu && pkg in needsFresh) {
@@ -1488,7 +1490,8 @@ object CocoonArt {
 
     /** true: the emulator shows its own menus; false: a game; null: unknown (its screen names tell nothing). */
     // ARMSX1/2/3 show menu and game in the same screen ("Main"): its name tells nothing there (the open game file does)
-    fun inMenu(svc: HugminnService, pkg: String): Boolean? = if (pkg.contains("armsx")) null else svc.activityOf[pkg]?.let { kindOf(it) }
+    // Thread3D likewise (MainActivity for both)
+    fun inMenu(svc: HugminnService, pkg: String): Boolean? = if (pkg.contains("armsx") || pkg.startsWith("org.thread3d")) null else svc.activityOf[pkg]?.let { kindOf(it) }
 
     /** true: a menu screen, false: a game screen, null: the name tells nothing. */
     fun kindOf(cls: String): Boolean? {
@@ -1534,6 +1537,14 @@ object CocoonArt {
      */
     @Suppress("UNUSED_PARAMETER")
     private fun usesBothNow(svc: HugminnService, pkg: String, gameDisplay: Int) = true
+
+    /** [pkg] has a window of its own on [display] (not Hugminn's overlays). */
+    private fun drawsOn(svc: HugminnService, pkg: String, display: Int): Boolean = runCatching {
+        svc.windowsOnAllDisplays.get(display)?.any { w ->
+            w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
+                w.root?.let { r -> (r.packageName?.toString() == pkg).also { runCatching { r.recycle() } } } == true
+        } == true
+    }.getOrDefault(false)
 
     /** The screen each game was last seen on (it can be moved to the other one). */
     private val seenOn = HashMap<String, Int>()
