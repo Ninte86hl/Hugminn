@@ -134,6 +134,8 @@ object ShortcutFeedback {
             if (DolphinMenu.isEden(pkg)) { add(Hotkeys.Act.PAUSE); add(Hotkeys.Act.MENU) }
             // Azahar: no menu shortcut of its own – its side menu opens and closes with Back
             if (pkg.startsWith("org.azahar_emu")) add(Hotkeys.Act.MENU)
+            // Thread3D likewise, unless a menu shortcut is set there
+            if (pkg.startsWith("org.thread3d") && Hotkeys.comboOf(svc, pkg, Hotkeys.Act.MENU).isEmpty()) add(Hotkeys.Act.MENU)
             // no pause of their own: through their menu, hidden under a still picture
             if (MenuPause.isFor(pkg)) add(Hotkeys.Act.PAUSE)
         }
@@ -145,7 +147,7 @@ object ShortcutFeedback {
         else if (a == Hotkeys.Act.PAUSE && MenuPause.isFor(pkg)) MenuPause.toggle(svc, pkg)
         else if (DolphinMenu.isDolphin(pkg) && a != Hotkeys.Act.FPS) DolphinMenu.run(svc, pkg, a, e, still = true, done = { act(svc, pkg, a) }) {}
         // Eden's side menu opens and closes with Back
-        else if ((DolphinMenu.isEden(pkg) || pkg.startsWith("org.azahar_emu")) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        else if ((DolphinMenu.isEden(pkg) || pkg.startsWith("org.azahar_emu") || pkg.startsWith("org.thread3d")) && a == Hotkeys.Act.MENU) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         // the notice at once (the menu work behind the picture takes a moment)
         else if (DolphinMenu.isEden(pkg) && a != Hotkeys.Act.FPS) { act(svc, pkg, a); DolphinMenu.run(svc, pkg, a, e, still = true, done = {}) {} }
         else act(svc, pkg, a, force = true)

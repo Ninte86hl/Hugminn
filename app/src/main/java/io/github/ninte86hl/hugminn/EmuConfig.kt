@@ -192,7 +192,8 @@ object EmuConfig {
     }
 
     /**
-     * Thread3D (from the Cocoon team, 16.12.): settings.txt in its Android/data folder, "pad_save=select+r",
+     * Thread3D (from the Cocoon team, 16.12.): settings.txt in its Android/data folder, "pad_save=button_select&button_r1"
+     * (older: "select+r"),
      * "pad_ff=select+zr", "none" when unset; ff_button: one button for fast forward on its own.
      */
     private val t3Keys = linkedMapOf(
@@ -215,7 +216,8 @@ object EmuConfig {
 
     private fun t3Combo(v: String?): IntArray? {
         if (v == null || v.isBlank() || v == "none") return null
-        val keys = v.split('+').map { t3Button(it) ?: return null }
+        // older versions "select+zr", newer "button_select&button_r2"
+        val keys = v.split('+', '&').map { t3Button(it) ?: return null }
         return keys.toIntArray().takeIf { it.isNotEmpty() }
     }
 
