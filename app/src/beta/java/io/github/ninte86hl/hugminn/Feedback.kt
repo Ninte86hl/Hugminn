@@ -360,9 +360,9 @@ object Feedback {
         if (runCatching { svc.packageManager.getPackageInfo("org.thread3d.app", 0) }.isSuccess) runCatching {
             val dirs = "/data/data/org.thread3d.app/shared_prefs /data/data/org.thread3d.app/files /data/data/org.thread3d.app/databases /sdcard/Android/data/org.thread3d.app"
             appendLine(); appendLine("Thread3D-Dateien:")
-            // its settings live in one file (shared_prefs/thread3d.xml): shown whole, the icon cache left out
+            // its settings live in settings.txt (and per game in games/<id>.txt): shown whole, the icon cache left out
             appendLine(Root.execLong("find $dirs -maxdepth 4 -type f -size -400k 2>/dev/null | grep -v /cache/icons/ | head -40; " +
-                "for f in /data/data/org.thread3d.app/shared_prefs/*.xml; do echo \"### \$f\"; head -c 24000 \"\$f\"; echo; done", 10_000) ?: "(keine Antwort)")
+                "for f in /sdcard/Android/data/org.thread3d.app/files/settings.txt \$(ls /sdcard/Android/data/org.thread3d.app/files/games/*.txt 2>/dev/null | head -1); do echo \"### \$f\"; head -c 24000 \"\$f\"; echo; done", 10_000) ?: "(keine Antwort)")
         }
         if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()); appendLine(cocoonRows(svc)) }
         appendLine(); appendLine("Musik: Listener ${Media.listenerInfo} · spielt=${Media.playing} · app=${Media.app} · titel=${Media.title} · cover=${Media.art != null}"); if (Media.diag.isNotEmpty()) appendLine(Media.diag)
