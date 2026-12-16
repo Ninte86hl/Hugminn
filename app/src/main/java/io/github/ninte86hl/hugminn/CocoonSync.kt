@@ -848,6 +848,8 @@ object CocoonArt {
         var dirty = false
         var redrawLater: () -> Unit = {}
         var editingNow: () -> Boolean = { false }
+        // the settings (and the picker) take the whole screen below the header: the symbols step aside meanwhile
+        var barHidden: (Boolean) -> Unit = {}
         fun showSheet(which: String, fill: () -> Unit) {
             svc.ui.post { remark?.invoke() }
             // the game pauses while the settings (or the picker) are open
@@ -861,12 +863,13 @@ object CocoonArt {
             }
             infoBox.removeAllViews(); keys.removeAllViews()
             info.visibility = View.GONE; keys.visibility = View.GONE; panelCard.visibility = View.GONE; body.visibility = View.VISIBLE
+            barHidden(false)
             if (open == which) { open = ""; return }
             open = which; fill()
             when (which) {
                 "info" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
                 "keys" -> { info.scrollTo(0, 0); info.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
-                "set", "pick" -> { panelCard.visibility = View.VISIBLE; body.visibility = View.INVISIBLE }
+                "set", "pick" -> { panelCard.visibility = View.VISIBLE; body.visibility = View.INVISIBLE; barHidden(true) }
             }
         }
         fun row(k: String, v: String) = android.widget.LinearLayout(svc).apply {
@@ -1184,6 +1187,10 @@ object CocoonArt {
         }
         // the same size as the game info and the buttons
         root.addView(panelCard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(svc.dp(14), svc.dp(54), svc.dp(14), barSpace) })
+        barHidden = { h ->
+            bar.visibility = if (h) View.GONE else View.VISIBLE
+            (panelCard.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { it.bottomMargin = if (h) svc.dp(14) else barSpace; panelCard.layoutParams = it }
+        }
         // the shade on top of everything, falls after the chosen time
         val sh = View(svc).apply { setBackgroundColor(0xFF000000.toInt()); alpha = 0f }
         root.addView(sh, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
