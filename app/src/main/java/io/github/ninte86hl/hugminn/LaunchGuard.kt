@@ -682,7 +682,14 @@ object LaunchGuard {
             svc.ui.post { runCatching { CocoonArt.launching(svc, pkg) } }
             // the change screen goes once the emulator is in front (at most 5 s)
             val sec = Displays.second(svc)
-            for (i in 0 until 50) { Thread.sleep(100); if (listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).any { svc.topAppOn(it) == pkg }) break }
+            // (the window list can miss an emulator under the change screen – Thread3D took the whole 5 s: Android's own
+            // "resumed" answer counts as well)
+            for (i in 0 until 50) {
+                Thread.sleep(100)
+                if (listOfNotNull(android.view.Display.DEFAULT_DISPLAY, sec?.id).any { svc.topAppOn(it) == pkg }) break
+                if (i % 3 == 2 && Root.exec("dumpsys activity activities | grep -m1 topResumedActivity", 2_000)?.contains("$pkg/") == true) { Thread.sleep(250); break }
+            }
+            Glyphs.note("brücke: $pkg vorne – Wechselbild weg")
             svc.ui.post { hideChange(); hide() }
         } else svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
         svc.ui.post { hideChange(); hide() }
