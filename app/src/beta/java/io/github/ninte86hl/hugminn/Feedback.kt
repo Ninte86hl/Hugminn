@@ -356,6 +356,13 @@ object Feedback {
         runCatching { svc.own.diag + svc.own.removeDiag }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Eigener Switcher:"); appendLine(it) }
         EmuConfig.report().takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Emulator-Kürzel (letzte Übernahmen):"); appendLine(it) }
         appendLine(); appendLine("Root-Helfer: ${RootHelper.note}"); appendLine("Spieltitel: ${GameTitle.titles}"); if (GameTitle.diag.isNotEmpty()) appendLine(GameTitle.diag)
+        // Thread3D's own shortcuts (16.12.): where and how it keeps them – its files, and those that name shortcuts
+        if (runCatching { svc.packageManager.getPackageInfo("org.thread3d.app", 0) }.isSuccess) runCatching {
+            val dirs = "/data/data/org.thread3d.app/shared_prefs /data/data/org.thread3d.app/files /data/data/org.thread3d.app/databases /sdcard/Android/data/org.thread3d.app"
+            appendLine(); appendLine("Thread3D-Dateien:")
+            appendLine(Root.execLong("find $dirs -maxdepth 4 -type f -size -400k 2>/dev/null | head -60; " +
+                "for f in $(grep -ril -e hotkey -e shortcut -e combo -e kuerzel $dirs 2>/dev/null | head -6); do echo \"### \$f\"; head -c 8000 \"\$f\"; echo; done", 10_000) ?: "(keine Antwort)")
+        }
         if (Apps.labels(svc).values.any { it.contains("cocoon") }) runCatching { appendLine(); appendLine(cocoon()); appendLine(cocoonRows(svc)) }
         appendLine(); appendLine("Musik: Listener ${Media.listenerInfo} · spielt=${Media.playing} · app=${Media.app} · titel=${Media.title} · cover=${Media.art != null}"); if (Media.diag.isNotEmpty()) appendLine(Media.diag)
         if (FrameRate.diag.isNotEmpty()) { appendLine(); appendLine("FPS (${svc.foregroundPkg}):"); appendLine(FrameRate.diag) }
