@@ -118,12 +118,17 @@ object Device {
     private val bottomBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var bottomCheck: Thread? = null
     /**
-     * The lower screen's brightness in % as it is now: Retroid's/AYN's own value when the device keeps one
-     * (it changes with their Control Center too, down to 0), else Hugminn's.
+     * The lower screen's brightness in % as it is now, read off the panel itself: Retroid's slider for the lower
+     * screen writes the panel straight, without its setting (Michel's log 17.12.: panel at the lowest step,
+     * dual_screen_brightness_level still 100). Retroid's lowest step (1 % of the range) counts as 0 %.
      */
-    fun bottomPct(ctx: Context): Int =
-        (if (isDuo || isThor) sys(ctx, "dual_screen_brightness_level")?.trim()?.toIntOrNull()?.takeIf { it in 0..100 } else null)
+    fun bottomPct(ctx: Context): Int {
+        val raw = bottomBrightnessNow()
+        val max = bottomRaw(100)
+        if (raw >= 0 && max > 0) return if (raw <= (max / 100).coerceAtLeast(1)) 0 else Math.round(raw * 100f / max).coerceIn(0, 100)
+        return (if (isDuo || isThor) sys(ctx, "dual_screen_brightness_level")?.trim()?.toIntOrNull()?.takeIf { it in 0..100 } else null)
             ?: (ctx as? HugminnService ?: HugminnService.instance)?.prefs?.bottomBrightness ?: 50
+    }
     /** The lower screen's value Hugminn wrote last (to tell it from a change by Retroid's Control Center). */
     @Volatile var lastOwnDual = -1
     /**
