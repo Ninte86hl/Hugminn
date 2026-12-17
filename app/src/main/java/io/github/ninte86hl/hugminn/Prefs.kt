@@ -259,6 +259,10 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putBoolean("companionLightOff", v).apply()
 
     /** The companion's six places ("|" between them, "" = empty); null until first set (then made from the earlier settings). */
+    /** Game switcher (console style): the selected game's hero picture behind the cards; off = the style's background. */
+    var switcherHero: Boolean
+        get() = p.getBoolean("switcherHero", false)
+        set(v) = p.edit().putBoolean("switcherHero", v).apply()
     var companionSlots: String?
         get() = p.getString("companionSlots", null)
         set(v) = p.edit().putString("companionSlots", v).apply()

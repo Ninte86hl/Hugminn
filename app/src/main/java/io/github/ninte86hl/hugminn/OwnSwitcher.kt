@@ -1017,6 +1017,9 @@ class OwnSwitcher(private val svc: HugminnService) {
     /** Console style: the background follows the selected game (crossfade). */
     private fun applyHero() {
         val hv = heroView ?: return
+        // the style's own background instead of the game's picture: calmer behind the cards (Michel 17.12.)
+        if (!svc.prefs.switcherHero) { hv.visibility = View.GONE; heroFor = null; return }
+        hv.visibility = View.VISIBLE
         val pkg = apps.getOrNull(sel)?.pkg
         val b = pkg?.takeIf { Apps.typeOf(it) != AppType.APP }?.let { p -> CocoonArt.artFor(svc, p, "hero") { if (isOpen) applyHero() } }
         val key = if (b != null) "$pkg" else null

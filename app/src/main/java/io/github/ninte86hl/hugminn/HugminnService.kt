@@ -620,7 +620,7 @@ class HugminnService : AccessibilityService() {
                     if (windowPkg == fg && onTopScreen(fg)) Snapshots.capture(this, fg)
                 }
                 if (!overlayOpen) Displays.second(this)?.let { topAppOn(android.view.Display.DEFAULT_DISPLAY); topAppOn(it.id) }
-                Glyphs.note("home down · scan=${e.scanCode} · wartet auf zweiten=$pendingSingle · zweimal=${p.double} lange=${p.long} (${p.doubleMs} ms)")
+                Glyphs.note("home down · Verzögerung ${android.os.SystemClock.uptimeMillis() - e.eventTime} ms · ${e.device?.name} · layout=${if (Glyphs.nintendoLayout()) "retro" else "modern"} · scan=${e.scanCode} · wartet auf zweiten=$pendingSingle · zweimal=${p.double} lange=${p.long} (${p.doubleMs} ms)")
                 // Pocket Duo: its controller tells single and double apart itself – a single press arrives as
                 // Home (scan code 102) right away, a double press as one short tap of F24 (scan code 194)
                 if (duoPad(e) && e.scanCode == DUO_DOUBLE && p.double == Action.RETROID && !overlayOpen) {
@@ -737,10 +737,17 @@ class HugminnService : AccessibilityService() {
         if (CocoonArt.dismissed) { Glyphs.note("zurück lang → Begleiter wieder da"); CocoonArt.undismiss(this) } else perform(prefs.backLong)
     }
 
+    private var backDownAt = 0L
+
     private fun onBackKey(e: KeyEvent): Boolean {
         when (e.action) {
-            KeyEvent.ACTION_DOWN -> if (e.repeatCount == 0) { backHeld = false; ui.postDelayed(backLongPress, prefs.longMs.toLong()) }
+            KeyEvent.ACTION_DOWN -> if (e.repeatCount == 0) {
+                backHeld = false; backDownAt = android.os.SystemClock.uptimeMillis()
+                Glyphs.note("zurück down · ${e.device?.name} · layout=${if (Glyphs.nintendoLayout()) "retro" else "modern"} · scan=${e.scanCode} · Verzögerung ${backDownAt - e.eventTime} ms")
+                ui.postDelayed(backLongPress, prefs.longMs.toLong())
+            }
             KeyEvent.ACTION_UP -> {
+                Glyphs.note("zurück up nach ${android.os.SystemClock.uptimeMillis() - backDownAt} ms · Verzögerung ${android.os.SystemClock.uptimeMillis() - e.eventTime} ms")
                 ui.removeCallbacks(backLongPress)
                 if (!backHeld) performGlobalAction(GLOBAL_ACTION_BACK)
                 backHeld = false
