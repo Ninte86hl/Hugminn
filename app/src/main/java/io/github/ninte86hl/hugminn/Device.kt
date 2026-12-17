@@ -74,28 +74,48 @@ object Device {
     fun bottomVolume(ctx: Context) = sys(ctx, "secondary_screen_volume_level")?.trim()?.toIntOrNull() ?: 7
     fun setBottomVolume(v: Int) = Root.run("settings put system secondary_screen_volume_level ${v.coerceIn(0, 15)}")
 
-    /** Lower screen's backlight in % (straight on the panel, as the system offers no setting for it). */
+    /**
+     * Lower screen's backlight in % (straight on the panel). Fast for sliders: only the newest value is written
+     * (one write at a time, values that came in meanwhile are skipped); Retroid's/AYN's own setting and the
+     * firmware check follow once the value rests.
+     */
     fun setBottomBrightness(pct: Int) {
-        val p = pct.coerceIn(3, 100)
-        // Thor: AYN keeps its own value for the lower screen (0..100); it follows, so AYN does not set it back
-        // Duo: Retroid's own Control Center keeps it there too (Michel's log 17.12.) – both stay in step
-        if (isThor || isDuo) { lastOwnDual = p; Root.run("settings put system dual_screen_brightness_level $p") }
-        Root.run("b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $p / 100 )) > \$b/brightness")
-        // the firmware may put its own value back (Duo keeps dual_screen_brightness_level too): check once, then hold it
+        val p = pct.coerceIn(1, 100)
+        bottomWant = p
+        if (bottomBusy.compareAndSet(false, true)) Root.pool.execute {
+            try {
+                while (true) {
+                    val v = bottomWant
+                    val raw = bottomRaw(v)
+                    Root.exec(if (raw > 0) "echo $raw > /sys/class/backlight/panel1-backlight/brightness"
+                        else "b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $v / 100 )) > \$b/brightness")
+                    bottomDone = v
+                    if (bottomWant == v) break
+                }
+            } finally { bottomBusy.set(false) }
+            // a value that came in just as the writer stopped
+            if (bottomWant != bottomDone) setBottomBrightness(bottomWant)
+        }
+        // once it rests: the device's own setting (Thor: AYN, Duo: Retroid's Control Center) and a check that it stays
         bottomCheck?.interrupt()
         bottomCheck = Thread {
             try {
-                Thread.sleep(1500)
+                Thread.sleep(500)
+                if (isThor || isDuo) { lastOwnDual = p; Root.exec("settings put system dual_screen_brightness_level $p") }
+                Thread.sleep(1000)
                 val now = bottomBrightnessNow()
                 val want = bottomRaw(p)
                 if (now >= 0 && want >= 0 && now != want) {
                     val fw = app?.let { sys(it, "dual_screen_brightness_level") }
                     Glyphs.note("helligkeit unten: Firmware hat $want → $now gestellt (dual_screen_brightness_level=$fw) – wieder $p %")
-                    Root.exec("b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $p / 100 )) > \$b/brightness")
+                    Root.exec("echo $want > /sys/class/backlight/panel1-backlight/brightness")
                 }
             } catch (_: InterruptedException) {}
         }.apply { isDaemon = true; start() }
     }
+    @Volatile private var bottomWant = 50
+    @Volatile private var bottomDone = -1
+    private val bottomBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var bottomCheck: Thread? = null
     /** The lower screen's value Hugminn wrote last (to tell it from a change by Retroid's Control Center). */
     @Volatile var lastOwnDual = -1
@@ -111,7 +131,7 @@ object Device {
     /** [pct] % as the lower panel's raw value. */
     fun bottomRaw(pct: Int): Int {
         if (bottomMax < 0) bottomMax = Root.exec("cat /sys/class/backlight/panel1-backlight/max_brightness")?.trim()?.toIntOrNull() ?: -1
-        return if (bottomMax < 0) -1 else bottomMax * pct.coerceIn(3, 100) / 100
+        return if (bottomMax < 0) -1 else (bottomMax * pct.coerceIn(0, 100) / 100).coerceAtLeast(1)
     }
 
     /**

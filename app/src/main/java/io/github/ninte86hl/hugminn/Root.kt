@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  * The service only accepts short commands, so Hugminn sends one small command per call.
  */
 object Root {
-    private val pool = Executors.newCachedThreadPool()
+    val pool = Executors.newCachedThreadPool()
 
     private fun binder(): IBinder? = try {
         val sm = Class.forName("android.os.ServiceManager")

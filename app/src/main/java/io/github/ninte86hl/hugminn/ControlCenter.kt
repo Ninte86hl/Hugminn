@@ -761,9 +761,9 @@ class ControlCenter(private val svc: HugminnService) {
 
     /** After a screen was set on its own: the lower one's difference to the top panel's real level (kept when both follow). */
     private val offsetRun = Runnable {
-        Thread { Device.topPanelPct()?.let { top -> svc.prefs.bottomOffset = svc.prefs.bottomBrightness - top } }.start()
+        svc.prefs.bottomOffset = svc.prefs.bottomBrightness - DuoFollow.pctOf(Device.brightness(svc))
     }
-    private fun offsetSoon() { svc.ui.removeCallbacks(offsetRun); svc.ui.postDelayed(offsetRun, 700) }
+    private fun offsetSoon() { svc.ui.removeCallbacks(offsetRun); svc.ui.postDelayed(offsetRun, 100) }
 
     private fun live(f: (Metrics.Sample) -> Unit) {
         graphUpdates += GridUpdate(f)
@@ -1090,7 +1090,7 @@ class ControlCenter(private val svc: HugminnService) {
                 Device.setBrightness(svc, it)
                 // the lower screen follows and keeps its difference to the top one
                 // the normal slider runs both screens alike again (a difference only comes from the per-screen sliders)
-                if (both) { svc.prefs.bottomOffset = 0; DuoFollow.matchSoon(svc) }
+                if (both) { svc.prefs.bottomOffset = 0; DuoFollow.matchSoon(svc, it) }
             }
             else if (id == "volume" || id == "volumeAll") BigSlider(svc, pal, IconView.Kind.SPEAKER, tr("Lautstärke"), 100, mainVolumePct(), pixel, vertical) {
                 setMainVolumePct(it)

@@ -24,11 +24,12 @@ object DuoFollow {
         if (v == Device.lastOwnDual) return@Runnable
         Thread {
             val raw = Device.bottomBrightnessNow()
-            val top = Device.topPanelPct()
+            val top = pctOf(Device.brightness(s))
             Glyphs.note("duo: Retroid stellt unten $v ein · Panel unten roh $raw/${Device.bottomRaw(100)} · oben $top %")
-            if (v in 1..100) {
-                s.prefs.bottomBrightness = v
-                top?.let { s.prefs.bottomOffset = v - it }
+            if (v in 0..100) {
+                s.prefs.bottomBrightness = v.coerceAtLeast(1)
+                s.prefs.bottomOffset = v - top
+                lastSet = s.prefs.bottomBrightness
             }
         }.start()
     }
@@ -36,42 +37,35 @@ object DuoFollow {
     private var lastVol = -1
 
     private val applyBright = Runnable { val s = HugminnService.instance ?: return@Runnable; bright(s) }
-    @Volatile private var matching = false
     /** The top screen set on its own (Y: one slider per screen): the lower one stays put meanwhile. */
     @Volatile private var aloneUntil = 0L
     fun topAlone() { aloneUntil = android.os.SystemClock.uptimeMillis() + 1500 }
 
-    /** The lower screen to the top panel's real level (plus the difference set on the lower slider), once the top one has settled. */
-    fun matchSoon(svc: HugminnService) {
-        svc.ui.removeCallbacks(applyMatch); svc.ui.postDelayed(applyMatch, 600)
+    /**
+     * The lower screen with the top one, like Retroid's Control Center: the same position (top's setting in %,
+     * bottom's panel in %; full is full on both), plus the difference set on the lower slider. Right away.
+     */
+    fun matchSoon(svc: HugminnService, setting: Int = Device.brightness(svc)) {
+        val p = (pctOf(setting) + svc.prefs.bottomOffset).coerceIn(1, 100)
+        if (p == svc.prefs.bottomBrightness && p == lastSet) return
+        lastSet = p
+        svc.prefs.bottomBrightness = p
+        Device.setBottomBrightness(p)
     }
-    private val applyMatch = Runnable {
-        val s = HugminnService.instance ?: return@Runnable
-        if (matching) { matchSoon(s); return@Runnable }
-        matching = true
-        Thread {
-            try {
-                val top = Device.topPanelPct() ?: return@Thread
-                val p = (top + s.prefs.bottomOffset).coerceIn(3, 100)
-                if (p != s.prefs.bottomBrightness) {
-                    s.prefs.bottomBrightness = p
-                    Device.setBottomBrightness(p)
-                    Glyphs.note("duo: Helligkeit unten folgt → $p % (oben $top %, Unterschied ${s.prefs.bottomOffset})")
-                }
-            } finally { matching = false }
-        }.start()
-    }
+    private var lastSet = -1
+    fun pctOf(setting: Int) = Math.round(setting.coerceIn(0, 255) * 100 / 255f)
+
     private val applyVol = Runnable { val s = HugminnService.instance ?: return@Runnable; volume(s) }
 
     fun start(svc: HugminnService) {
         if (!Device.dualFeatures || observer != null) return
-        // the old difference was counted against the setting, not the panel: start alike once
-        if (!svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("bottomOffsetPanel", false)) { svc.prefs.bottomOffset = 0; svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).edit().putBoolean("bottomOffsetPanel", true).apply() }
+        // start alike once (older differences were counted otherwise)
+        if (!svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("bottomOffsetRetroid", false)) { svc.prefs.bottomOffset = 0; svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).edit().putBoolean("bottomOffsetRetroid", true).apply() }
         lastBright = Device.brightness(svc)
         lastVol = (svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamVolume(AudioManager.STREAM_MUSIC)
         observer = object : ContentObserver(svc.ui) {
             override fun onChange(selfChange: Boolean) {
-                svc.ui.removeCallbacks(applyBright); svc.ui.postDelayed(applyBright, 250)
+                svc.ui.removeCallbacks(applyBright); svc.ui.postDelayed(applyBright, 30)
             }
         }.also { svc.contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, it) }
         // Retroid's own Control Center sets the lower screen here: Hugminn takes it over instead of fighting it
