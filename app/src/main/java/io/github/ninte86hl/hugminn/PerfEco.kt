@@ -21,6 +21,9 @@ object PerfEco {
     @Volatile var active = false
         private set
     @Volatile private var holder: Thread? = null
+    /** One cap/free at a time, and a cap only while still on (a quick switch away mustn't be capped afterwards). */
+    private val lock = Any()
+    private fun cap(): String? = synchronized(lock) { if (!active) null else Root.execLong(script(true), 8_000) }
 
     fun wanted(ctx: Context) = ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getBoolean("perfEco", false)
     private fun remember(ctx: Context, on: Boolean) =
@@ -61,8 +64,10 @@ object PerfEco {
             runCatching {
                 // Normal underneath – the fan kept as it is (the firmware switches it to Smart with every profile)
                 if (Device.sys(app, Device.perfKey) != "0") { Device.applyPerf("0") {}; Thread.sleep(300) }
-                val out = Root.execLong(script(true), 8_000)?.trim()?.lines()?.joinToString(" · ")
+                if (!active) return@runCatching
+                val out = cap()?.trim()?.lines()?.joinToString(" · ")
                 Glyphs.note("leistung: Energiesparen an · $out")
+                HugminnService.instance?.let { s -> s.ui.post { runCatching { s.controlCenter.refreshFromOutside() } } }
             }
             hold(app)
         }.start()
@@ -74,7 +79,7 @@ object PerfEco {
         if (!active) return
         active = false
         holder?.interrupt(); holder = null
-        runCatching { Root.execLong(script(false), 8_000) }
+        synchronized(lock) { runCatching { Root.execLong(script(false), 8_000) } }
         Glyphs.note("leistung: Energiesparen aus – Takte wieder frei")
     }
 
@@ -86,8 +91,9 @@ object PerfEco {
                     Thread.sleep(5_000)
                     if (!active) break
                     // Retroid's profile back on Normal, the caps back on (quiet when nothing moved)
+                    if (!active) break
                     if (Device.sys(app, Device.perfKey) != "0") Device.applyPerf("0") {}
-                    Root.execLong(script(true), 8_000)
+                    cap()
                 }
             } catch (_: InterruptedException) {}
         }.apply { isDaemon = true; name = "hugminn-eco"; start() }

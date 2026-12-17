@@ -148,3 +148,5 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - Emulator einfrieren (SIGSTOP) statt Pause beim Öffnen der App-Liste: getestet 13.12. (test.719), verworfen – Hugminns Bedienungshilfe-Abfragen an die eingefrorene App hängen (Hugminn „reagiert nicht“, wurde neu gestartet, Liste ohne Eingaben), Dolphins Ton kam nach dem Auftauen nicht zurück. Code bleibt aus (AppDrawer.FREEZE). Unter Linux (RetroDualStation) unproblematisch.
 - Laufende App auf den anderen Bildschirm verschieben: schon getestet, unzuverlässig und unsicher – nicht wieder vorschlagen
 - Spiel pausieren bei jedem Fokuswechsel (Duo): mit RetroArch nicht machbar (Fokus pro Bildschirm, virtuelle Tasten ignoriert)
+
+- test.820: CC-Hinweistexte (Lüfterkurve, WLAN/BT, Profile …) im gewählten Tastenstil. test.821: Leistungskachel – Balken gegen den Höchsttakt des Chips, „bis … GHz“ = echte Grenze des Profils, Energiesparen-Kappe kann nach schnellem Wechsel nicht mehr nachträglich greifen, CC aktualisiert nach automatischem Spielprofil – prüfen.

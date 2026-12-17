@@ -17,6 +17,10 @@ class Metrics(private val ctx: Context, private val foreground: () -> String? = 
         val frameTimesMs: List<Float> = emptyList(),
         /** Minutes until empty (on battery) or full (charging), -1 while unknown. */
         val batMinutes: Int = -1,
+        /** The highest clock the CPU may reach right now (the profile's or Energiesparen's limit), MHz; 0 unknown. */
+        val cpuCapMhz: Int = 0,
+        /** The chip's own top clock, MHz; 0 unknown. */
+        val cpuTopMhz: Int = 0,
     )
 
     private var lastFrames = -1L
@@ -35,6 +39,8 @@ class Metrics(private val ctx: Context, private val foreground: () -> String? = 
 
     private val cpuFreqFiles = File("/sys/devices/system/cpu/cpufreq").listFiles { f -> f.name.startsWith("policy") }
         ?.map { File(it, "scaling_cur_freq") } ?: emptyList()
+    private val cpuCapFiles = cpuFreqFiles.map { File(it.parentFile, "scaling_max_freq") }
+    private val cpuTopMhz by lazy { cpuFreqFiles.mapNotNull { read(File(it.parentFile, "cpuinfo_max_freq"))?.toIntOrNull() }.maxOrNull()?.div(1000) ?: 0 }
     private val gpuDir = File("/sys/class/kgsl/kgsl-3d0")
 
     // Thermal zones by kind; modem and charger sensors are ignored (the RP6 has no modem).
@@ -202,6 +208,8 @@ class Metrics(private val ctx: Context, private val foreground: () -> String? = 
             frame?.fps ?: -1,
             frame?.frameTimesMs ?: emptyList(),
             batMinutes,
+            cpuFreqFiles.indices.mapNotNull { i -> read(cpuCapFiles[i])?.toIntOrNull() }.maxOrNull()?.div(1000) ?: 0,
+            cpuTopMhz,
         )
     }
 

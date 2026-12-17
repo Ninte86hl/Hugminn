@@ -163,5 +163,7 @@ object AppProfiles {
             FanCurve.stop(restoreSmart = false)
             if (fan != Device.sys(svc, "fan_mode")) Device.setFan(fan) {}
         }
+        // an open Control Center shows the profile switched underneath it (not the one from before)
+        svc.ui.postDelayed({ runCatching { svc.controlCenter.refreshFromOutside() } }, 600)
     }
 }

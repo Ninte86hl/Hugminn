@@ -1330,8 +1330,12 @@ class ControlCenter(private val svc: HugminnService) {
         var topMhz = 1
         live { s ->
             if (perf) {
-                topMhz = maxOf(topMhz, s.cpuMhz)
+                // against the chip's top clock (not the highest seen so far: that made the bar jump after a switch)
+                topMhz = if (s.cpuTopMhz > 0) s.cpuTopMhz else maxOf(topMhz, s.cpuMhz)
                 metric.text = "%.2f GHz".format(s.cpuMhz / 1000f)
+                // the profile's limit, where it is below the top (Energiesparen, Normal)
+                if (s.cpuCapMhz in 1 until topMhz) metricLabel.text = t("CPU-Takt · bis %.2f GHz", "CPU clock · up to %.2f GHz").format(s.cpuCapMhz / 1000f)
+                else metricLabel.text = t("CPU-Takt", "CPU clock")
                 val f = s.cpuMhz.toFloat() / topMhz
                 bar.set(f, GaugeColors.of(pal, gp, f))
                 more.text = "CPU ${s.cpuPct.toInt()} % · GPU ${s.gpuPct.toInt()} % · ${s.gpuMhz} MHz"
@@ -1771,7 +1775,7 @@ class ControlCenter(private val svc: HugminnService) {
                 { _ -> (if (svc.prefs.overlayOn) t("Overlay an · ", "Overlay on · ") else "") + t("${Math.round(display?.refreshRate ?: 60f)} Hz Modus", "${Math.round(display?.refreshRate ?: 60f)} Hz mode") },
                 // like WLAN and Bluetooth (Michel 17.12.): A switches the overlay, north opens its menu
                 onA = { svc.prefs.overlayOn = !svc.prefs.overlayOn; svc.overlay.refresh(); refreshAll() })
-            "perf" -> InfoSpec(IconView.Kind.BOLT, tr("LEISTUNG"), { _ -> Device.perfLabel(svc) }, { s -> t("CPU bis %.2f GHz", "CPU up to %.2f GHz").format(s.cpuMhz / 1000f) },
+            "perf" -> InfoSpec(IconView.Kind.BOLT, tr("LEISTUNG"), { _ -> Device.perfLabel(svc) }, { s -> if (s.cpuCapMhz > 0) t("CPU bis %.2f GHz", "CPU up to %.2f GHz").format(s.cpuCapMhz / 1000f) else "CPU %.2f GHz".format(s.cpuMhz / 1000f) },
                 onA = { profileMenu(tr("Leistungsprofil"), Device.perfKey, Device.perfProfiles) { v -> Device.setPerf(v) { refreshAll() } } })
             "fan" -> InfoSpec(IconView.Kind.FAN, tr("LÜFTER"), { _ -> Device.fanLabel(svc) },
                 { _ -> if (FanCurve.isRunning()) t("${FanCurve.currentPct} % bei ${FanCurve.currentTemp.toInt()} °C", "${FanCurve.currentPct} % at ${FanCurve.currentTemp.toInt()} °C") else tr("Profil") },
