@@ -524,7 +524,7 @@ class ControlCenter(private val svc: HugminnService) {
         board.clipToPadding = false
         var pv: android.view.ViewParent? = body
         while (pv is ViewGroup) { pv.clipChildren = false; pv.clipToPadding = false; pv = pv.parent }
-        if (!editing && placed.isEmpty()) body.addView(text(tr("Leer – Y drücken und „Anordnen“ wählen"), 15f, pal.onSurfaceVariant).apply { gravity = Gravity.CENTER },
+        if (!editing && placed.isEmpty()) body.addView(text(Glyphs.letters(svc.prefs, tr("Leer – Y drücken und „Anordnen“ wählen")), 15f, pal.onSurfaceVariant).apply { gravity = Gravity.CENTER },
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         gearItem?.let { if (!editing) items += it }
         if (!editing) {
@@ -900,8 +900,8 @@ class ControlCenter(private val svc: HugminnService) {
             paintChips()
         }
         val rows = sliders.size + if (bright) 0 else 1
-        box.addView(text(if (bright) t("▲ ▼ Bildschirm · ◀ ▶ ändern · B zurück", "▲ ▼ screen · ◀ ▶ change · B back")
-            else t("▲ ▼ Zeile · ◀ ▶ ändern · B zurück", "▲ ▼ row · ◀ ▶ change · B back"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 10 * d, 0, 0) })
+        box.addView(text(if (bright) Glyphs.letters(svc.prefs, t("▲ ▼ Bildschirm · ◀ ▶ ändern · B zurück", "▲ ▼ screen · ◀ ▶ change · B back"))
+            else Glyphs.letters(svc.prefs, t("▲ ▼ Zeile · ◀ ▶ ändern · B zurück", "▲ ▼ row · ◀ ▶ change · B back")), 12f, pal.onSurfaceVariant).apply { setPadding(0, 10 * d, 0, 0) })
         var active = 0
         fun mark() {
             sliders.forEachIndexed { i, sl -> sl.alpha = if (i == active) 1f else 0.5f }
@@ -1374,7 +1374,7 @@ class ControlCenter(private val svc: HugminnService) {
             right.text = if (on) tr("An") else tr("Aus")
             right.setTextColor(if (on) tileOn() else pal.onSurfaceVariant)
             list.removeAllViews()
-            if (!on) list.addView(offNote(IconView.Kind.BLUETOOTH, t("Bluetooth ist aus · A schaltet ein", "Bluetooth is off · A turns it on")), lp(MATCH, MATCH))
+            if (!on) list.addView(offNote(IconView.Kind.BLUETOOTH, Glyphs.letters(svc.prefs, t("Bluetooth ist aus · A schaltet ein", "Bluetooth is off · A turns it on"))), lp(MATCH, MATCH))
             else {
                 val devs = Bt.paired(svc).sortedByDescending { Bt.isConnected(it) }
                 if (devs.isEmpty()) list.addView(text(tr("Noch keine"), 12f, pal.onSurfaceVariant))
@@ -1450,7 +1450,7 @@ class ControlCenter(private val svc: HugminnService) {
             right.text = if (on) tr("An") else tr("Aus")
             right.setTextColor(if (on) tileOn() else pal.onSurfaceVariant)
             list.removeAllViews()
-            if (!on) list.addView(offNote(IconView.Kind.WIFI, t("WLAN ist aus · A schaltet ein", "Wi-Fi is off · A turns it on")), lp(MATCH, MATCH))
+            if (!on) list.addView(offNote(IconView.Kind.WIFI, Glyphs.letters(svc.prefs, t("WLAN ist aus · A schaltet ein", "Wi-Fi is off · A turns it on"))), lp(MATCH, MATCH))
             else {
                 val shown = (nets ?: cur?.let { listOf(Wifi.Net(it, -50, "wpa2")) }.orEmpty()).sortedByDescending { it.ssid == cur }.take(maxRows)
                 if (shown.isEmpty()) list.addView(text(tr("Wird geladen …"), 12f, pal.onSurfaceVariant))
@@ -2173,7 +2173,7 @@ class ControlCenter(private val svc: HugminnService) {
                 // like Retroid's quick setting: the built-in controls off while an external controller is used;
                 // without one connected yet, they come back on by themselves if none arrives within 60 s
                 MenuEntry(t("Eingebaute Steuerung aus", "Built-in controls off"), checked = off,
-                    hint = if (off) t("A schaltet sie wieder ein", "A turns them back on") else if (pad) t("Für einen externen Controller", "For an external controller") else t("Controller innerhalb 30 s verbinden", "Connect a controller within 30 s"),
+                    hint = if (off) Glyphs.letters(svc.prefs, t("A schaltet sie wieder ein", "A turns them back on")) else if (pad) t("Für einen externen Controller", "For an external controller") else t("Controller innerhalb 30 s verbinden", "Connect a controller within 30 s"),
                     run = { Device.setBuiltin(svc, off) { svc.ui.post { refreshAll(); if (!off && !pad) svc.guardBuiltinOff() } } }),
             ))
         } else null
@@ -2280,7 +2280,7 @@ class ControlCenter(private val svc: HugminnService) {
                 grid.addView(row, lp(MATCH, 0, 1f))
             }
             if (shown.size <= 4) grid.addView(View(svc), lp(MATCH, 0, 1f))
-            if (shown.isEmpty()) grid.addView(text(tr("Keine Kacheln – mit Y auswählen"), 14f, pal.onSurfaceVariant).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
+            if (shown.isEmpty()) grid.addView(text(Glyphs.letters(svc.prefs, tr("Keine Kacheln – mit Y auswählen")), 14f, pal.onSurfaceVariant).apply { gravity = Gravity.CENTER }, lp(MATCH, WRAP))
         }
         dots?.let { dr ->
             dr.removeAllViews()
@@ -2544,8 +2544,8 @@ class ControlCenter(private val svc: HugminnService) {
         var limit = svc.prefs.fanHot
         val view = FanCurveView(svc, pal).apply { points = pts.toList(); selected = 4; this.limit = limit }
         box.addView(view, lp(600 * d, 250 * d))
-        box.addView(text(t("◀ ▶ Punkt oder Grenze · ▲ ▼ ändern · A aktivieren", "◀ ▶ point or limit · ▲ ▼ change · A activate"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 6 * d, 0, 0) })
-        box.addView(text(t("X Standard · Y Test · B zurück", "X default · Y test · B back"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 2 * d, 0, 0) })
+        box.addView(text(Glyphs.letters(svc.prefs, t("◀ ▶ Punkt oder Grenze · ▲ ▼ ändern · A aktivieren", "◀ ▶ point or limit · ▲ ▼ change · A activate")), 12f, pal.onSurfaceVariant).apply { setPadding(0, 6 * d, 0, 0) })
+        box.addView(text(Glyphs.letters(svc.prefs, t("X Standard · Y Test · B zurück", "X default · Y test · B back")), 12f, pal.onSurfaceVariant).apply { setPadding(0, 2 * d, 0, 0) })
         // below 40 °C the fan may stop altogether (Select switches it)
         val coolLine = text("", 12f, pal.onSurface, bold = true).apply { setPadding(0, 4 * d, 0, 0) }
         fun showCool() { coolLine.text = if (FanCurve.offWhenCool(svc)) t("Select · Unter 40 °C aus: an", "Select · Off below 40 °C: on") else t("Select · Unter 40 °C aus: aus", "Select · Off below 40 °C: off") }
@@ -2614,7 +2614,7 @@ class ControlCenter(private val svc: HugminnService) {
                     view.points = pts.toList()
                     view.limit = limit
                     if (FanCurve.isRunning()) { svc.prefs.fanCurve = pts.toList(); svc.prefs.fanHot = limit; FanCurve.hot = limit }
-                    Toast.makeText(svc, t("Standardkurve – A aktiviert sie", "Default curve – A activates it"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(svc, Glyphs.letters(svc.prefs, t("Standardkurve – A aktiviert sie", "Default curve – A activates it")), Toast.LENGTH_SHORT).show()
                     refreshInfo()
                 }
                 // test: the fan runs every point for a moment, the point shown as it plays
@@ -2625,7 +2625,7 @@ class ControlCenter(private val svc: HugminnService) {
                     }
                     FanCurve.test(pts.toList(), { i -> svc.ui.post {
                         view.selected = i
-                        info.text = t("Test · Punkt ${i + 1}/${pts.size}: ${FanCurve.temps[i]} °C → ${pts[i]} % · Y stoppt", "Test · point ${i + 1}/${pts.size}: ${FanCurve.temps[i]} °C → ${pts[i]} % · Y stops")
+                        info.text = Glyphs.letters(svc.prefs, t("Test · Punkt ${i + 1}/${pts.size}: ${FanCurve.temps[i]} °C → ${pts[i]} % · Y stoppt", "Test · point ${i + 1}/${pts.size}: ${FanCurve.temps[i]} °C → ${pts[i]} % · Y stops"))
                     } }) { svc.ui.post { refreshInfo() } }
                 }.start()
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> { FanCurve.stopTest(); closeMenu() }
@@ -2649,7 +2649,7 @@ class ControlCenter(private val svc: HugminnService) {
             entries += MenuEntry(
                 if (saved != null) t("Für $name gespeichert", "Saved for $name") else t("Für $name merken", "Remember for $name"),
                 checked = saved != null,
-                hint = if (saved != null) t("${table[saved] ?: saved} · A entfernt", "${table[saved] ?: saved} · A removes")
+                hint = if (saved != null) Glyphs.letters(svc.prefs, t("${table[saved] ?: saved} · A entfernt", "${table[saved] ?: saved} · A removes"))
                 else t("Startet $name immer mit „${table[now] ?: now}“", "$name always starts with “${table[now] ?: now}”"),
             ) {
                 AppProfiles.set(svc, app, kind, if (saved != null) null else now)
@@ -2663,7 +2663,7 @@ class ControlCenter(private val svc: HugminnService) {
                 entries += MenuEntry(
                     if (gSaved != null) t("Für $game gespeichert", "Saved for $game") else t("Für $game merken", "Remember for $game"),
                     checked = gSaved != null,
-                    hint = if (gSaved != null) t("${table[gSaved] ?: gSaved} · A entfernt", "${table[gSaved] ?: gSaved} · A removes")
+                    hint = if (gSaved != null) Glyphs.letters(svc.prefs, t("${table[gSaved] ?: gSaved} · A entfernt", "${table[gSaved] ?: gSaved} · A removes"))
                     else t("Nur dieses Spiel startet mit „${table[now] ?: now}“", "Only this game starts with “${table[now] ?: now}”"),
                 ) {
                     AppProfiles.set(svc, AppProfiles.gameKey(app, game), kind, if (gSaved != null) null else now)
@@ -2748,9 +2748,9 @@ class ControlCenter(private val svc: HugminnService) {
             paired.forEach { d ->
                 val connected = Bt.isConnected(d)
                 val bat = if (connected) Bt.battery(d) else null
-                val hint = if (!connected) tr("Gekoppelt · A verbindet")
-                    else if (bat != null) t("Verbunden · Akku $bat % · A trennt", "Connected · battery $bat % · A disconnects")
-                    else tr("Verbunden · A trennt")
+                val hint = if (!connected) Glyphs.letters(svc.prefs, tr("Gekoppelt · A verbindet"))
+                    else if (bat != null) Glyphs.letters(svc.prefs, t("Verbunden · Akku $bat % · A trennt", "Connected · battery $bat % · A disconnects"))
+                    else Glyphs.letters(svc.prefs, tr("Verbunden · A trennt"))
                 entries += MenuEntry(Bt.name(d), checked = connected, hint = hint) {
                     stopBtScan()
                     Toast.makeText(svc, if (connected) t("Trenne ${Bt.name(d)} …", "Disconnecting ${Bt.name(d)} …") else t("Verbinde ${Bt.name(d)} …", "Connecting ${Bt.name(d)} …"), Toast.LENGTH_SHORT).show()
@@ -2772,7 +2772,7 @@ class ControlCenter(private val svc: HugminnService) {
                 }
                 val nameless = found.count { runCatching { it.name }.getOrNull() == null }
                 named.forEach { d ->
-                    entries += MenuEntry(Bt.name(d), hint = tr("A koppelt")) {
+                    entries += MenuEntry(Bt.name(d), hint = Glyphs.letters(svc.prefs, tr("A koppelt"))) {
                         stopBtScan()
                         Toast.makeText(svc, t("Kopple ${Bt.name(d)} …", "Pairing ${Bt.name(d)} …"), Toast.LENGTH_SHORT).show()
                         Bt.pair(svc, d)
@@ -3302,7 +3302,7 @@ class ControlCenter(private val svc: HugminnService) {
                 val (cname, pair) = list[ledCombo]
                 val cc = card(text(cname, 14f, pal.onSurface, bold = true))
                 // left elements (left stick, left side) the first colour, right ones the second
-                val cSel = chooser("combo", cc, tr("Kombi wählen, A übernimmt"), { dir -> ledCombo += dir; again("combo") }) {
+                val cSel = chooser("combo", cc, Glyphs.letters(svc.prefs, tr("Kombi wählen, A übernimmt")), { dir -> ledCombo += dir; again("combo") }) {
                     // the combination for every light that is on
                     svc.prefs.ledComboSel = ledCombo
                     val ns = st.copyOf().also { a -> for (k in a.indices) if (a[k] > 0) a[k] = 2 }
@@ -3321,7 +3321,7 @@ class ControlCenter(private val svc: HugminnService) {
                     }, lp(0, WRAP, 1f))
                 }
                 cp.addView(sw2, lp(MATCH, WRAP))
-                cp.addView(text(tr("A schaltet alle eingeschalteten Lichter auf diese Kombi: links die erste, rechts die zweite Farbe"), 11f, pal.onSurfaceVariant).apply { setPadding(0, 3 * d, 0, 0) })
+                cp.addView(text(Glyphs.letters(svc.prefs, tr("A schaltet alle eingeschalteten Lichter auf diese Kombi: links die erste, rechts die zweite Farbe")), 11f, pal.onSurfaceVariant).apply { setPadding(0, 3 * d, 0, 0) })
                 pairRow(cSel, cp)
             }
             2 -> {
@@ -3363,7 +3363,7 @@ class ControlCenter(private val svc: HugminnService) {
                     place(15, wt)
                     cells += LedCell("c15", wt, wAct)
                     body.addView(LinearLayout(svc).apply { gravity = Gravity.CENTER; addView(grid) }, lp(MATCH, WRAP))
-                    body.addView(desc(tr("Feste Farbe antippen oder mit A übernehmen. Nichts dabei? Die letzte Kachel öffnet das Farbrad.")).apply { setPadding(4 * d, 8 * d, 4 * d, 0) }, lp(MATCH, WRAP))
+                    body.addView(desc(Glyphs.letters(svc.prefs, tr("Feste Farbe antippen oder mit A übernehmen. Nichts dabei? Die letzte Kachel öffnet das Farbrad."))).apply { setPadding(4 * d, 8 * d, 4 * d, 0) }, lp(MATCH, WRAP))
                 } else {
                     target(null)
                     // the wheel on its own: A to steer it (live on the LEDs), A applies, B goes back
@@ -3392,7 +3392,7 @@ class ControlCenter(private val svc: HugminnService) {
                     cells += LedCell("wheel", wheelBox, steer)
                     // the wheel takes the D-pad at once: no extra A to start
                     autoSteer = steer
-                    body.addView(desc(tr("Mit dem Steuerkreuz eine Farbe suchen – die LED zeigt sie sofort. A übernimmt, B bricht ab.")), lp(MATCH, WRAP))
+                    body.addView(desc(Glyphs.letters(svc.prefs, tr("Mit dem Steuerkreuz eine Farbe suchen – die LED zeigt sie sofort. A übernimmt, B bricht ab."))), lp(MATCH, WRAP))
                     val back = chip(tr("Zurück zu den Farben"), false)
                     val backAct: () -> Unit = { ledWheelView = false; LedFx.resume(svc); again("c15") }
                     back.setOnClickListener { backAct() }
@@ -3463,7 +3463,7 @@ class ControlCenter(private val svc: HugminnService) {
                 val dots = LinearLayout(svc).apply { gravity = Gravity.CENTER; setPadding(0, 8 * d, 0, 2 * d) }
                 items.indices.forEach { k -> dots.addView(View(svc).apply { background = shape(if (k == ledFxIdx) pal.primary else pal.surfaceHighest, 4f * d) }, lp(8 * d, 8 * d).apply { marginStart = 4 * d; marginEnd = 4 * d }) }
                 body.addView(dots, lp(MATCH, WRAP))
-                body.addView(desc("${ledFxIdx + 1} / ${items.size} · " + if (active) tr("✓ läuft gerade") else tr("A übernimmt den Effekt")), lp(MATCH, WRAP))
+                body.addView(desc("${ledFxIdx + 1} / ${items.size} · " + if (active) tr("✓ läuft gerade") else Glyphs.letters(svc.prefs, tr("A übernimmt den Effekt"))), lp(MATCH, WRAP))
                 // the same effect on every light that is on
                 val all = chip(tr("Für alle eingeschalteten Lichter"), false)
                 val allAct: () -> Unit = {
@@ -3646,7 +3646,7 @@ class ControlCenter(private val svc: HugminnService) {
         wheel.onPick = done
         box.addView(wheel, lp(240 * d, 240 * d))
         box.addView(sample, lp(240 * d, 14 * d).apply { topMargin = 10 * d })
-        box.addView(text(tr("Steuerkreuz wählen · A übernehmen · B zurück"), 12f, pal.onSurfaceVariant).apply { setPadding(0, 10 * d, 0, 0) })
+        box.addView(text(Glyphs.letters(svc.prefs, tr("Steuerkreuz wählen · A übernehmen · B zurück")), 12f, pal.onSurfaceVariant).apply { setPadding(0, 10 * d, 0, 0) })
         r.addView(box, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         menuView = box
         activeWheel = wheel
@@ -3766,11 +3766,11 @@ class ControlCenter(private val svc: HugminnService) {
         }
 
         val take = mutableListOf<MenuEntry>()
-        take += MenuEntry("Screenshot", hint = t("Auch mit A auf der Kachel", "Also A on the tile")) { close(); Capture.screenshot(svc) }
+        take += MenuEntry("Screenshot", hint = Glyphs.letters(svc.prefs, t("Auch mit A auf der Kachel", "Also A on the tile"))) { close(); Capture.screenshot(svc) }
         take += MenuEntry(t("Screenshot in 3 s", "Screenshot in 3 s")) { close(); Capture.screenshot(svc, 3) }
         if (Capture.recording) take += MenuEntry(t("Video stoppen", "Stop video"), hint = Capture.elapsed()) { close(); Capture.stopRecord(svc) }
         else {
-            take += MenuEntry(t("Video aufnehmen", "Record video"), hint = t("A auf der Kachel stoppt", "A on the tile stops")) { close(); Capture.startRecord(svc) }
+            take += MenuEntry(t("Video aufnehmen", "Record video"), hint = Glyphs.letters(svc.prefs, t("A auf der Kachel stoppt", "A on the tile stops"))) { close(); Capture.startRecord(svc) }
             take += MenuEntry(t("Video in 3 s", "Video in 3 s")) { close(); Capture.startRecordIn(svc, 3) }
         }
         if (Capture.replayRunning) take += MenuEntry(t("Letzte ${p.replaySec} s speichern", "Save the last ${p.replaySec} s")) { close(); Capture.saveReplay(svc) }
@@ -4072,7 +4072,7 @@ class ControlCenter(private val svc: HugminnService) {
         val p = placed.getOrNull(el) ?: return
         val e = p.entry
         showMenu(GridLayout.name(e.id), listOf(
-            MenuEntry(tr("Verschieben"), hint = tr("Mit dem Steuerkreuz, A legt ab")) { holding = true; cursorX = p.x; cursorY = p.y; renderGrid() },
+            MenuEntry(tr("Verschieben"), hint = Glyphs.letters(svc.prefs, tr("Mit dem Steuerkreuz, A legt ab"))) { holding = true; cursorX = p.x; cursorY = p.y; renderGrid() },
             MenuEntry(tr("Größe"), hint = sizeLabel(e.w, e.h)) {
                 val options = GridLayout.sizes(e.id, gridCols).filter { (w, h) -> fitsAt(e.copy(w = w, h = h), p.x, p.y, gridPage, el) }
                 showMenu(tr("Größe"), options.map { (w, h) ->

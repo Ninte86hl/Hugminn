@@ -186,6 +186,12 @@ object Glyphs {
         }
     }
 
+    /** A hint text with its button letters (A, B, X, Y as Hugminn means them: by position) written in the chosen style. */
+    fun letters(prefs: Prefs, s: String): String = Regex("(?<![\\p{L}\\d])([ABXY])(?![\\p{L}\\d])").replace(s) { m ->
+        val k = when (m.value) { "A" -> KeyEvent.KEYCODE_BUTTON_A; "B" -> KeyEvent.KEYCODE_BUTTON_B; "X" -> KeyEvent.KEYCODE_BUTTON_X; else -> KeyEvent.KEYCODE_BUTTON_Y }
+        glyph(prefs, k).let { g -> g.text ?: when (g.shape) { Shape.CROSS -> "✕"; Shape.CIRCLE -> "○"; Shape.SQUARE -> "□"; Shape.TRIANGLE -> "△"; else -> m.value } }
+    }
+
     private fun logicalRaw(code: Int): Int = if (!nintendoLayout()) code else when (code) {
         KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
         KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
