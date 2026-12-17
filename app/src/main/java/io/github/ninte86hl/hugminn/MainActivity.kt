@@ -1171,6 +1171,10 @@ class MainActivity : Activity() {
                 t("Saga: oben das pausierte Spiel als großes Bild. Edda: oben das neue Spiel mit Box und Infos. Rune: das neue Modul wird eingelegt. In der Frage wechselt Select die Ansicht, Start (oder das Zahnrad) passt sie an.",
                     "Saga: the paused game as a big picture above. Edda: the new game with its box and details. Rune: the new cartridge goes in. In the question Select switches the view, Start (or the gear) adjusts it."),
                 { when (prefs.changeView) { "spotlight" -> "Edda"; "rune" -> "Rune"; else -> "Saga" } }) { prefs.changeView = when (prefs.changeView) { "spotlight" -> "rune"; "rune" -> "showcase"; else -> "spotlight" } }
+            row(cp, "Rune Creator",
+                t("Eigene Module und Discs für die Ansicht Rune: eigene Grundform oder Hugminns, eigene Bilder (z. B. Hersteller- oder Systemlogos), Texte, Flächen und die Plätze für Spielbild, Logo und Region. In Rune unter „Vorlagen“ zwischen Hugminn und Eigene wählen.",
+                    "Own cartridges and discs for the Rune view: an own base or Hugminn's, own pictures (e.g. maker or system logos), texts, areas and the places for game art, logo and region. In Rune choose Hugminn or Own under “Templates”."),
+                { t("Öffnen", "Open") }) { runCatching { startActivity(Intent(this, RuneCreatorActivity::class.java)) } }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),

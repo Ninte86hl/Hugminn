@@ -85,7 +85,11 @@ object Rune {
      * – the Cocoon icon whole (square) or the ES-DE cover, the game's logo (or name), its main colour, the region.
      * [look] 0 smooth, 1 pixel, 2 dot matrix (drawn small and rastered, like the CC's icons).
      */
-    class Medium(ctx: android.content.Context, val shape: Shape, var shell: Int, val look: Int, val name: String, val region: String, val tintShell: Boolean) : View(ctx) {
+    class Medium(ctx: android.content.Context, val shape: Shape, var shell: Int, private val look0: Int, val name: String, val region: String, val tintShell: Boolean,
+                 val template: RuneTemplates.Template? = null) : View(ctx) {
+        /** The own base picture of the template (a cut-out cartridge or disc), if any. */
+        private val base: Bitmap? = template?.base?.let { RuneTemplates.bitmap(ctx, it) }
+        private val look = if (base != null && template?.raster == false) 0 else look0
         var label: Bitmap? = null; set(v) { field = v; main = v?.let { CocoonArt.colourOf(it) } ?: main; if (tintShell && v != null) shell = darker(main, 0.25f); redraw() }
         var labelIsCover = false
         var logo: Bitmap? = null; set(v) { field = v; redraw() }
@@ -96,7 +100,7 @@ object Rune {
         private val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
         private var small: Bitmap? = null
         private var cache: Bitmap? = null
-        val ratio: Float get() = shape.ratio
+        val ratio: Float get() = base?.let { it.width.toFloat() / it.height } ?: shape.ratio
         private fun redraw() { small = null; cache = null; invalidate() }
 
         override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -223,6 +227,36 @@ object Rune {
         private fun paint(c: Canvas, w: Float, h: Float) {
             cv = c; ww = w; hh = h
             p.style = Paint.Style.FILL
+            val t = template
+            if (t != null) {
+                layers(t, under = true)
+                if (base != null) pic(base, RectF(0f, 0f, w, h), 0f, crop = false) else { cv = c; ww = w; hh = h; own(c, w, h) }
+                cv = c; ww = w; hh = h
+                layers(t, under = false)
+                return
+            }
+            own(c, w, h)
+        }
+
+        /** The template's layers in order (below or above the base). */
+        private fun layers(t: RuneTemplates.Template, under: Boolean) {
+            for (l in t.layers) {
+                if (l.under != under) continue
+                val r = RectF(l.x * ww, l.y * hh, (l.x + l.w) * ww, (l.y + l.h) * hh)
+                cv.save(); cv.rotate(l.rot, r.centerX(), r.centerY())
+                when (l.type) {
+                    "img" -> RuneTemplates.bitmap(context, l.file)?.let { pic(it, r, 0f, crop = l.crop) }
+                    "rect" -> { p.color = l.color; if (l.round) cv.drawOval(r, p) else cv.drawRoundRect(r, minOf(r.width(), r.height()) * 0.06f, minOf(r.width(), r.height()) * 0.06f, p) }
+                    "text" -> text(l.text, r, l.color, 0.7f)
+                    "region" -> text(region, r, l.color, 0.7f)
+                    "logo" -> logoOrName(r, l.color)
+                    "art" -> { val b = label; if (b == null) { p.color = darker(main, 0.2f); if (l.round) cv.drawOval(r, p) else cv.drawRect(r, p) } else pic(b, r, if (l.round) 0f else minOf(r.width(), r.height()) * 0.03f, crop = l.crop || l.round, circle = l.round) }
+                }
+                cv.restore()
+            }
+        }
+
+        private fun own(c: Canvas, w: Float, h: Float) {
             if (shape.disc) { disc(); return }
             val path = Path()
             fun pt(x: Float, y: Float) = path.lineTo(x * w, y * h)
@@ -479,8 +513,10 @@ object Rune {
         val shape = shapeOf(g.rom)
         val accent = ChangeViews.get(svc, ChangeViews.Mode.RUNE, "shell") == "accent"
         val look = when { pal.dots -> 2; Look.pixel(svc) -> 1; else -> 0 }
+        val own = ChangeViews.get(svc, ChangeViews.Mode.RUNE, "templates") == "custom"
         val med = Medium(svc, shape, if (accent) ChangeViews.accent(svc, pal) else systemShell(g.rom, shape), look,
-            g.name ?: Apps.label(svc, g.pkg), regionText(g.rom), tintShell = shape == Shape.FAMICOM && !accent)
+            g.name ?: Apps.label(svc, g.pkg), regionText(g.rom), tintShell = shape == Shape.FAMICOM && !accent,
+            template = if (own) RuneTemplates.active(svc, shape.name) else null)
         fun load() {
             val rom = g.rom
             if (rom == null) {
@@ -536,8 +572,9 @@ object Rune {
         val shape = shapeOf(new.rom)
         val disc = shape.disc
         val floorY = (stageH * 0.9f).toInt()
-        val medH = minOf(floorY * 0.92f, stageW * 0.58f / shape.ratio).toInt()
-        val medW = (medH * shape.ratio).toInt()
+        val fresh = medium(svc, pal, new)
+        val medH = minOf(floorY * 0.92f, stageW * 0.58f / fresh.ratio).toInt()
+        val medW = (medH * fresh.ratio).toInt()
         val cx = (stageW * 0.6f).toInt()
         val freshTop = floorY - medH
         val stage = FrameLayout(svc).apply { clipChildren = false; clipToPadding = false }
@@ -548,7 +585,7 @@ object Rune {
         var oldTop = 0; var oldW = 0; var oldH = 0
         if (showOld) {
             val o = medium(svc, pal, old)
-            val r = o.shape.ratio
+            val r = o.ratio
             oldH = minOf(medH * 0.55f, stageW * 0.24f / r).toInt(); oldW = (oldH * r).toInt()
             oldTop = floorY - oldH - b.px(8f)
             o.rotation = -8f; o.alpha = 0.4f
@@ -585,7 +622,6 @@ object Rune {
             alpha = 0.55f
         }
         stage.addView(line, FrameLayout.LayoutParams(lineW, maxOf(2, svc.dp(2))).apply { leftMargin = (cx - lineW / 2).coerceAtLeast(0); topMargin = floorY })
-        val fresh = medium(svc, pal, new)
         stage.addView(fresh, FrameLayout.LayoutParams(medW, medH).apply { leftMargin = cx - medW / 2; topMargin = freshTop })
         col.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = b.px(2f) })
         addView(col, FrameLayout.LayoutParams(MATCH, MATCH))

@@ -128,6 +128,7 @@ object ChangeViews {
         Setting("anim", t("Animation", "Animation"), listOf("slide" to t("An", "On"), "off" to t("Aus", "Off")), "slide", Mode.SPOTLIGHT),
     ).filter { it.only == null || it.only == m }.let { l ->
         if (m != Mode.RUNE) l.filter { it.key != "shell" } else listOf(
+            Setting("templates", t("Vorlagen", "Templates"), listOf("custom" to t("Eigene", "Own"), "hugminn" to "Hugminn"), "custom", Mode.RUNE),
             Setting("shell", t("Gehäusefarbe", "Shell colour"), listOf("system" to t("Wie das System", "Like the system"), "accent" to t("Akzentfarbe", "Accent colour")), "system", Mode.RUNE),
             Setting("info", t("Infos", "Details"), onOff(), "1", Mode.RUNE),
             Setting("anim", t("Animation", "Animation"), listOf("slide" to t("An", "On"), "off" to t("Aus", "Off")), "slide", Mode.RUNE),

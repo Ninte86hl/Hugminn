@@ -47,6 +47,11 @@
 
         <!-- app shortcuts: opens the Control Center or the game switcher, then finishes right away -->
         <activity
+            android:name=".RuneCreatorActivity"
+            android:label="Rune Creator"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false" />
+        <activity
             android:name=".ShortcutActivity"
             android:excludeFromRecents="true"
             android:exported="true"
