@@ -1089,7 +1089,8 @@ class ControlCenter(private val svc: HugminnService) {
             val v = if (id == "brightness" || id == "brightnessAll") BigSlider(svc, pal, IconView.Kind.SUN, tr("Helligkeit"), 255, Device.brightness(svc), pixel, vertical) {
                 Device.setBrightness(svc, it)
                 // the lower screen follows and keeps its difference to the top one
-                if (both) DuoFollow.matchSoon(svc)
+                // the normal slider runs both screens alike again (a difference only comes from the per-screen sliders)
+                if (both) { svc.prefs.bottomOffset = 0; DuoFollow.matchSoon(svc) }
             }
             else if (id == "volume" || id == "volumeAll") BigSlider(svc, pal, IconView.Kind.SPEAKER, tr("Lautstärke"), 100, mainVolumePct(), pixel, vertical) {
                 setMainVolumePct(it)
