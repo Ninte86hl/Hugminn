@@ -179,3 +179,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.854: Switcher-Ansichten Draupnir (Karussell), Sleipnir, Valhalla (Raster), Urd – prüfen.
 - test.855: Rune mit System-Konturen (NES/Famicom, SNES EU/JP/US, Mega Drive/JP, Master System, Game Gear, N64, GB, GBA, DS, HuCard, Disc, UMD), Systemfarbe, Lichtkante, Rillen, Cover im Etikettfenster; Pixel/Punktmatrix gerastert; tiefer im Schacht, Infos 3 Zeilen – prüfen.
 - test.856: Rune neu angeordnet (Logo+Infos oben, altes Medium schräg links mit Pausiert, neues rechts im Schacht unten; Animation altes→links, neues rein) und Konturen nach XMB-Vorlage (Seitenverhältnisse, keine erfundenen Rillen) – prüfen.
+- test.857: Rune ohne Schacht/Konsole: neues Spiel groß auf Standfläche (Schatten + Akzentlinie), altes klein/blass/unscharf links; Etiketten oben ausgerichtet; Medien vorgezeichnet (flüssig); Discs drehen sich an – prüfen.

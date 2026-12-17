@@ -75,7 +75,7 @@ object Rune {
      * and rastered, like the CC's icons).
      */
     class Medium(ctx: android.content.Context, val shape: Shape, var shell: Int, val look: Int) : View(ctx) {
-        var label: Bitmap? = null; set(v) { field = v; small = null; invalidate() }
+        var label: Bitmap? = null; set(v) { field = v; small = null; cache = null; invalidate() }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private var small: Bitmap? = null
         val ratio: Float get() = shape.ratio
@@ -86,9 +86,16 @@ object Rune {
             setMeasuredDimension(w, h)
         }
 
+        private var cache: Bitmap? = null
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            if (look == 0) { paint(c, w, h); return }
+            if (width <= 0 || height <= 0) return
+            // drawn once into a picture, then only that is moved (Michel 17.12.: the animation stuttered)
+            if (look == 0) {
+                val b = cache?.takeIf { it.width == width && it.height == height }
+                    ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { paint(Canvas(it), w, h); cache = it }
+                c.drawBitmap(b, 0f, 0f, null); return
+            }
             // pixel / dots: drawn on a small grid, each cell shown as a square or a dot
             val n = 40
             val gw = n; val gh = maxOf(8, (n / ratio).toInt())
@@ -104,7 +111,7 @@ object Rune {
             }
         }
 
-        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { small = null }
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { small = null; cache = null }
 
         private fun picture(c: Canvas, dst: RectF, radius: Float, circle: Boolean = false) {
             val bmp = label
@@ -112,7 +119,8 @@ object Rune {
             val sh = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             val s = maxOf(dst.width() / bmp.width, dst.height() / bmp.height)
             val m = Matrix(); m.setScale(s, s)
-            m.postTranslate(dst.left + (dst.width() - bmp.width * s) / 2, dst.top + (dst.height() - bmp.height * s) / 2)
+            // the cover's top stays (its title is there), cut at the foot; discs centred
+            m.postTranslate(dst.left + (dst.width() - bmp.width * s) / 2, if (circle) dst.top + (dst.height() - bmp.height * s) / 2 else dst.top)
             sh.setLocalMatrix(m)
             p.shader = sh; p.color = 0xFFFFFFFF.toInt()
             if (circle) c.drawCircle(dst.centerX(), dst.centerY(), dst.width() / 2, p) else c.drawRoundRect(dst, radius, radius, p)
@@ -331,28 +339,29 @@ object Rune {
         col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         col.addView(View(svc).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(MATCH, maxOf(1, svc.dp(1))).apply { topMargin = b.px(1.5f) })
 
-        // below: the running game's medium leaning on the left, the new one in the slot on the right, near the foot
+        // below: the new game large on a stand (no console, Michel 17.12.), the running one small and faded behind on the left
         val stageW = b.w - 2 * pad
         val stageH = (b.h * 0.72f).toInt()
         val shape = shapeOf(new.rom)
-        val slotH = (stageH * 0.15f).toInt()
-        val medH = minOf(stageH * 0.74f, stageW * 0.46f / shape.ratio).toInt()
+        val disc = shape == Shape.DISC
+        val floorY = (stageH * 0.9f).toInt()
+        val medH = minOf(floorY * 0.92f, stageW * 0.58f / shape.ratio).toInt()
         val medW = (medH * shape.ratio).toInt()
-        val rightCx = (stageW * 0.66f).toInt()
-        val sink = (medH * 0.12f).toInt()
-        val freshTop = stageH - slotH - medH + sink
+        val cx = (stageW * 0.6f).toInt()
+        val freshTop = floorY - medH
         val stage = FrameLayout(svc).apply { clipChildren = false; clipToPadding = false }
         val showOld = old.rom != null && old.rom != new.rom || (old.rom == null && old.name != null)
         var leaning: Medium? = null
         var chip: View? = null
-        val leftCx = (stageW * 0.19f).toInt()
+        val leftCx = (stageW * 0.16f).toInt()
         var oldTop = 0; var oldW = 0; var oldH = 0
         if (showOld) {
             val o = medium(svc, pal, old)
             val r = o.shape.ratio
-            oldH = minOf(stageH * 0.56f, stageW * 0.3f / r).toInt(); oldW = (oldH * r).toInt()
-            oldTop = ((stageH - slotH) * 0.5f - oldH / 2f).toInt().coerceAtLeast(b.px(2f))
-            o.rotation = -10f; o.alpha = 0.6f
+            oldH = minOf(medH * 0.55f, stageW * 0.24f / r).toInt(); oldW = (oldH * r).toInt()
+            oldTop = floorY - oldH - b.px(8f)
+            o.rotation = -8f; o.alpha = 0.4f
+            if (android.os.Build.VERSION.SDK_INT >= 31) o.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(b.u * 0.6f, b.u * 0.6f, android.graphics.Shader.TileMode.DECAL))
             stage.addView(o, FrameLayout.LayoutParams(oldW, oldH).apply { leftMargin = leftCx - oldW / 2; topMargin = oldTop })
             leaning = o
             val c = LinearLayout(svc).apply {
@@ -366,46 +375,58 @@ object Rune {
             stage.addView(c, FrameLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = (leftCx - chipW / 2).coerceAtLeast(0); topMargin = oldTop + oldH + b.px(3f) })
             chip = c
         }
+        // the stand: a soft shadow and a thin line in the accent colour
+        val shadowW = (medW * 1.3f).toInt(); val shadowH = maxOf(b.px(3f), medH / 12)
+        val shadow = View(svc).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = shadowW / 2f
+                colors = intArrayOf(0x8C000000.toInt(), 0x00000000)
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+            }
+        }
+        stage.addView(shadow, FrameLayout.LayoutParams(shadowW, shadowH).apply { leftMargin = cx - shadowW / 2; topMargin = floorY - shadowH / 2 })
+        val acc = ChangeViews.accent(svc, pal)
+        val lineW = (medW * 1.5f).toInt().coerceAtMost(stageW)
+        val line = View(svc).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(acc and 0x00FFFFFF, acc, acc and 0x00FFFFFF))
+            alpha = 0.55f
+        }
+        stage.addView(line, FrameLayout.LayoutParams(lineW, maxOf(2, svc.dp(2))).apply { leftMargin = (cx - lineW / 2).coerceAtLeast(0); topMargin = floorY })
         val fresh = medium(svc, pal, new)
-        stage.addView(fresh, FrameLayout.LayoutParams(medW, medH).apply { leftMargin = rightCx - medW / 2; topMargin = freshTop })
-        val slotW = (medW * 1.25f).toInt().coerceAtMost(stageW - rightCx + medW / 2 + b.px(4f))
-        stage.addView(FrameLayout(svc).apply {
-            background = Look.shape(svc, pixel, 0xFF14171F.toInt(), b.u * 2.5f, maxOf(1, svc.dp(1)), 0xFF3A3F4C.toInt())
-            elevation = b.u
-            addView(View(svc).apply { background = Look.shape(svc, pixel, 0xFF05060A.toInt(), b.u) },
-                FrameLayout.LayoutParams((slotW * 0.8f).toInt(), maxOf(2, slotH / 5), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = slotH / 3 })
-        }, FrameLayout.LayoutParams(slotW, slotH).apply { leftMargin = rightCx - slotW / 2; topMargin = stageH - slotH - b.px(2f) })
+        stage.addView(fresh, FrameLayout.LayoutParams(medW, medH).apply { leftMargin = cx - medW / 2; topMargin = freshTop })
         col.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = b.px(2f) })
         addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // the change: the old medium rises out of the slot and comes to rest on the left, then the new one slides in and clicks
+        // the change: the old one lifts and drifts to the left into the background, the new one settles on the stand
         if (animate && ChangeViews.get(svc, m, "anim") == "slide") {
-            val up = -(stageH + b.px(10f)).toFloat()
-            fresh.translationY = up
-            fun insert() {
-                fresh.animate().translationY(0f).setDuration(340).setInterpolator(android.view.animation.AccelerateInterpolator(1.4f))
-                    .withEndAction {
-                        buzz(svc)
-                        fresh.animate().translationY(-b.u * 1.2f).setDuration(70).withEndAction { fresh.animate().translationY(0f).setDuration(90).start() }.start()
-                    }.start()
+            val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            fresh.translationY = -stageH * 0.3f; fresh.alpha = 0f
+            shadow.scaleX = 0.5f; shadow.alpha = 0.3f; line.alpha = 0.2f
+            fun settle() {
+                fresh.animate().translationY(0f).alpha(1f).setDuration(300).setInterpolator(ease).withEndAction {
+                    buzz(svc)
+                    line.animate().alpha(1f).setDuration(120).withEndAction { line.animate().alpha(0.55f).setDuration(400).start() }.start()
+                    fresh.animate().translationY(-b.u * 1f).setDuration(70).withEndAction { fresh.animate().translationY(0f).setDuration(110).start() }.start()
+                }.start()
+                shadow.animate().scaleX(1f).alpha(1f).setDuration(300).setInterpolator(ease).start()
+                if (disc) android.animation.ObjectAnimator.ofFloat(fresh, View.ROTATION, 0f, 720f).apply { duration = 1400; interpolator = android.view.animation.DecelerateInterpolator(2f) }.start()
             }
             val o = leaning
             if (o != null) {
-                // start where the new one will sit: in the slot, upright, full size
+                // starts where the new one will stand, full size and clear
                 val sc = medH.toFloat() / oldH
                 o.rotation = 0f; o.alpha = 1f; o.scaleX = sc; o.scaleY = sc
-                o.translationX = (rightCx - leftCx).toFloat()
-                o.translationY = (stageH - slotH - oldH * sc / 2f + sink - oldH / 2f) - oldTop
+                o.translationX = (cx - leftCx).toFloat()
+                o.translationY = (floorY - medH / 2f) - (oldTop + oldH / 2f)
                 chip?.alpha = 0f
                 o.post {
-                    o.animate().translationYBy(-stageH * 0.3f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .withEndAction {
-                            o.animate().translationX(0f).translationY(0f).rotation(-10f).scaleX(1f).scaleY(1f).alpha(0.6f).setDuration(320)
-                                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-                                .withEndAction { chip?.animate()?.alpha(1f)?.setDuration(150)?.start(); insert() }.start()
-                        }.start()
+                    o.animate().translationX(0f).translationY(0f).rotation(-8f).scaleX(1f).scaleY(1f).alpha(0.4f).setDuration(380).setInterpolator(ease)
+                        .withEndAction { chip?.animate()?.alpha(1f)?.setDuration(150)?.start() }.start()
+                    o.postDelayed({ settle() }, 160)
                 }
-            } else fresh.post { insert() }
-        }
+            } else fresh.post { settle() }
+        } else if (disc && animate) fresh.post { android.animation.ObjectAnimator.ofFloat(fresh, View.ROTATION, 0f, 360f).apply { duration = 1000; interpolator = android.view.animation.DecelerateInterpolator(2f) }.start() }
     }
 }
