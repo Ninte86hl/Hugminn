@@ -101,6 +101,8 @@ class BigSlider(
     private val onChange: (Int) -> Unit,
 ) : View(ctx) {
     var value = initial.coerceIn(0, max)
+    /** Few fixed steps (volume 0-15): one segment per step and no percent – the slider itself shows it (Michel 17.12.). */
+    private val stepped = max <= 20
         private set
     // Same look as the cards: card colour as track, tile colour as fill
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.tile }
@@ -145,6 +147,10 @@ class BigSlider(
     }
 
     /** The device's own value as a share, in 5 % steps (brightness lands on them exactly; volume's 15 levels round to the nearest). */
+    private val cut = ctx.dp(2).toFloat()
+    private val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface; alpha = 140 }
+    private fun strike(col: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = ctx2.dp(2).toFloat(); strokeCap = Paint.Cap.ROUND }
+    private val ctx2 = ctx
     private fun pct5() = Math.round(value * 100f / max.coerceAtLeast(1) / 5f) * 5
 
     fun setValue(v: Int) {
@@ -182,7 +188,7 @@ class BigSlider(
             text.typeface = Look.font(context, pixel, true)
             val labelW = text.measureText("$label  100 %") + h * 0.45f + h * 0.4f
             val avail = (w - h * 0.3f - labelW).coerceAtLeast(w * 0.3f)
-            val n = (avail / (h * 0.42f)).toInt().coerceIn(6, 24)
+            val n = if (stepped) max else (avail / (h * 0.42f)).toInt().coerceIn(6, 24)
             val step = avail / n
             val lit = Math.round(value.toFloat() / max.coerceAtLeast(1) * n)
             for (i in 0 until n) c.drawCircle(h * 0.3f + i * step + step / 2, h / 2, h * 0.11f, if (i < lit) fill else dim)
@@ -196,7 +202,7 @@ class BigSlider(
             text.typeface = Look.font(context, true, true)
             val labelW = text.measureText("$label  100 %") + h * 0.9f
             val avail = (w - labelW - h * 0.1f).coerceAtLeast(w * 0.3f)
-            val n = (avail / (h * 0.45f)).toInt().coerceIn(6, 20)
+            val n = if (stepped) max else (avail / (h * 0.45f)).toInt().coerceIn(6, 20)
             val gap = h * 0.08f
             val bw = avail / n
             val lit = Math.round(value.toFloat() / max.coerceAtLeast(1) * n)
@@ -207,6 +213,11 @@ class BigSlider(
         } else {
             body(c, w, h, r)
             c.drawRoundRect(0f, 0f, fw, h, r, r, fill)
+            // one segment per step: thin cuts across the track
+            if (stepped) for (i in 1 until max) {
+                val x = h + (w - h) * i / max.toFloat()
+                c.drawRect(x - cut / 2, h * 0.3f, x + cut / 2, h * 0.7f, cutPaint)
+            }
         }
         // icon inside the filled part
         if (pixel) {
@@ -221,6 +232,7 @@ class BigSlider(
         iconView.setColor(onFill)
         iconView.layout(0, 0, context.dp(22), context.dp(22))
         iconView.draw(c)
+        if (stepped && value == 0) c.drawLine(0f, context.dp(22).toFloat(), context.dp(22).toFloat(), 0f, strike(onFill))
         c.restore()
         drawLabel(c, w, h, fw)
     }
@@ -235,7 +247,7 @@ class BigSlider(
             // only between the percent (top) and the icon (bottom), so neither touches the dots
             val top = w * 0.32f + minOf(w * 0.24f, context.dp(16).toFloat()) * 0.4f + context.dp(10)
             val bottom = h - context.dp(22) - w * 0.22f - context.dp(8)
-            val n = ((bottom - top) / (w * 0.16f)).toInt().coerceAtLeast(6)
+            val n = if (stepped) max else ((bottom - top) / (w * 0.16f)).toInt().coerceAtLeast(6)
             val step = (bottom - top) / n
             val lit = Math.round(f * n)
             val cols = 3
@@ -248,7 +260,7 @@ class BigSlider(
             // blocks only between the percent (top) and the icon (bottom), so both stay readable
             val top = w * 0.62f
             val bottom = h - context.dp(22) - w * 0.4f
-            val n = ((bottom - top) / (w * 0.2f)).toInt().coerceIn(5, 14)
+            val n = if (stepped) max else ((bottom - top) / (w * 0.2f)).toInt().coerceIn(5, 14)
             val gap = w * 0.06f
             val bh = (bottom - top) / n
             val lit = Math.round(f * n)
@@ -263,6 +275,10 @@ class BigSlider(
             c.clipRect(0f, top, w, h)
             c.drawRoundRect(0f, 0f, w, h, r, r, fill)
             c.restore()
+            if (stepped) for (i in 1 until max) {
+                val y = h - (w * 0.6f + (h - w * 0.6f) * i / max.toFloat())
+                c.drawRect(w * 0.3f, y - cut / 2, w * 0.7f, y + cut / 2, cutPaint)
+            }
         }
         // icon at the bottom, percent at the top
         val isz = context.dp(22)
@@ -272,7 +288,9 @@ class BigSlider(
         c.save()
         c.translate((w - isz) / 2f, h - isz - w * 0.22f)
         iconView.draw(c)
+        if (stepped && value == 0) c.drawLine(0f, isz.toFloat(), isz.toFloat(), 0f, strike(if (on) onFill else pal.onSurface))
         c.restore()
+        if (stepped) return
         text.textSize = minOf(w * 0.24f, context.dp(16).toFloat())
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.CENTER
@@ -285,11 +303,10 @@ class BigSlider(
         text.textSize = h * 0.36f
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.RIGHT
-        val pct = pct5()
         val fm = text.fontMetrics
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         text.color = if (!pixel && !pal.dots && fw > w - h * 0.4f) onFill else pal.onSurface
-        c.drawText("$label  $pct %", w - h * 0.45f, baseline, text)
+        c.drawText(if (stepped) label else "$label  ${pct5()} %", w - h * 0.45f, baseline, text)
     }
 }
 
