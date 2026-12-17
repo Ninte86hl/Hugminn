@@ -382,7 +382,7 @@ object Rune {
                 gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
                 gradientRadius = shadowW / 2f
                 colors = intArrayOf(0x8C000000.toInt(), 0x00000000)
-                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setShape(android.graphics.drawable.GradientDrawable.OVAL)
             }
         }
         stage.addView(shadow, FrameLayout.LayoutParams(shadowW, shadowH).apply { leftMargin = cx - shadowW / 2; topMargin = floorY - shadowH / 2 })
