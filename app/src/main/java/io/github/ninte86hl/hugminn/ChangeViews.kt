@@ -279,6 +279,20 @@ object ChangeViews {
     }
 
     /** A picture in its own proportions (a hero is about 3 : 1): as wide as it is given, as tall as the picture asks, at most [maxH]. */
+    /**
+     * A frame as tall as its picture (the first child), at least its minimum height; shades, logo and signs on top
+     * take that size – they would stretch it to the whole screen otherwise (Michel's Duo screenshots 17.12.).
+     */
+    private class FitFirst(ctx: android.content.Context) : FrameLayout(ctx) {
+        override fun onMeasure(wSpec: Int, hSpec: Int) {
+            val w = MeasureSpec.getSize(wSpec)
+            val first = getChildAt(0)
+            var h = minimumHeight
+            if (first is RatioImage) { first.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); h = maxOf(h, first.measuredHeight) }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        }
+    }
+
     private class RatioImage(ctx: android.content.Context, val maxH: Int) : ImageView(ctx) {
         init { scaleType = ScaleType.CENTER_CROP }
         override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -447,7 +461,7 @@ object ChangeViews {
                 // Spotlight, shelf: the box large in the middle, the logo and details below, the running game at the foot
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(4f), b.px(4f), b.px(4f), b.px(3f)) }
                 if (hasPic) col.addView(boxView(svc, pal, m, b, g, (b.w * 0.6f).toInt(), (b.h * 0.5f * size).toInt()), LinearLayout.LayoutParams(WRAP, WRAP))
-                col.addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, true), LinearLayout.LayoutParams((b.w * 0.6f).toInt(), b.px(12f)).apply { topMargin = b.px(3f) })
+                col.addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, true), LinearLayout.LayoutParams((b.w * 0.6f).toInt(), b.px(16f)).apply { topMargin = b.px(3f) })
                 infoLine(svc, m, g, false, info)
                 info.gravity = Gravity.CENTER
                 col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
@@ -497,7 +511,7 @@ object ChangeViews {
                 val exW = when (extra) { "cover" -> (b.px(27f) * size).toInt(); "icon" -> (b.px(17f) * size).toInt(); else -> 0 }
                 val exH = when (extra) { "cover" -> (b.px(37f) * size).toInt(); "icon" -> exW; else -> 0 }
                 val side = b.px(5f)
-                val head = FrameLayout(svc)
+                val head = FitFirst(svc)
                 if (hasPic) {
                     head.addView(ratioArt(svc, g.rom, kinds, (b.h * 0.6f).toInt()) { k ->
                         if (showcase && k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
@@ -574,7 +588,7 @@ object ChangeViews {
                 // a wide picture on top, the logo on a plate across its lower edge, the details below
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(5f), b.px(4f), b.px(5f), b.px(3f)) }
                 // the picture whole (its own proportions), the logo on its lower edge over a soft shade – no box
-                val head = FrameLayout(svc).apply { background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true }
+                val head = FitFirst(svc).apply { background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true }
                 if (hasPic) {
                     head.addView(ratioArt(svc, g.rom, kinds, (b.h * 0.6f * size).toInt()) { k ->
                         if (showcase && k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
@@ -639,7 +653,7 @@ object ChangeViews {
                 if (hasPic) {
                     // the picture whole, in its own proportions
                     val pw = (b.w * 0.56f * size).toInt()
-                    col.addView(FrameLayout(svc).apply {
+                    col.addView(FitFirst(svc).apply {
                         background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true
                         addView(ratioArt(svc, g.rom, kinds, (b.h * 0.5f).toInt()) { k -> if (k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE } }, FrameLayout.LayoutParams(MATCH, WRAP))
                         addView(View(svc).apply { setBackgroundColor(0x33000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
