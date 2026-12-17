@@ -818,7 +818,7 @@ class ControlCenter(private val svc: HugminnService) {
         val bright = e.id == "brightnessDuo"
         val vertical = e.h >= e.w
         val icon = if (bright) IconView.Kind.SUN else IconView.Kind.SPEAKER
-        val top = if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), 255, Device.brightness(svc), pixel, vertical) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
+        val top = if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel, vertical) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
             else BigSlider(svc, pal, icon, t("Oben", "Top"), 100, mainVolumePct(), pixel, vertical) { setMainVolumePct(it) }.also { volumeSliders += it }
         val bottom = if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel, vertical) {
                 svc.prefs.bottomBrightness = it
@@ -861,7 +861,7 @@ class ControlCenter(private val svc: HugminnService) {
         box.addView(text(if (bright) tr("Helligkeit") else tr("Lautstärke"), 18f, pal.onSurface, bold = true))
         val icon = if (bright) IconView.Kind.SUN else IconView.Kind.SPEAKER
         val sliders = mutableListOf<BigSlider>()
-        sliders += if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), 255, Device.brightness(svc), pixel) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
+        sliders += if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
             else BigSlider(svc, pal, icon, if (dual) t("Oben", "Top") else t("Medien", "Media"), 100, mainVolumePct(), pixel) { setMainVolumePct(it) }.also { volumeSliders += it }
         if (dual) sliders += if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel) {
                 svc.prefs.bottomBrightness = it
@@ -1086,7 +1086,7 @@ class ControlCenter(private val svc: HugminnService) {
             val vertical = e.h > e.w
             // Pocket Duo: brightness and volume work on both screens; Y opens one slider per screen
             val both = Device.dualFeatures && Root.available()
-            val v = if (id == "brightness" || id == "brightnessAll") BigSlider(svc, pal, IconView.Kind.SUN, tr("Helligkeit"), 255, Device.brightness(svc), pixel, vertical) {
+            val v = if (id == "brightness" || id == "brightnessAll") BigSlider(svc, pal, IconView.Kind.SUN, tr("Helligkeit"), Device.brightMax(svc), Device.brightness(svc), pixel, vertical) {
                 Device.setBrightness(svc, it)
                 // the lower screen follows and keeps its difference to the top one
                 // the normal slider runs both screens alike again (a difference only comes from the per-screen sliders)
@@ -1927,7 +1927,7 @@ class ControlCenter(private val svc: HugminnService) {
             when (b) {
                 CcBlock.TILES -> add(tilesBlock(), lp(MATCH, 0, 2.2f * size("tiles")))
                 CcBlock.FPS -> add(fpsBlock(), lp(MATCH, 0, 1.3f * size("fps")))
-                CcBlock.BRIGHTNESS -> add(slider(IconView.Kind.SUN, tr("Helligkeit"), 255, Device.brightness(svc)) { Device.setBrightness(svc, it) }, lp(MATCH, (50 * d * size("brightness")).toInt()))
+                CcBlock.BRIGHTNESS -> add(slider(IconView.Kind.SUN, tr("Helligkeit"), Device.brightMax(svc), Device.brightness(svc)) { Device.setBrightness(svc, it) }, lp(MATCH, (50 * d * size("brightness")).toInt()))
                 CcBlock.VOLUME -> {
                     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                     add(slider(IconView.Kind.SPEAKER, tr("Lautstärke"), max, audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {

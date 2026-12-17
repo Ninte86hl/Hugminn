@@ -53,7 +53,7 @@ object DuoFollow {
         Device.setBottomBrightness(p)
     }
     private var lastSet = -1
-    fun pctOf(setting: Int) = Math.round(setting.coerceIn(0, 255) * 100 / 255f)
+    fun pctOf(setting: Int): Int { val m = HugminnService.instance?.let { Device.brightMax(it) } ?: 255; return Math.round(setting.coerceIn(0, m) * 100f / m) }
 
     private val applyVol = Runnable { val s = HugminnService.instance ?: return@Runnable; volume(s) }
 

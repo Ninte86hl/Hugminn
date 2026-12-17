@@ -653,8 +653,27 @@ object Device {
         Root.run("cmd bluetooth_manager ${if (on) "enable" else "disable"}", then = then)
 
     fun brightness(ctx: Context) = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+    /**
+     * The highest brightness Android's own slider sets (not always 255: the Pocket Duo stops at 216, Michel's log
+     * 17.12.) – Hugminn's sliders end there too, so full shows 100 %.
+     */
+    fun brightMax(ctx: Context): Int = brightTop ?: run {
+        val res = android.content.res.Resources.getSystem()
+        val id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+        val v = if (id != 0) runCatching { res.getInteger(id) }.getOrNull() else null
+        val f = res.getIdentifier("config_screenBrightnessSettingMaximumFloat", "dimen", "android")
+            .takeIf { it != 0 }?.let { runCatching { res.getFloat(it) }.getOrNull() }
+        val top = (v ?: f?.let { Math.round(it * 255) } ?: 255).let { if (it in 16..255) it else 255 }
+        // what the device itself was seen to set higher wins (a config value can be off)
+        val seen = ctx.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getInt("brightSeenMax", 0)
+        val m = if (isDuo && top == 255 && seen in 1..254) maxOf(seen, 216) else if (isDuo && top == 255) 216 else top
+        Glyphs.note("helligkeit: Höchstwert $m (config $v, float $f)")
+        brightTop = m
+        m
+    }
+    @Volatile private var brightTop: Int? = null
     fun setBrightness(ctx: Context, v: Int) {
-        val value = v.coerceIn(1, 255)
+        val value = v.coerceIn(1, brightMax(ctx))
         if (Settings.System.canWrite(ctx)) {
             Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
             Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
