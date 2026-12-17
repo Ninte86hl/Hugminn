@@ -27,7 +27,7 @@ object DuoFollow {
             val top = pctOf(Device.brightness(s))
             Glyphs.note("duo: Retroid stellt unten $v ein · Panel unten roh $raw/${Device.bottomRaw(100)} · oben $top %")
             if (v in 0..100) {
-                s.prefs.bottomBrightness = v.coerceAtLeast(1)
+                s.prefs.bottomBrightness = v
                 s.prefs.bottomOffset = v - top
                 lastSet = s.prefs.bottomBrightness
             }
@@ -46,7 +46,7 @@ object DuoFollow {
      * bottom's panel in %; full is full on both), plus the difference set on the lower slider. Right away.
      */
     fun matchSoon(svc: HugminnService, setting: Int = Device.brightness(svc)) {
-        val p = (pctOf(setting) + svc.prefs.bottomOffset).coerceIn(1, 100)
+        val p = (pctOf(setting) + svc.prefs.bottomOffset).coerceIn(0, 100)
         if (p == svc.prefs.bottomBrightness && p == lastSet) return
         lastSet = p
         svc.prefs.bottomBrightness = p

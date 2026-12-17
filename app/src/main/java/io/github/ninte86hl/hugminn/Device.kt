@@ -80,7 +80,7 @@ object Device {
      * firmware check follow once the value rests.
      */
     fun setBottomBrightness(pct: Int) {
-        val p = pct.coerceIn(1, 100)
+        val p = pct.coerceIn(0, 100)
         bottomWant = p
         if (bottomBusy.compareAndSet(false, true)) Root.pool.execute {
             try {
@@ -117,6 +117,13 @@ object Device {
     @Volatile private var bottomDone = -1
     private val bottomBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var bottomCheck: Thread? = null
+    /**
+     * The lower screen's brightness in % as it is now: Retroid's/AYN's own value when the device keeps one
+     * (it changes with their Control Center too, down to 0), else Hugminn's.
+     */
+    fun bottomPct(ctx: Context): Int =
+        (if (isDuo || isThor) sys(ctx, "dual_screen_brightness_level")?.trim()?.toIntOrNull()?.takeIf { it in 0..100 } else null)
+            ?: (ctx as? HugminnService ?: HugminnService.instance)?.prefs?.bottomBrightness ?: 50
     /** The lower screen's value Hugminn wrote last (to tell it from a change by Retroid's Control Center). */
     @Volatile var lastOwnDual = -1
     /**
@@ -131,7 +138,8 @@ object Device {
     /** [pct] % as the lower panel's raw value. */
     fun bottomRaw(pct: Int): Int {
         if (bottomMax < 0) bottomMax = Root.exec("cat /sys/class/backlight/panel1-backlight/max_brightness")?.trim()?.toIntOrNull() ?: -1
-        return if (bottomMax < 0) -1 else (bottomMax * pct.coerceIn(0, 100) / 100).coerceAtLeast(1)
+        // 0 % is Retroid's lowest setting: the panel stays faintly lit (1 % of its range), not off
+        return if (bottomMax < 0) -1 else (bottomMax * pct.coerceIn(0, 100) / 100).coerceAtLeast((bottomMax / 100).coerceAtLeast(1))
     }
 
     /**

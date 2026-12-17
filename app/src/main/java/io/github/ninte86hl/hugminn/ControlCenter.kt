@@ -833,7 +833,7 @@ class ControlCenter(private val svc: HugminnService) {
         val icon = if (bright) IconView.Kind.SUN else IconView.Kind.SPEAKER
         val top = if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel, vertical) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
             else BigSlider(svc, pal, icon, t("Oben", "Top"), volMax(), audio.getStreamVolume(AudioManager.STREAM_MUSIC), pixel, vertical) { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }.also { volumeSliders += it }
-        val bottom = if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel, vertical) {
+        val bottom = if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, Device.bottomPct(svc), pixel, vertical) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
@@ -876,7 +876,7 @@ class ControlCenter(private val svc: HugminnService) {
         val sliders = mutableListOf<BigSlider>()
         sliders += if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
             else BigSlider(svc, pal, icon, if (dual) t("Oben", "Top") else t("Medien", "Media"), volMax(), audio.getStreamVolume(AudioManager.STREAM_MUSIC), pixel) { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }.also { volumeSliders += it }
-        if (dual) sliders += if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel) {
+        if (dual) sliders += if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, Device.bottomPct(svc), pixel) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
@@ -1109,7 +1109,7 @@ class ControlCenter(private val svc: HugminnService) {
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0)
                 if (both) Device.setBottomVolume(Math.round(it * 15f / volMax()))
             }.also { volumeSliders += it }
-            else if (id == "brightness2") BigSlider(svc, pal, IconView.Kind.SUN, t("Helligkeit unten", "Brightness below"), 100, svc.prefs.bottomBrightness, pixel, vertical) {
+            else if (id == "brightness2") BigSlider(svc, pal, IconView.Kind.SUN, t("Helligkeit unten", "Brightness below"), 100, Device.bottomPct(svc), pixel, vertical) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
