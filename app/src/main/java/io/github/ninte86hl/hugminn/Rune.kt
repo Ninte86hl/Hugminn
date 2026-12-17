@@ -20,11 +20,15 @@ import android.widget.LinearLayout
  * drawn by Hugminn without names or logos, with the game's cover as its label.
  */
 object Rune {
-    /** How the medium is drawn: a cartridge, card or disc of one system's outline (no names, no logos). */
-    enum class Shape(val ratio: Float) {
-        // outlines and proportions after the physical-media pictures of the XMB theme for ES-DE (Michel 17.12.), drawn anew
-        NES(0.88f), FAMICOM(1.52f), SNES(1.44f), SNES_US(1.44f), MD(1.53f), MD_JP(1.49f), SMS(1.53f), GG(1f),
-        N64(1.53f), GB(0.88f), GBA(1.69f), DS(0.96f), HUCARD(1.57f), DISC(1f), UMD(0.94f), CART(0.88f)
+    /**
+     * How the medium is drawn: each system's cartridge, card or disc, outline and label after the real ones
+     * (label sizes from Cartridge-Label-Templates, CC0; Michel's photos 17.12.) – no makers' logos, seals or ratings.
+     */
+    enum class Shape(val ratio: Float, val disc: Boolean = false) {
+        NES(0.88f), FAMICOM(1.52f), SNES(1.44f), SNES_US(1.44f), MD(1.3f), MD_JP(1.3f), SMS(1.5f), GG(1.06f),
+        N64(1.53f), GB(0.88f), GBC(0.88f), GBA(1.69f), DS(0.96f), N3DS(0.96f), HUCARD(0.64f), CART(0.88f),
+        PS1(1f, true), PS2(1f, true), SATURN(1f, true), MEGACD(1f, true), DREAMCAST(1f, true), GC(1f, true),
+        WII(1f, true), WIIU(1f, true), DISC(1f, true), UMD(0.94f, true)
     }
 
     private fun dir(rom: String?) = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase() ?: ""
@@ -40,45 +44,60 @@ object Rune {
             "mastersystem", "sms" -> Shape.SMS
             "gamegear", "gg" -> Shape.GG
             "n64" -> Shape.N64
-            "gb", "gbc" -> Shape.GB
+            "gb" -> Shape.GB
+            "gbc" -> Shape.GBC
             "gba" -> Shape.GBA
-            "nds", "3ds", "n3ds", "ndsi", "switch", "psvita", "vita" -> Shape.DS
+            "nds", "ndsi", "switch", "psvita", "vita" -> Shape.DS
+            "3ds", "n3ds" -> Shape.N3DS
             "pcengine", "pce", "tg16", "supergrafx", "sg1000", "segasg1000" -> Shape.HUCARD
             "psp" -> Shape.UMD
-            "psx", "ps1", "ps2", "ps3", "saturn", "dreamcast", "dc", "segacd", "megacd", "pcenginecd", "tgcd", "3do", "neogeocd",
-            "gc", "gamecube", "wii", "wiiu", "xbox", "xbox360", "pcfx", "cdi", "naomi", "atomiswave" -> Shape.DISC
+            "psx", "ps1" -> Shape.PS1
+            "ps2" -> Shape.PS2
+            "saturn" -> Shape.SATURN
+            "segacd", "megacd" -> Shape.MEGACD
+            "dreamcast", "dc" -> Shape.DREAMCAST
+            "gc", "gamecube" -> Shape.GC
+            "wii" -> Shape.WII
+            "wiiu" -> Shape.WIIU
+            "ps3", "pcenginecd", "tgcd", "3do", "neogeocd", "xbox", "xbox360", "pcfx", "cdi", "naomi", "atomiswave" -> Shape.DISC
             else -> Shape.CART
         }
     }
 
+    private fun regionText(rom: String?) = when (rom?.let { ChangeViews.regionOf(it) }) { ChangeViews.Region.US -> "NTSC-U"; ChangeViews.Region.JP -> "NTSC-J"; else -> "PAL" }
+
     /** The colour of the system's media. */
     private fun systemShell(rom: String?, s: Shape): Int = when (dir(rom)) {
-        "gbc" -> 0xFF4A4C56.toInt()
-        "3ds", "n3ds" -> 0xFF2E3038.toInt()
-        "switch" -> 0xFFD6D8DE.toInt()
-        "supergrafx", "pcengine", "pce" -> 0xFFD8D9DD.toInt()
-        "tg16" -> 0xFFC9CBD1.toInt()
-        "sega32x" -> 0xFF1E1F24.toInt()
+        "tg16" -> 0xFFE6E7EA.toInt()
         else -> when (s) {
             Shape.NES -> 0xFF8E8E93.toInt(); Shape.FAMICOM -> 0xFFB8443E.toInt()
-            Shape.SNES, Shape.SNES_US -> 0xFFA2A3AB.toInt()
-            Shape.MD, Shape.MD_JP, Shape.SMS, Shape.GG -> 0xFF1E1F24.toInt()
-            Shape.N64 -> 0xFF4C4E55.toInt(); Shape.GB -> 0xFF909196.toInt(); Shape.GBA -> 0xFF5A5C64.toInt()
-            Shape.DS -> 0xFF3B3D45.toInt(); Shape.HUCARD -> 0xFFD8D9DD.toInt()
-            Shape.DISC -> 0xFF2A2B30.toInt(); Shape.UMD -> 0xFF2E3038.toInt(); Shape.CART -> 0xFF3B3F4A.toInt()
+            Shape.SNES -> 0xFFB4B5BB.toInt(); Shape.SNES_US -> 0xFF8B8996.toInt()
+            Shape.MD, Shape.MD_JP, Shape.SMS, Shape.GG -> 0xFF1C1D21.toInt()
+            Shape.N64 -> 0xFF9C9DA5.toInt(); Shape.GB -> 0xFF909196.toInt(); Shape.GBC -> 0xFF3A3C44.toInt(); Shape.GBA -> 0xFF5A5C64.toInt()
+            Shape.DS -> 0xFF3B3D45.toInt(); Shape.N3DS -> 0xFFD2D4D8.toInt(); Shape.HUCARD -> 0xFFE6E7EA.toInt()
+            Shape.UMD -> 0xFFEDEEF0.toInt(); Shape.CART -> 0xFF3B3F4A.toInt()
+            else -> 0xFFC9CBD1.toInt()
         }
     }
 
     /**
-     * One medium: the system's outline in [shell] colour with a light upper edge, a few ridges, the cover in the label
-     * window (Michel 17.12., a mix of flat silhouettes and detail). [look] 0 smooth, 1 pixel, 2 dot matrix (drawn small
-     * and rastered, like the CC's icons).
+     * One medium: the system's outline in [shell] colour with a light upper edge, its label laid out like the real one
+     * – the Cocoon icon whole (square) or the ES-DE cover, the game's logo (or name), its main colour, the region.
+     * [look] 0 smooth, 1 pixel, 2 dot matrix (drawn small and rastered, like the CC's icons).
      */
-    class Medium(ctx: android.content.Context, val shape: Shape, var shell: Int, val look: Int) : View(ctx) {
-        var label: Bitmap? = null; set(v) { field = v; small = null; cache = null; invalidate() }
+    class Medium(ctx: android.content.Context, val shape: Shape, var shell: Int, val look: Int, val name: String, val region: String, val tintShell: Boolean) : View(ctx) {
+        var label: Bitmap? = null; set(v) { field = v; main = v?.let { CocoonArt.colourOf(it) } ?: main; if (tintShell && v != null) shell = darker(main, 0.25f); redraw() }
+        var labelIsCover = false
+        var logo: Bitmap? = null; set(v) { field = v; redraw() }
+        /** A scan of the real disc (ES-DE physicalmedia): shown as it is, nothing laid over it. */
+        var scan: Bitmap? = null; set(v) { field = v; redraw() }
+        private var main = 0xFF3A5A8A.toInt()
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
         private var small: Bitmap? = null
+        private var cache: Bitmap? = null
         val ratio: Float get() = shape.ratio
+        private fun redraw() { small = null; cache = null; invalidate() }
 
         override fun onMeasure(wSpec: Int, hSpec: Int) {
             var w = MeasureSpec.getSize(wSpec); var h = MeasureSpec.getSize(hSpec)
@@ -86,19 +105,17 @@ object Rune {
             setMeasuredDimension(w, h)
         }
 
-        private var cache: Bitmap? = null
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
             if (width <= 0 || height <= 0) return
-            // drawn once into a picture, then only that is moved (Michel 17.12.: the animation stuttered)
+            // drawn once into a picture, then only that is moved (smooth animation)
             if (look == 0) {
                 val b = cache?.takeIf { it.width == width && it.height == height }
                     ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { paint(Canvas(it), w, h); cache = it }
                 c.drawBitmap(b, 0f, 0f, null); return
             }
             // pixel / dots: drawn on a small grid, each cell shown as a square or a dot
-            val n = 40
-            val gw = n; val gh = maxOf(8, (n / ratio).toInt())
+            val gw = 44; val gh = maxOf(8, (gw / ratio).toInt())
             val bmp = small ?: Bitmap.createBitmap(gw, gh, Bitmap.Config.ARGB_8888).also { paint(Canvas(it), gw.toFloat(), gh.toFloat()); small = it }
             val cw = w / gw; val ch = h / gh
             val q = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -113,168 +130,339 @@ object Rune {
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { small = null; cache = null }
 
-        private fun picture(c: Canvas, dst: RectF, radius: Float, circle: Boolean = false) {
-            val bmp = label
-            if (bmp == null) { p.color = darker(shell, 0.3f); if (circle) c.drawCircle(dst.centerX(), dst.centerY(), dst.width() / 2, p) else c.drawRoundRect(dst, radius, radius, p); return }
+        // ------------------------------------------------ drawing helpers
+
+        private lateinit var cv: Canvas
+        private var ww = 0f; private var hh = 0f
+        private fun R(l: Float, t: Float, r: Float, b: Float) = RectF(l * ww, t * hh, r * ww, b * hh)
+
+        /** A picture into [dst]: [crop] fills it (cut, top kept), else whole and centred; [circle] round. */
+        private fun pic(bmp: Bitmap, dst: RectF, radius: Float, crop: Boolean, circle: Boolean = false, filter: android.graphics.ColorFilter? = null, alpha: Int = 255) {
+            val s = if (crop) maxOf(dst.width() / bmp.width, dst.height() / bmp.height) else minOf(dst.width() / bmp.width, dst.height() / bmp.height)
+            val bw = bmp.width * s; val bh = bmp.height * s
+            val left = dst.left + (dst.width() - bw) / 2
+            val top = if (crop && !circle) dst.top else dst.top + (dst.height() - bh) / 2
             val sh = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val s = maxOf(dst.width() / bmp.width, dst.height() / bmp.height)
-            val m = Matrix(); m.setScale(s, s)
-            // the cover's top stays (its title is there), cut at the foot; discs centred
-            m.postTranslate(dst.left + (dst.width() - bmp.width * s) / 2, if (circle) dst.top + (dst.height() - bmp.height * s) / 2 else dst.top)
-            sh.setLocalMatrix(m)
-            p.shader = sh; p.color = 0xFFFFFFFF.toInt()
-            if (circle) c.drawCircle(dst.centerX(), dst.centerY(), dst.width() / 2, p) else c.drawRoundRect(dst, radius, radius, p)
-            p.shader = null
+            sh.setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(left, top) })
+            p.shader = sh; p.color = 0xFFFFFFFF.toInt(); p.colorFilter = filter; p.alpha = alpha
+            val area = if (crop) dst else RectF(maxOf(dst.left, left), maxOf(dst.top, top), minOf(dst.right, left + bw), minOf(dst.bottom, top + bh))
+            if (circle) cv.drawCircle(dst.centerX(), dst.centerY(), dst.width() / 2, p) else cv.drawRoundRect(area, radius, radius, p)
+            p.shader = null; p.colorFilter = null; p.alpha = 255
         }
 
-        /** The label window: a darker frame (light on dark shells) and the cover inside. */
-        private fun window(c: Canvas, w: Float, h: Float, l: Float, t: Float, r: Float, b: Float, frame: Boolean = true) {
-            val box = RectF(l * w, t * h, r * w, b * h)
-            val rad = minOf(w, h) * 0.03f
-            if (frame) {
-                p.color = if (dark(shell)) lighter(shell, 0.12f) else darker(shell, 0.18f)
-                c.drawRoundRect(box, rad * 1.4f, rad * 1.4f, p)
-                val i = minOf(w, h) * 0.025f
-                box.inset(i, i)
-            }
-            picture(c, box, rad)
+        /** The label picture: the icon whole (square), the cover cut to fit with its top kept. */
+        private fun art(dst: RectF, radius: Float, filter: android.graphics.ColorFilter? = null) {
+            val b = label
+            if (b == null) { p.color = darker(main, 0.2f); cv.drawRoundRect(dst, radius, radius, p); return }
+            pic(b, dst, radius, crop = labelIsCover, filter = filter)
         }
 
-        private fun trim() = if (dark(shell)) lighter(shell, 0.14f) else darker(shell, 0.16f)
-        /** Small notches along both side edges (SNES, Master System). */
-        private fun ticks(c: Canvas, w: Float, h: Float, ys: List<Float>) {
-            p.color = trim(); val t = maxOf(1f, h * 0.015f)
-            ys.forEach { y -> c.drawRect(0f, y * h, w * 0.025f, y * h + t, p); c.drawRect(w * 0.975f, y * h, w, y * h + t, p) }
+        /** The largest square in [r] at [align] (-1 left/top, 0 centre, 1 right/bottom). */
+        private fun square(r: RectF, align: Int = 0): RectF {
+            val s = minOf(r.width(), r.height())
+            val x = when (align) { -1 -> r.left; 1 -> r.right - s; else -> r.centerX() - s / 2 }
+            return RectF(x, r.centerY() - s / 2, x + s, r.centerY() + s / 2)
         }
-        private fun arrow(c: Canvas, w: Float, h: Float, cx: Float, top: Float, size: Float) {
-            p.color = trim()
-            val s = size * minOf(w, h); val tri = Path()
-            tri.moveTo(cx * w - s, top * h); tri.lineTo(cx * w + s, top * h); tri.lineTo(cx * w, top * h + s * 0.9f); tri.close(); c.drawPath(tri, p)
-        }
-        private fun ridges(c: Canvas, w: Float, h: Float, ys: List<Float>, l: Float, r: Float) {
-            p.color = if (dark(shell)) lighter(shell, 0.1f) else darker(shell, 0.14f)
-            val t = maxOf(1f, h * 0.018f)
-            ys.forEach { y -> c.drawRect(l * w, y * h, r * w, y * h + t, p) }
-        }
-        private fun sideRidges(c: Canvas, w: Float, h: Float, xs: List<Float>, top: Float, bottom: Float) {
-            p.color = if (dark(shell)) lighter(shell, 0.1f) else darker(shell, 0.14f)
-            val t = maxOf(1f, w * 0.018f)
-            xs.forEach { x -> c.drawRect(x * w, top * h, x * w + t, bottom * h, p) }
-        }
-        private fun contacts(c: Canvas, w: Float, h: Float, vertical: Boolean, a: Float, b: Float, from: Float, to: Float, n: Int) {
-            p.color = 0xFFB8A050.toInt()
-            val step = (to - from) / n
-            for (i in 0 until n) {
-                val s0 = from + i * step + step * 0.2f; val s1 = from + (i + 1) * step - step * 0.2f
-                if (vertical) c.drawRect(a * w, s0 * h, b * w, s1 * h, p) else c.drawRect(s0 * w, a * h, s1 * w, b * h, p)
+
+        /** The game's logo whole in [dst], else its name in [color] as large as fits. */
+        private fun logoOrName(dst: RectF, color: Int, rotate: Boolean = false, serif: Boolean = false) {
+            val l = logo
+            if (rotate) { cv.save(); cv.rotate(90f, dst.centerX(), dst.centerY()); val cx = dst.centerX(); val cy = dst.centerY(); dst.set(cx - dst.height() / 2, cy - dst.width() / 2, cx + dst.height() / 2, cy + dst.width() / 2) }
+            if (l != null) pic(l, RectF(dst).apply { inset(dst.width() * 0.04f, dst.height() * 0.06f) }, 0f, crop = false)
+            else {
+                tp.color = color
+                tp.typeface = if (serif) android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD) else android.graphics.Typeface.DEFAULT_BOLD
+                var size = dst.height() * 0.4f
+                tp.textSize = size
+                val maxW = dst.width() * 0.92f
+                // one or two lines, as large as fits
+                val words = name.split(' ')
+                val lines = if (tp.measureText(name) <= maxW || words.size < 2) listOf(name)
+                    else { val half = words.size / 2; listOf(words.take(half).joinToString(" "), words.drop(half).joinToString(" ")) }
+                while (size > 4f && (lines.maxOf { tp.measureText(it) } > maxW || size * lines.size * 1.15f > dst.height() * 0.9f)) { size *= 0.92f; tp.textSize = size }
+                val lh = size * 1.15f
+                var y = dst.centerY() - lh * (lines.size - 1) / 2 + size * 0.35f
+                tp.textAlign = Paint.Align.CENTER
+                lines.forEach { cv.drawText(it, dst.centerX(), y, tp); y += lh }
             }
+            if (rotate) cv.restore()
+        }
+
+        private fun text(s: String, dst: RectF, color: Int, sizeOfH: Float = 0.32f) {
+            tp.color = color; tp.typeface = android.graphics.Typeface.DEFAULT_BOLD; tp.textAlign = Paint.Align.CENTER
+            var size = dst.height() * sizeOfH; tp.textSize = size
+            while (size > 4f && tp.measureText(s) > dst.width() * 0.9f) { size *= 0.9f; tp.textSize = size }
+            cv.drawText(s, dst.centerX(), dst.centerY() + size * 0.35f, tp)
         }
 
         private fun body(path: Path) {
-            p.color = shell
-            val c = cv!!
-            c.drawPath(path, p)
-            // a light upper edge, a little shade below
-            p.shader = android.graphics.LinearGradient(0f, 0f, 0f, hh, intArrayOf(0x38FFFFFF, 0x00FFFFFF, 0x00000000, 0x2E000000), floatArrayOf(0f, 0.25f, 0.7f, 1f), Shader.TileMode.CLAMP)
-            c.drawPath(path, p)
-            p.shader = null
-            if (dark(shell)) { p.style = Paint.Style.STROKE; p.strokeWidth = maxOf(1f, ww * 0.012f); p.color = lighter(shell, 0.16f); c.drawPath(path, p); p.style = Paint.Style.FILL }
+            p.style = Paint.Style.FILL; p.color = shell
+            cv.drawPath(path, p)
+            p.shader = android.graphics.LinearGradient(0f, 0f, 0f, hh, intArrayOf(0x38FFFFFF, 0x00FFFFFF, 0x00000000, 0x30000000), floatArrayOf(0f, 0.22f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            cv.drawPath(path, p); p.shader = null
+            if (dark(shell)) { p.style = Paint.Style.STROKE; p.strokeWidth = maxOf(1f, ww * 0.01f); p.color = lighter(shell, 0.16f); cv.drawPath(path, p); p.style = Paint.Style.FILL }
         }
-        private var cv: Canvas? = null; private var ww = 0f; private var hh = 0f
+        private fun trim() = if (dark(shell)) lighter(shell, 0.12f) else darker(shell, 0.14f)
+        private fun rect(r: RectF, color: Int, rad: Float = 0f) { p.color = color; cv.drawRoundRect(r, rad, rad, p) }
+        private fun hLines(ys: List<Float>, l: Float, r: Float, color: Int = trim()) { val t = maxOf(1f, hh * 0.014f); ys.forEach { rect(RectF(l * ww, it * hh, r * ww, it * hh + t), color) } }
+        private fun tri(cx: Float, top: Float, size: Float) {
+            p.color = trim(); val s = size * minOf(ww, hh); val t = Path()
+            t.moveTo(cx * ww - s, top * hh); t.lineTo(cx * ww + s, top * hh); t.lineTo(cx * ww, top * hh + s * 0.9f); t.close(); cv.drawPath(t, p)
+        }
+
+        /** Grey and tinted: Dreamcast's one-colour print, Mega-CD's blue. */
+        private fun duotone(tint: Int): android.graphics.ColorFilter {
+            val m = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+            val r = android.graphics.Color.red(tint) / 255f; val g = android.graphics.Color.green(tint) / 255f; val b = android.graphics.Color.blue(tint) / 255f
+            m.postConcat(android.graphics.ColorMatrix(floatArrayOf(r, 0f, 0f, 0f, 30f, 0f, g, 0f, 0f, 30f, 0f, 0f, b, 0f, 30f, 0f, 0f, 0f, 1f, 0f)))
+            return android.graphics.ColorMatrixColorFilter(m)
+        }
+
+        // ------------------------------------------------ the media
 
         private fun paint(c: Canvas, w: Float, h: Float) {
             cv = c; ww = w; hh = h
             p.style = Paint.Style.FILL
+            if (shape.disc) { disc(); return }
             val path = Path()
             fun pt(x: Float, y: Float) = path.lineTo(x * w, y * h)
             fun mv(x: Float, y: Float) = path.moveTo(x * w, y * h)
             fun qd(x1: Float, y1: Float, x: Float, y: Float) = path.quadTo(x1 * w, y1 * h, x * w, y * h)
             fun rr(l: Float, t: Float, r: Float, b: Float, rad: Float) = path.addRoundRect(RectF(l * w, t * h, r * w, b * h), rad * minOf(w, h), rad * minOf(w, h), Path.Direction.CW)
+            val u = minOf(w, h)
+            val dark = 0xFF141417.toInt()
             when (shape) {
                 Shape.NES -> {
                     mv(0f, 0f); pt(1f, 0f); pt(1f, 0.86f); pt(0.93f, 0.86f); pt(0.93f, 1f); pt(0.07f, 1f); pt(0.07f, 0.86f); pt(0f, 0.86f); path.close()
-                    body(path); window(c, w, h, 0.25f, 0.06f, 0.75f, 0.68f)
-                    arrow(c, w, h, 0.5f, 0.75f, 0.07f)
+                    body(path)
+                    val lab = R(0.27f, 0.07f, 0.73f, 0.76f)
+                    rect(lab, dark, u * 0.02f)
+                    if (labelIsCover) art(RectF(lab).apply { inset(u * 0.012f, u * 0.012f) }, u * 0.012f)
+                    else {
+                        val sq = RectF(lab.left, lab.top, lab.right, lab.top + lab.width()).apply { inset(u * 0.012f, u * 0.012f) }
+                        art(sq, u * 0.012f)
+                        logoOrName(RectF(lab.left, sq.bottom, lab.right, lab.bottom), 0xFFF2C14E.toInt())
+                    }
+                    tri(0.5f, 0.79f, 0.035f)
                 }
                 Shape.FAMICOM -> {
-                    mv(0f, 0.1f); qd(0f, 0f, 0.07f, 0f); pt(0.93f, 0f); qd(1f, 0f, 1f, 0.1f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.08f, 0.1f, 0.92f, 0.84f, frame = false)
-                }
-                Shape.SNES, Shape.SNES_US -> {
-                    rr(0f, 0f, 1f, 1f, 0.03f)
+                    mv(0f, 0.1f); qd(0f, 0f, 0.07f, 0f); pt(0.93f, 0f); qd(1f, 0f, 1f, 0.1f); pt(1f, 0.84f); pt(0.96f, 0.84f); pt(0.96f, 1f); pt(0.04f, 1f); pt(0.04f, 0.84f); pt(0f, 0.84f); path.close()
                     body(path)
-                    ticks(c, w, h, listOf(0.08f, 0.12f, 0.16f))
-                    window(c, w, h, 0.11f, 0.07f, 0.89f, 0.47f)
-                    p.color = trim(); c.drawRoundRect(RectF(0.28f * w, 0.59f * h, 0.72f * w, 0.63f * h), h * 0.02f, h * 0.02f, p)
-                    c.drawCircle(0.065f * w, 0.9f * h, h * 0.025f, p); c.drawCircle(0.935f * w, 0.9f * h, h * 0.025f, p)
+                    val lab = R(0.08f, 0.1f, 0.92f, 0.74f)
+                    rect(lab, 0xFFF2EEE2.toInt(), u * 0.02f)
+                    val sq = square(lab, 1).apply { inset(u * 0.015f, u * 0.015f) }
+                    art(sq, u * 0.012f)
+                    logoOrName(RectF(lab.left, lab.top, sq.left, lab.bottom), 0xFF333333.toInt())
                 }
-                Shape.MD, Shape.SMS -> {
+                Shape.SNES -> {
+                    rr(0f, 0f, 1f, 1f, 0.05f)
+                    body(path)
+                    val band = R(0.05f, 0.06f, 0.95f, 0.46f)
+                    rect(band, dark, u * 0.04f)
+                    val inner = RectF(band).apply { inset(u * 0.02f, u * 0.02f) }
+                    val mid = if (labelIsCover && label != null) {
+                        val r = (label!!.width.toFloat() / label!!.height).coerceIn(0.7f, 1.6f)
+                        val mw = inner.height() * r; RectF(inner.centerX() - mw / 2, inner.top, inner.centerX() + mw / 2, inner.bottom)
+                    } else square(inner)
+                    art(mid, u * 0.015f)
+                    logoOrName(RectF(band.left, band.top, mid.left, band.bottom), 0xFFF2C14E.toInt())
+                    text(region, RectF(mid.right, band.top, band.right, band.bottom), 0xFFFFFFFF.toInt(), 0.2f)
+                    rect(R(0.14f, 0.56f, 0.86f, 1f), darker(shell, 0.05f))
+                    rect(R(0.26f, 0.68f, 0.74f, 0.74f), trim(), u * 0.03f)
+                    p.color = trim(); c.drawCircle(0.06f * w, 0.9f * h, u * 0.025f, p); c.drawCircle(0.94f * w, 0.9f * h, u * 0.025f, p)
+                }
+                Shape.SNES_US -> {
                     rr(0f, 0f, 1f, 1f, 0.02f)
                     body(path)
-                    p.color = trim(); c.drawRoundRect(RectF(0.05f * w, 0.06f * h, 0.95f * w, 0.17f * h), h * 0.03f, h * 0.03f, p)
-                    if (shape == Shape.SMS) ticks(c, w, h, listOf(0.25f, 0.3f))
-                    window(c, w, h, 0.08f, 0.25f, 0.92f, 0.92f, frame = false)
+                    for (i in 0..5) { val y = 0.1f + i * 0.15f; rect(R(0f, y, 0.09f, y + 0.025f), trim()); rect(R(0.91f, y, 1f, y + 0.025f), trim()) }
+                    val lab = R(0.12f, 0.04f, 0.88f, 0.5f)
+                    rect(lab, dark, u * 0.02f)
+                    val red = RectF(lab.right - lab.width() * 0.2f, lab.top, lab.right, lab.bottom).apply { inset(u * 0.012f, u * 0.012f) }
+                    rect(red, 0xFFB8302C.toInt(), u * 0.012f)
+                    text(region, red, 0xFFFFFFFF.toInt(), 0.14f)
+                    val area = RectF(lab.left, lab.top, red.left, lab.bottom).apply { inset(u * 0.012f, u * 0.012f) }
+                    if (labelIsCover) art(area, u * 0.012f)
+                    else { val sq = square(area, -1); art(sq, u * 0.012f); logoOrName(RectF(sq.right, area.top, area.right, area.bottom), 0xFFF2C14E.toInt()) }
+                    rect(R(0.15f, 0.58f, 0.85f, 1f), darker(shell, 0.05f))
+                    rect(R(0.28f, 0.7f, 0.72f, 0.75f), trim(), u * 0.03f)
                 }
-                Shape.MD_JP -> {
-                    mv(0f, 0.12f); qd(0f, 0f, 0.08f, 0f); pt(0.92f, 0f); qd(1f, 0f, 1f, 0.12f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.17f, 0.05f, 0.83f, 0.85f)
+                Shape.MD, Shape.MD_JP -> {
+                    if (shape == Shape.MD_JP) { mv(0f, 0.12f); qd(0f, 0f, 0.1f, 0f); pt(0.9f, 0f); qd(1f, 0f, 1f, 0.12f) } else { mv(0f, 0f); pt(1f, 0f) }
+                    pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path)
+                    for (i in 0..3) { val y = 0.2f + i * 0.08f; rect(R(0f, y, 0.03f, y + 0.02f), trim()); rect(R(0.97f, y, 1f, y + 0.02f), trim()) }
+                    val lab = R(0.06f, 0.05f, 0.94f, 0.95f)
+                    rect(lab, 0xFFF2F2EE.toInt(), u * 0.04f)
+                    val inner = RectF(lab).apply { inset(u * 0.02f, u * 0.02f) }
+                    val stripW = inner.width() * 0.26f
+                    val strip = RectF(inner.right - stripW, inner.top, inner.right, inner.bottom)
+                    rect(strip, main)
+                    val area = RectF(inner.left, inner.top, strip.left - u * 0.015f, inner.bottom)
+                    if (labelIsCover) art(area, u * 0.015f) else art(square(area), u * 0.015f)
+                    logoOrName(RectF(strip), 0xFFFFFFFF.toInt(), rotate = true)
+                }
+                Shape.SMS -> {
+                    rr(0f, 0f, 1f, 1f, 0.02f)
+                    body(path)
+                    val strip = R(0.03f, 0.07f, 0.97f, 0.32f)
+                    rect(strip, 0xFFA8262A.toInt(), u * 0.015f)
+                    p.color = 0xFF6A1414.toInt(); val gs = strip.height() / 3
+                    var gx = strip.left + gs; while (gx < strip.right) { c.drawRect(gx, strip.top, gx + 1f, strip.bottom, p); gx += gs }
+                    var gy = strip.top + gs; while (gy < strip.bottom) { c.drawRect(strip.left, gy, strip.right, gy + 1f, p); gy += gs }
+                    // the name in white letters, as on the real carts; the logo would not read on the grid
+                    tp.color = 0xFFFFFFFF.toInt(); tp.textAlign = Paint.Align.LEFT
+                    tp.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+                    var size = strip.height() * 0.5f; tp.textSize = size
+                    while (size > 4f && tp.measureText(name) > strip.width() * 0.9f) { size *= 0.92f; tp.textSize = size }
+                    c.drawText(name, strip.left + strip.width() * 0.05f, strip.centerY() + size * 0.35f, tp)
+                    hLines(listOf(0.42f, 0.5f, 0.58f), 0.04f, 0.96f)
                 }
                 Shape.GG -> {
-                    mv(0f, 0.1f); qd(0f, 0f, 0.1f, 0f); pt(0.84f, 0f); pt(0.84f, 0.08f); pt(1f, 0.08f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    mv(0f, 0.1f); qd(0f, 0f, 0.1f, 0f); pt(0.78f, 0f); pt(0.78f, 0.08f); pt(1f, 0.08f); pt(1f, 1f); pt(0f, 1f); path.close()
                     body(path)
-                    p.color = trim(); c.drawRect(0.29f * w, 0.07f * h, 0.66f * w, 0.09f * h, p); c.drawRect(0.29f * w, 0.12f * h, 0.66f * w, 0.14f * h, p)
-                    window(c, w, h, 0.08f, 0.21f, 0.92f, 0.92f, frame = false)
+                    val lab = R(0.07f, 0.18f, 0.93f, 0.86f)
+                    rect(lab, 0xFF26282E.toInt(), u * 0.05f)
+                    val inner = RectF(lab).apply { inset(u * 0.02f, u * 0.02f) }
+                    val left = if (labelIsCover && label != null) RectF(inner.left, inner.top, inner.left + inner.height() * (label!!.width.toFloat() / label!!.height).coerceIn(0.6f, 1.2f), inner.bottom) else square(inner, -1)
+                    art(left, u * 0.03f)
+                    logoOrName(RectF(left.right, inner.top, inner.right, inner.bottom), 0xFFF2C14E.toInt())
+                    rect(R(0.3f, 0.9f, 0.7f, 0.96f), trim(), u * 0.03f)
                 }
                 Shape.N64 -> {
                     mv(0f, 0.2f); qd(0f, 0.1f, 0.06f, 0.08f); pt(0.22f, 0.03f); qd(0.3f, 0f, 0.35f, 0f); pt(0.65f, 0f); qd(0.7f, 0f, 0.78f, 0.03f)
                     pt(0.94f, 0.08f); qd(1f, 0.1f, 1f, 0.2f); pt(1f, 1f); pt(0f, 1f); path.close()
                     body(path)
-                    p.color = trim(); val t = maxOf(1f, w * 0.015f)
-                    c.drawRect(0.22f * w, 0.04f * h, 0.22f * w + t, h, p); c.drawRect(0.78f * w - t, 0.04f * h, 0.78f * w, h, p)
-                    window(c, w, h, 0.3f, 0.08f, 0.7f, 0.88f)
+                    val t = maxOf(1f, w * 0.012f)
+                    rect(RectF(0.2f * w, 0.05f * h, 0.2f * w + t, h), trim()); rect(RectF(0.8f * w - t, 0.05f * h, 0.8f * w, h), trim())
+                    val lab = R(0.265f, 0.08f, 0.735f, 0.92f)
+                    rect(lab, main, u * 0.05f)
+                    if (labelIsCover) art(lab, u * 0.05f)
+                    else {
+                        val sq = RectF(lab.left, lab.top, lab.right, lab.top + lab.width())
+                        art(sq, u * 0.05f)
+                        logoOrName(RectF(lab.left, sq.bottom, lab.right, lab.bottom), 0xFFFFFFFF.toInt())
+                    }
                 }
-                Shape.GB -> {
+                Shape.GB, Shape.GBC -> {
                     mv(0f, 0f); pt(0.86f, 0f); pt(1f, 0.12f); pt(1f, 1f); pt(0f, 1f); path.close()
                     body(path)
-                    p.color = trim(); c.drawRoundRect(RectF(0.11f * w, 0.05f * h, 0.86f * w, 0.17f * h), h * 0.06f, h * 0.06f, p)
-                    window(c, w, h, 0.08f, 0.22f, 0.89f, 0.85f)
-                    arrow(c, w, h, 0.5f, 0.88f, 0.06f)
+                    rect(R(0.12f, 0.05f, 0.82f, 0.14f), trim(), u * 0.05f)
+                    val lab = R(0.13f, 0.19f, 0.87f, 0.77f)
+                    rect(lab, trim(), u * 0.03f)
+                    val inner = RectF(lab).apply { inset(u * 0.02f, u * 0.02f) }
+                    rect(inner, 0xFF1A1A1E.toInt(), u * 0.02f)
+                    // the picture whole (Michel 17.12.: "nur das Icon komplett")
+                    label?.let { pic(it, inner, u * 0.02f, crop = false) } ?: logoOrName(inner, 0xFFF2C14E.toInt())
+                    tri(0.5f, 0.86f, 0.05f)
                 }
                 Shape.GBA -> {
                     mv(0f, 0f); pt(1f, 0f); pt(1f, 0.18f); pt(0.97f, 0.18f); pt(0.97f, 1f); pt(0.03f, 1f); pt(0.03f, 0.18f); pt(0f, 0.18f); path.close()
-                    body(path); window(c, w, h, 0.15f, 0.26f, 0.85f, 0.86f)
+                    body(path)
+                    val lab = R(0.14f, 0.25f, 0.86f, 0.86f)
+                    rect(lab, main, u * 0.04f)
+                    logoOrName(RectF(lab).apply { inset(u * 0.03f, u * 0.03f) }, 0xFFFFFFFF.toInt())
                 }
                 Shape.DS -> {
-                    mv(0f, 0f); pt(1f, 0f); pt(1f, 1f); pt(0.11f, 1f); pt(0f, 0.89f); path.close()
-                    body(path); window(c, w, h, 0.07f, 0.07f, 0.93f, 0.84f, frame = false)
+                    mv(0f, 0f); pt(1f, 0f); pt(1f, 1f); pt(0.12f, 1f); pt(0f, 0.88f); path.close()
+                    body(path)
+                    val lab = R(0.07f, 0.06f, 0.93f, 0.9f)
+                    rect(lab, 0xFFF4F5F6.toInt(), u * 0.02f)
+                    rect(RectF(lab.left, lab.top, lab.right, lab.top + lab.height() * 0.13f), 0xFFE6E8EB.toInt(), u * 0.02f)
+                    val area = RectF(lab.left, lab.top + lab.height() * 0.15f, lab.right, lab.bottom).apply { inset(u * 0.02f, u * 0.02f) }
+                    if (logo != null) { label?.let { pic(it, area, 0f, crop = true, alpha = 40) }; logoOrName(area, 0xFF333333.toInt()) }
+                    else label?.let { pic(it, area, u * 0.02f, crop = labelIsCover) } ?: logoOrName(area, 0xFF333333.toInt())
+                }
+                Shape.N3DS -> {
+                    mv(0f, 0f); pt(0.9f, 0f); pt(1f, 0.08f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path)
+                    val lab = R(0.06f, 0.05f, 0.94f, 0.92f)
+                    rect(lab, 0xFFFFFFFF.toInt(), u * 0.02f)
+                    val mid = RectF(lab.left, lab.top + lab.height() * 0.12f, lab.right, lab.bottom - lab.height() * 0.1f)
+                    rect(mid, 0xFF1A1A22.toInt())
+                    if (labelIsCover) art(mid, 0f) else art(square(mid), u * 0.01f)
                 }
                 Shape.HUCARD -> {
-                    rr(0f, 0f, 1f, 1f, 0.07f)
-                    body(path); window(c, w, h, 0.07f, 0.1f, 0.8f, 0.9f, frame = false)
-                    contacts(c, w, h, true, 0.86f, 0.95f, 0.1f, 0.9f, 8)
-                }
-                Shape.DISC -> {
-                    val cx = w / 2; val cy = h / 2; val r = minOf(w, h) / 2
-                    p.color = shell; c.drawCircle(cx, cy, r, p)
-                    picture(c, RectF(cx - r * 0.95f, cy - r * 0.95f, cx + r * 0.95f, cy + r * 0.95f), 0f, circle = true)
-                    p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, intArrayOf(0x30FFFFFF, 0x00FFFFFF, 0x24000000), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
-                    c.drawCircle(cx, cy, r * 0.95f, p); p.shader = null
-                    p.color = 0xFFD4D6DC.toInt(); c.drawCircle(cx, cy, r * 0.3f, p)
-                    p.color = 0xFF14171F.toInt(); c.drawCircle(cx, cy, r * 0.13f, p)
-                }
-                Shape.UMD -> {
-                    mv(0f, 0f); pt(1f, 0f); pt(1f, 0.58f); qd(1f, 1f, 0.5f, 1f); qd(0f, 1f, 0f, 0.58f); path.close()
+                    rr(0f, 0f, 1f, 1f, 0.05f)
                     body(path)
-                    val cx = w / 2; val cy = h * 0.56f; val r = w * 0.36f
-                    picture(c, RectF(cx - r, cy - r, cx + r, cy + r), 0f, circle = true)
-                    p.color = 0xFF14171F.toInt(); c.drawCircle(cx, cy, r * 0.18f, p)
+                    p.color = 0xFFC8A040.toInt(); var x = 0.08f
+                    while (x < 0.92f) { c.drawRect(x * w, 0.015f * h, (x + 0.02f) * w, 0.08f * h, p); x += 0.035f }
+                    rect(R(0.04f, 0.1f, 0.96f, 0.45f), 0xFF1A1A1E.toInt(), u * 0.04f)
+                    val lab = R(0.04f, 0.48f, 0.96f, 0.92f)
+                    rect(lab, main)
+                    if (labelIsCover) art(lab, 0f)
+                    else { val sq = square(RectF(lab).apply { inset(u * 0.02f, u * 0.02f) }, -1); art(sq, u * 0.02f); logoOrName(RectF(sq.right, lab.top, lab.right, lab.bottom), 0xFFFFFFFF.toInt()) }
+                    hLines(listOf(0.95f, 0.965f), 0.4f, 0.6f)
                 }
-                Shape.CART -> {
+                else -> {
                     rr(0f, 0.06f, 1f, 1f, 0.05f)
-                    body(path); window(c, w, h, 0.12f, 0.16f, 0.88f, 0.8f)
+                    body(path)
+                    val lab = R(0.12f, 0.16f, 0.88f, 0.8f)
+                    rect(lab, trim(), u * 0.03f)
+                    art(RectF(lab).apply { inset(u * 0.02f, u * 0.02f) }.let { if (labelIsCover) it else square(it) }, u * 0.02f)
                 }
             }
-            cv = null
+        }
+
+        /** A disc: the real disc's scan, else the picture round (or as a card) under the system's plain overlay and the logo. */
+        private fun disc() {
+            val w = ww; val h = hh
+            if (shape == Shape.UMD) { umd(); return }
+            val k = if (shape == Shape.GC) 0.84f else 1f
+            val cx = w / 2; val cy = h / 2; val r = minOf(w, h) / 2 * k
+            val d = RectF(cx - r, cy - r, cx + r, cy + r)
+            scan?.let { pic(it, d, 0f, crop = true, circle = true); return }
+            cv.save()
+            val clip = Path().apply { addCircle(cx, cy, r * 0.985f, Path.Direction.CW) }
+            cv.clipPath(clip)
+            val filter = when (shape) { Shape.DREAMCAST -> duotone(0xFF4ADAD0.toInt()); Shape.MEGACD -> duotone(0xFF6AB8FF.toInt()); else -> null }
+            if (shape == Shape.MEGACD) { p.color = 0xFFC8CAD0.toInt(); cv.drawCircle(cx, cy, r, p) } else { p.color = main; cv.drawCircle(cx, cy, r, p) }
+            val b = label
+            if (b != null) {
+                val ar = b.width.toFloat() / b.height
+                if (ar in 0.8f..1.25f) pic(b, d, 0f, crop = true, circle = true, filter = filter, alpha = if (shape == Shape.MEGACD) 200 else 255)
+                else {
+                    // too tall or wide to go round: a card on the disc in the game's colour
+                    val cw = r * 1.1f; val ch = cw / ar
+                    val card = if (ar < 1f) RectF(cx - r * 0.9f * ar, cy - r * 0.1f, cx + r * 0.9f * ar, cy - r * 0.1f + r * 1.8f * 0.55f) else RectF(cx - cw / 2, cy + r * 0.05f, cx + cw / 2, cy + r * 0.05f + ch)
+                    pic(b, card, r * 0.05f, crop = false, filter = filter)
+                }
+            }
+            // the system's plain marks: bands, caps, strips
+            when (shape) {
+                Shape.PS2 -> rect(RectF(d.left, cy + r * 0.62f, d.right, d.bottom), 0xFFD0D2D6.toInt())
+                Shape.SATURN -> { p.shader = android.graphics.LinearGradient(d.left, 0f, d.right, 0f, intArrayOf(0xFF8A6A2A.toInt(), 0xFFE8C86A.toInt(), 0xFF8A6A2A.toInt()), null, Shader.TileMode.CLAMP); cv.drawRect(d.left, cy + r * 0.5f, d.right, cy + r * 0.64f, p); p.shader = null }
+                Shape.MEGACD -> rect(RectF(d.left, cy + r * 0.55f, d.right, d.bottom), 0xFF111111.toInt())
+                Shape.DREAMCAST -> rect(RectF(cx - r * 0.26f, cy, cx + r * 0.26f, d.bottom), 0xCC0E3A38.toInt())
+                Shape.GC -> rect(RectF(d.left, cy + r * 0.18f, d.right, d.bottom), 0xF0111111.toInt())
+                Shape.WIIU -> rect(RectF(d.left, d.top, d.right, cy - r * 0.62f), 0xFFE6E8EB.toInt())
+                else -> {}
+            }
+            // the game's logo (Wii: below the hole)
+            val logoBox = if (shape == Shape.WII) RectF(cx - r * 0.6f, cy + r * 0.32f, cx + r * 0.6f, cy + r * 0.75f)
+                else if (shape == Shape.WIIU) RectF(cx - r * 0.85f, cy - r * 0.5f, cx - r * 0.1f, cy + r * 0.05f)
+                else RectF(cx - r * 0.62f, cy - r * 0.82f, cx + r * 0.62f, cy - r * 0.36f)
+            if (logo != null || b == null) logoOrName(logoBox, if (shape == Shape.MEGACD) 0xFF444444.toInt() else 0xFFFFFFFF.toInt())
+            cv.restore()
+            // rim and hub
+            p.style = Paint.Style.STROKE; p.strokeWidth = maxOf(1f, r * 0.03f)
+            p.color = when (shape) { Shape.WIIU -> 0xFF2AB8E8.toInt(); else -> 0xFFC8CAD0.toInt() }
+            cv.drawCircle(cx, cy, r * 0.985f, p); p.style = Paint.Style.FILL
+            val hub = when (shape) { Shape.SATURN -> 0.36f; Shape.DREAMCAST -> 0.3f; Shape.GC -> 0.3f; else -> 0.26f }
+            p.color = when (shape) { Shape.PS1 -> 0xFF26272C.toInt(); Shape.MEGACD -> 0xFF4A4C54.toInt(); Shape.WII -> 0xFF7A2A2A.toInt(); Shape.GC -> 0x99D4D6DC.toInt(); else -> 0xFFD4D6DC.toInt() }
+            cv.drawCircle(cx, cy, r * hub, p)
+            p.color = 0xFF14161A.toInt(); cv.drawCircle(cx, cy, r * 0.11f, p)
+        }
+
+        private fun umd() {
+            val w = ww; val h = hh
+            val path = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, h * 0.58f); quadTo(w, h, w * 0.5f, h); quadTo(0f, h, 0f, h * 0.58f); close() }
+            body(path)
+            val cx = w / 2; val cy = h * 0.53f; val r = w * 0.43f
+            scan?.let { pic(it, RectF(cx - r, cy - r, cx + r, cy + r), 0f, crop = true, circle = true); return }
+            p.color = main; cv.drawCircle(cx, cy, r, p)
+            label?.let { pic(it, RectF(cx - r, cy - r, cx + r, cy + r), 0f, crop = true, circle = true) }
+            logoOrName(RectF(cx - r * 0.7f, cy - r * 0.9f, cx + r * 0.7f, cy - r * 0.45f), 0xFFFFFFFF.toInt())
+            p.color = 0xFFFFFFFF.toInt(); cv.drawCircle(cx, cy, r * 0.38f, p)
         }
     }
 
@@ -286,19 +474,22 @@ object Rune {
     private fun darker(c: Int, f: Float) = android.graphics.Color.rgb(
         (android.graphics.Color.red(c) * (1 - f)).toInt(), (android.graphics.Color.green(c) * (1 - f)).toInt(), (android.graphics.Color.blue(c) * (1 - f)).toInt())
 
-    /** A medium for a game, its cover fetched in the background (always drawn, for one look across all games). */
+    /** A medium for a game, its pictures fetched in the background: disc scan, cover (ES-DE) or icon (Cocoon), logo. */
     private fun medium(svc: HugminnService, pal: Palette, g: ChangeViews.Game): Medium {
         val shape = shapeOf(g.rom)
         val accent = ChangeViews.get(svc, ChangeViews.Mode.RUNE, "shell") == "accent"
         val look = when { pal.dots -> 2; Look.pixel(svc) -> 1; else -> 0 }
-        val med = Medium(svc, shape, if (accent) ChangeViews.accent(svc, pal) else systemShell(g.rom, shape), look)
+        val med = Medium(svc, shape, if (accent) ChangeViews.accent(svc, pal) else systemShell(g.rom, shape), look,
+            g.name ?: Apps.label(svc, g.pkg), regionText(g.rom), tintShell = shape == Shape.FAMICOM && !accent)
         fun load() {
             val rom = g.rom
             if (rom == null) {
                 runCatching { med.label = svc.packageManager.getApplicationIcon(g.pkg).let { d -> Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 192, 192); d.draw(Canvas(it)) } } }
                 return
             }
-            for (k in listOf("cover", "icon")) CocoonArt.artForRom(svc, rom, k) { load() }?.let { med.label = it; return }
+            if (shape.disc && med.scan == null) CocoonArt.artForRom(svc, rom, "media") { load() }?.let { med.scan = it }
+            if (med.label == null) for (k in listOf("cover", "icon")) CocoonArt.artForRom(svc, rom, k) { load() }?.let { med.labelIsCover = k == "cover"; med.label = it; break }
+            if (med.logo == null) for (k in listOf("logo", "marquee")) CocoonArt.artForRom(svc, rom, k) { load() }?.let { med.logo = it; break }
         }
         load()
         return med
@@ -343,7 +534,7 @@ object Rune {
         val stageW = b.w - 2 * pad
         val stageH = (b.h * 0.72f).toInt()
         val shape = shapeOf(new.rom)
-        val disc = shape == Shape.DISC
+        val disc = shape.disc
         val floorY = (stageH * 0.9f).toInt()
         val medH = minOf(floorY * 0.92f, stageW * 0.58f / shape.ratio).toInt()
         val medW = (medH * shape.ratio).toInt()
