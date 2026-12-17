@@ -429,6 +429,8 @@ object LaunchGuard {
             bottomMark = bt.mark; bottomNote = bt.note
             return bt.view
         }
+        // one screen with Rune chosen: the two games big (40 / 60) and the question as a bar below (Michel 17.12.)
+        val runeSingle = other == null && ChangeViews.mode(svc) == ChangeViews.Mode.RUNE && !stuck && !parked
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(svc.dp(28), svc.dp(22), svc.dp(28), svc.dp(20))
@@ -437,6 +439,30 @@ object LaunchGuard {
                 // two screens: Showcase or Spotlight (ChangeViews), filling the lower screen
                 background = null; setPadding(0, 0, 0, 0)
                 addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                return@apply
+            }
+            if (runeSingle) {
+                background = null; setPadding(0, 0, 0, 0)
+                quitBtn = button(KeyEvent.KEYCODE_BUTTON_A, if (ready) t("Spiel starten", "Start the game") else t("Starten", "Start"), true) { quit() }
+                stayBtn = button(KeyEvent.KEYCODE_BUTTON_B, if (ready) t("Abbrechen", "Cancel") else t("Zum Spiel zurück", "Back to the game"), false) { toGame() }
+                val bar = LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER
+                    addView(stayBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 40 else 44)).apply { marginEnd = svc.dp(10) })
+                    addView(quitBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, svc.dp(if (narrow) 40 else 44)).apply { marginEnd = svc.dp(16) })
+                    addView(LinearLayout(svc).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_HOME, 20))
+                        addView(label(t("Launcher", "Launcher"), 13f, pal.onSurfaceVariant).apply { setPadding(svc.dp(6), 0, 0, 0) })
+                        isClickable = true; setOnClickListener { toStart() }
+                    })
+                }
+                // the chosen button is marked like the other one-screen question (mark() looks at these)
+                oldPic = LinearLayout(svc).apply { addView(View(svc)) }
+                newPic = LinearLayout(svc).apply { addView(View(svc)) }
+                val b = ChangeViews.box(svc, display)
+                addView(Rune.top(svc, pal, b, ChangeViews.Game(if (ready) app else oldGame, oldRom.takeUnless { ready }, pkg), ChangeViews.Game(newGame, newRom, pkg), true, bar),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                Glyphs.note("doppelstart: Rune auf einem Bildschirm")
                 return@apply
             }
             addView(label(if (stuck) t("RetroArch hat noch ein Spiel offen", "RetroArch still has a game open") else if (parked) t("RetroArch läuft schon", "RetroArch is already running") else if (ready) t("RetroArch ist bereit", "RetroArch is ready") else t("Noch ein Spiel offen", "A game is still open"),
@@ -582,7 +608,7 @@ object LaunchGuard {
                     KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
                 }
         }
-        if (other != null) root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (other != null || runeSingle) root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         else root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         mark()
         val lp = WindowManager.LayoutParams(
