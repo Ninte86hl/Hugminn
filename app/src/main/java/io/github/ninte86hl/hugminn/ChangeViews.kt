@@ -188,7 +188,12 @@ object ChangeViews {
     private fun infoLine(svc: HugminnService, m: Mode, g: Game, running: Boolean, view: TextView, extra: String? = null) {
         fun fill() {
             val parts = mutableListOf<String>()
-            if (on(svc, m, "info")) { parts += Apps.label(svc, g.pkg); Apps.platform(g.pkg)?.let { parts += it } }
+            if (on(svc, m, "info")) {
+                // emulator · system (the system from the game's folder: RetroArch runs them all)
+                val emu = Apps.label(svc, g.pkg)
+                parts += emu
+                (systemOf(g.rom) ?: Apps.platform(g.pkg))?.takeIf { !it.equals(emu, true) }?.let { parts += it }
+            }
             if (on(svc, m, "time")) {
                 val st = if (running) CocoonSync.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
                 st?.second?.takeIf { it > 0 }?.let { min -> parts += if (min >= 60) t("${min / 60} h ${min % 60} min gespielt", "${min / 60} h ${min % 60} min played") else t("$min min gespielt", "$min min played") }
@@ -198,6 +203,21 @@ object ChangeViews {
             view.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
         }
         fill()
+    }
+
+    /** The system of a game file, by its folder (ES-DE / Cocoon names); null unknown. */
+    fun systemOf(rom: String?): String? {
+        val dir = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        return when (dir) {
+            "nes", "famicom" -> "NES"; "snes", "sfc", "superfamicom" -> "SNES"; "n64" -> "N64"; "gb" -> "Game Boy"; "gbc" -> "Game Boy Color"
+            "gba" -> "GBA"; "nds" -> "DS"; "3ds", "n3ds" -> "3DS"; "gc", "gamecube" -> "GameCube"; "wii" -> "Wii"; "wiiu" -> "Wii U"; "switch" -> "Switch"
+            "psx", "ps1" -> "PlayStation"; "ps2" -> "PS2"; "psp" -> "PSP"; "psvita" -> "PS Vita"
+            "genesis", "megadrive", "md" -> "Mega Drive"; "mastersystem", "sms" -> "Master System"; "gamegear", "gg" -> "Game Gear"
+            "segacd", "megacd" -> "Mega-CD"; "sega32x" -> "32X"; "saturn" -> "Saturn"; "dreamcast", "dc" -> "Dreamcast"
+            "pcengine", "pce", "tg16" -> "PC Engine"; "neogeo" -> "Neo Geo"; "arcade", "mame", "fbneo" -> "Arcade"
+            "atari2600" -> "Atari 2600"; "lynx" -> "Lynx"; "ngp", "ngpc" -> "Neo Geo Pocket"; "wonderswan", "wsc" -> "WonderSwan"
+            else -> if (dir.length <= 4) dir.uppercase() else null
+        }
     }
 
     /** The background chosen: the style's own, or the game's hero (blurred or as it is) darkened. */
@@ -242,12 +262,12 @@ object ChangeViews {
         val hasPic = kinds.isNotEmpty()
         val info = text(svc, "", 3.8f, pal.onSurfaceVariant, false, b, 2)
         // a hint row: small pause sign (when no scene shows it) + the hint
-        fun hintRow(center: Boolean): View? {
+        fun hintRow(center: Boolean, short: String? = null): View? {
             if (hint == null && !showcase) return null
             return LinearLayout(svc).apply {
                 gravity = Gravity.CENTER_VERTICAL or (if (center) Gravity.CENTER_HORIZONTAL else Gravity.START)
                 addView(smallPause, LinearLayout.LayoutParams(b.px(6f), b.px(6f)))
-                if (hint != null) addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+                if (hint != null) addView(text(svc, short ?: hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
                 else addView(text(svc, t("angehalten", "paused"), 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
             }
         }
@@ -298,7 +318,7 @@ object ChangeViews {
                 side.addView(logoOrName(svc, pal, m, b, g, 6.5f, 3, false), LinearLayout.LayoutParams(MATCH, b.px(24f)))
                 infoLine(svc, m, g, true, info)
                 side.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(3f) })
-                hintRow(false)?.let { side.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) }) }
+                hintRow(false, t("angehalten · Auswahl unten", "paused · choose below"))?.let { side.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) }) }
                 row.addView(side, LinearLayout.LayoutParams(0, WRAP, 1f))
                 block = row
             } else {
