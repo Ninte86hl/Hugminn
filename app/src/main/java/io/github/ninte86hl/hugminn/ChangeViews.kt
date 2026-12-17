@@ -101,7 +101,7 @@ object ChangeViews {
     }
 
     /** The pause sign: two bars on a light round disc. */
-    private fun pauseMark(svc: HugminnService, size: Int) = LinearLayout(svc).apply {
+    internal fun pauseMark(svc: HugminnService, size: Int) = LinearLayout(svc).apply {
         gravity = Gravity.CENTER
         background = rounded(0xEEFFFFFF.toInt(), size / 2f)
         repeat(2) { i ->

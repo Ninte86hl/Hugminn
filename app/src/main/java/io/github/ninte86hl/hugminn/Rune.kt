@@ -22,8 +22,9 @@ import android.widget.LinearLayout
 object Rune {
     /** How the medium is drawn: a cartridge, card or disc of one system's outline (no names, no logos). */
     enum class Shape(val ratio: Float) {
-        NES(0.78f), FAMICOM(1.18f), SNES(1.41f), SNES_US(1.41f), MD(0.82f), MD_JP(0.82f), SMS(1.12f), GG(0.97f),
-        N64(1.2f), GB(0.86f), GBA(1.6f), DS(0.88f), HUCARD(1.55f), DISC(1f), UMD(0.9f), CART(0.88f)
+        // outlines and proportions after the physical-media pictures of the XMB theme for ES-DE (Michel 17.12.), drawn anew
+        NES(0.88f), FAMICOM(1.52f), SNES(1.44f), SNES_US(1.44f), MD(1.53f), MD_JP(1.49f), SMS(1.53f), GG(1f),
+        N64(1.53f), GB(0.88f), GBA(1.69f), DS(0.96f), HUCARD(1.57f), DISC(1f), UMD(0.94f), CART(0.88f)
     }
 
     private fun dir(rom: String?) = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase() ?: ""
@@ -131,6 +132,17 @@ object Rune {
             picture(c, box, rad)
         }
 
+        private fun trim() = if (dark(shell)) lighter(shell, 0.14f) else darker(shell, 0.16f)
+        /** Small notches along both side edges (SNES, Master System). */
+        private fun ticks(c: Canvas, w: Float, h: Float, ys: List<Float>) {
+            p.color = trim(); val t = maxOf(1f, h * 0.015f)
+            ys.forEach { y -> c.drawRect(0f, y * h, w * 0.025f, y * h + t, p); c.drawRect(w * 0.975f, y * h, w, y * h + t, p) }
+        }
+        private fun arrow(c: Canvas, w: Float, h: Float, cx: Float, top: Float, size: Float) {
+            p.color = trim()
+            val s = size * minOf(w, h); val tri = Path()
+            tri.moveTo(cx * w - s, top * h); tri.lineTo(cx * w + s, top * h); tri.lineTo(cx * w, top * h + s * 0.9f); tri.close(); c.drawPath(tri, p)
+        }
         private fun ridges(c: Canvas, w: Float, h: Float, ys: List<Float>, l: Float, r: Float) {
             p.color = if (dark(shell)) lighter(shell, 0.1f) else darker(shell, 0.14f)
             val t = maxOf(1f, h * 0.018f)
@@ -172,61 +184,61 @@ object Rune {
             fun rr(l: Float, t: Float, r: Float, b: Float, rad: Float) = path.addRoundRect(RectF(l * w, t * h, r * w, b * h), rad * minOf(w, h), rad * minOf(w, h), Path.Direction.CW)
             when (shape) {
                 Shape.NES -> {
-                    mv(0f, 0f); pt(1f, 0f); pt(1f, 0.91f); pt(0.88f, 0.91f); pt(0.8f, 1f); pt(0.2f, 1f); pt(0.12f, 0.91f); pt(0f, 0.91f); path.close()
-                    body(path); ridges(c, w, h, listOf(0.06f, 0.12f, 0.18f), 0.07f, 0.93f)
-                    window(c, w, h, 0.12f, 0.26f, 0.88f, 0.84f)
+                    mv(0f, 0f); pt(1f, 0f); pt(1f, 0.86f); pt(0.93f, 0.86f); pt(0.93f, 1f); pt(0.07f, 1f); pt(0.07f, 0.86f); pt(0f, 0.86f); path.close()
+                    body(path); window(c, w, h, 0.25f, 0.06f, 0.75f, 0.68f)
+                    arrow(c, w, h, 0.5f, 0.75f, 0.07f)
                 }
                 Shape.FAMICOM -> {
+                    mv(0f, 0.1f); qd(0f, 0f, 0.07f, 0f); pt(0.93f, 0f); qd(1f, 0f, 1f, 0.1f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path); window(c, w, h, 0.08f, 0.1f, 0.92f, 0.84f, frame = false)
+                }
+                Shape.SNES, Shape.SNES_US -> {
+                    rr(0f, 0f, 1f, 1f, 0.03f)
+                    body(path)
+                    ticks(c, w, h, listOf(0.08f, 0.12f, 0.16f))
+                    window(c, w, h, 0.11f, 0.07f, 0.89f, 0.47f)
+                    p.color = trim(); c.drawRoundRect(RectF(0.28f * w, 0.59f * h, 0.72f * w, 0.63f * h), h * 0.02f, h * 0.02f, p)
+                    c.drawCircle(0.065f * w, 0.9f * h, h * 0.025f, p); c.drawCircle(0.935f * w, 0.9f * h, h * 0.025f, p)
+                }
+                Shape.MD, Shape.SMS -> {
+                    rr(0f, 0f, 1f, 1f, 0.02f)
+                    body(path)
+                    p.color = trim(); c.drawRoundRect(RectF(0.05f * w, 0.06f * h, 0.95f * w, 0.17f * h), h * 0.03f, h * 0.03f, p)
+                    if (shape == Shape.SMS) ticks(c, w, h, listOf(0.25f, 0.3f))
+                    window(c, w, h, 0.08f, 0.25f, 0.92f, 0.92f, frame = false)
+                }
+                Shape.MD_JP -> {
                     mv(0f, 0.12f); qd(0f, 0f, 0.08f, 0f); pt(0.92f, 0f); qd(1f, 0f, 1f, 0.12f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.1f, 0.12f, 0.9f, 0.74f); ridges(c, w, h, listOf(0.82f, 0.88f), 0.1f, 0.9f)
-                }
-                Shape.SNES -> {
-                    mv(0f, 0.18f); qd(0f, 0f, 0.12f, 0f); pt(0.3f, 0f); qd(0.36f, 0f, 0.39f, 0.07f); qd(0.43f, 0.14f, 0.5f, 0.14f)
-                    qd(0.57f, 0.14f, 0.61f, 0.07f); qd(0.64f, 0f, 0.7f, 0f); pt(0.88f, 0f); qd(1f, 0f, 1f, 0.18f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.12f, 0.22f, 0.88f, 0.72f); ridges(c, w, h, listOf(0.84f), 0.08f, 0.92f)
-                }
-                Shape.SNES_US -> {
-                    rr(0f, 0f, 1f, 1f, 0.05f)
-                    body(path); sideRidges(c, w, h, listOf(0.03f, 0.065f, 0.92f, 0.955f), 0.08f, 0.6f)
-                    window(c, w, h, 0.14f, 0.1f, 0.86f, 0.66f); ridges(c, w, h, listOf(0.8f, 0.86f), 0.14f, 0.86f)
-                }
-                Shape.MD, Shape.MD_JP -> {
-                    if (shape == Shape.MD_JP) { mv(0f, 0.1f); qd(0f, 0f, 0.12f, 0f); pt(0.88f, 0f); qd(1f, 0f, 1f, 0.1f) }
-                    else { mv(0f, 0f); pt(1f, 0f) }
-                    pt(1f, 0.12f); pt(0.95f, 0.15f); pt(0.95f, 1f); pt(0.05f, 1f); pt(0.05f, 0.15f); pt(0f, 0.12f); path.close()
-                    body(path); ridges(c, w, h, listOf(0.035f, 0.07f), 0.05f, 0.95f)
-                    window(c, w, h, 0.12f, 0.2f, 0.88f, 0.95f, frame = false)
-                }
-                Shape.SMS -> {
-                    mv(0f, 0f); pt(1f, 0f); pt(1f, 0.2f); pt(0.94f, 0.2f); pt(0.94f, 1f); pt(0.06f, 1f); pt(0.06f, 0.2f); pt(0f, 0.2f); path.close()
-                    body(path); ridges(c, w, h, listOf(0.06f, 0.12f), 0.05f, 0.95f)
-                    window(c, w, h, 0.12f, 0.28f, 0.88f, 0.94f, frame = false)
+                    body(path); window(c, w, h, 0.17f, 0.05f, 0.83f, 0.85f)
                 }
                 Shape.GG -> {
-                    rr(0f, 0f, 1f, 1f, 0.04f)
-                    body(path); window(c, w, h, 0.1f, 0.08f, 0.9f, 0.66f, frame = false)
-                    p.color = lighter(shell, 0.12f); c.drawRoundRect(RectF(0.28f * w, 0.76f * h, 0.72f * w, 0.86f * h), h * 0.03f, h * 0.03f, p)
+                    mv(0f, 0.1f); qd(0f, 0f, 0.1f, 0f); pt(0.84f, 0f); pt(0.84f, 0.08f); pt(1f, 0.08f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path)
+                    p.color = trim(); c.drawRect(0.29f * w, 0.07f * h, 0.66f * w, 0.09f * h, p); c.drawRect(0.29f * w, 0.12f * h, 0.66f * w, 0.14f * h, p)
+                    window(c, w, h, 0.08f, 0.21f, 0.92f, 0.92f, frame = false)
                 }
                 Shape.N64 -> {
-                    mv(0f, 0.33f); qd(0f, 0f, 0.3f, 0f); pt(0.7f, 0f); qd(1f, 0f, 1f, 0.33f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); sideRidges(c, w, h, listOf(0.07f, 0.11f, 0.89f, 0.93f), 0.38f, 0.94f)
-                    window(c, w, h, 0.24f, 0.1f, 0.76f, 0.72f)
+                    mv(0f, 0.2f); qd(0f, 0.1f, 0.06f, 0.08f); pt(0.22f, 0.03f); qd(0.3f, 0f, 0.35f, 0f); pt(0.65f, 0f); qd(0.7f, 0f, 0.78f, 0.03f)
+                    pt(0.94f, 0.08f); qd(1f, 0.1f, 1f, 0.2f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path)
+                    p.color = trim(); val t = maxOf(1f, w * 0.015f)
+                    c.drawRect(0.22f * w, 0.04f * h, 0.22f * w + t, h, p); c.drawRect(0.78f * w - t, 0.04f * h, 0.78f * w, h, p)
+                    window(c, w, h, 0.3f, 0.08f, 0.7f, 0.88f)
                 }
                 Shape.GB -> {
-                    mv(0f, 0f); pt(0.84f, 0f); pt(1f, 0.13f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); ridges(c, w, h, listOf(0.06f), 0.08f, 0.74f)
-                    window(c, w, h, 0.1f, 0.15f, 0.9f, 0.8f)
-                    p.color = darker(shell, 0.2f)
-                    val tri = Path(); tri.moveTo(0.42f * w, 0.86f * h); tri.lineTo(0.58f * w, 0.86f * h); tri.lineTo(0.5f * w, 0.94f * h); tri.close(); c.drawPath(tri, p)
+                    mv(0f, 0f); pt(0.86f, 0f); pt(1f, 0.12f); pt(1f, 1f); pt(0f, 1f); path.close()
+                    body(path)
+                    p.color = trim(); c.drawRoundRect(RectF(0.11f * w, 0.05f * h, 0.86f * w, 0.17f * h), h * 0.06f, h * 0.06f, p)
+                    window(c, w, h, 0.08f, 0.22f, 0.89f, 0.85f)
+                    arrow(c, w, h, 0.5f, 0.88f, 0.06f)
                 }
                 Shape.GBA -> {
-                    mv(0f, 0.25f); qd(0f, 0.05f, 0.1f, 0.03f); qd(0.5f, -0.05f, 0.9f, 0.03f); qd(1f, 0.05f, 1f, 0.25f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.12f, 0.22f, 0.88f, 0.84f, frame = false)
+                    mv(0f, 0f); pt(1f, 0f); pt(1f, 0.18f); pt(0.97f, 0.18f); pt(0.97f, 1f); pt(0.03f, 1f); pt(0.03f, 0.18f); pt(0f, 0.18f); path.close()
+                    body(path); window(c, w, h, 0.15f, 0.26f, 0.85f, 0.86f)
                 }
                 Shape.DS -> {
-                    mv(0f, 0f); pt(0.82f, 0f); pt(1f, 0.12f); pt(1f, 1f); pt(0f, 1f); path.close()
-                    body(path); window(c, w, h, 0.1f, 0.14f, 0.9f, 0.74f, frame = false)
-                    contacts(c, w, h, false, 0.84f, 0.95f, 0.1f, 0.9f, 7)
+                    mv(0f, 0f); pt(1f, 0f); pt(1f, 1f); pt(0.11f, 1f); pt(0f, 0.89f); path.close()
+                    body(path); window(c, w, h, 0.07f, 0.07f, 0.93f, 0.84f, frame = false)
                 }
                 Shape.HUCARD -> {
                     rr(0f, 0f, 1f, 1f, 0.07f)
@@ -251,8 +263,7 @@ object Rune {
                 }
                 Shape.CART -> {
                     rr(0f, 0.06f, 1f, 1f, 0.05f)
-                    body(path); ridges(c, w, h, listOf(0.12f, 0.17f), 0.08f, 0.92f)
-                    window(c, w, h, 0.1f, 0.24f, 0.9f, 0.86f)
+                    body(path); window(c, w, h, 0.12f, 0.16f, 0.88f, 0.8f)
                 }
             }
             cv = null
@@ -298,51 +309,76 @@ object Rune {
         val m = ChangeViews.Mode.RUNE
         ChangeViews.backdrop(this, svc, pal, m, new)
         val pixel = Look.pixel(svc)
-        val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(5f), b.px(4f), b.px(5f), b.px(3f)) }
+        val pad = b.px(5f)
+        val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, b.px(4f), pad, 0) }
 
-        // the stage: the medium above, the slot (or tray) in front of its foot
-        val shape = shapeOf(new.rom)
-        val stageH = (b.h * 0.62f).toInt()
-        val medH = (stageH * 0.8f).toInt()
-        val slotH = (stageH * 0.18f).toInt()
-        // how deep it sits in the slot (Michel's screenshot 17.12.: visibly in, the label still whole)
-        val sink = (medH * (if (shape == Shape.DISC || shape == Shape.UMD) 0.12f else 0.14f)).toInt()
-        val stage = FrameLayout(svc).apply { clipChildren = false; clipToPadding = false }
-        val fresh = medium(svc, pal, new)
-        val gone = if (animate && old.rom != null && old.rom != new.rom) medium(svc, pal, old) else null
-        val medLp = { FrameLayout.LayoutParams(WRAP, medH, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = stageH - slotH - medH + sink } }
-        gone?.let { stage.addView(it, medLp()) }
-        stage.addView(fresh, medLp())
-        val slotW = (medH * shape.ratio * 1.3f).toInt().coerceIn((b.w * 0.3f).toInt(), (b.w * 0.7f).toInt())
-        stage.addView(FrameLayout(svc).apply {
-            background = Look.shape(svc, pixel, 0xFF14171F.toInt(), b.u * 2.5f, maxOf(1, svc.dp(1)), 0xFF3A3F4C.toInt())
-            elevation = b.u
-            addView(View(svc).apply { background = Look.shape(svc, pixel, 0xFF05060A.toInt(), b.u) },
-                FrameLayout.LayoutParams((slotW * 0.76f).toInt(), maxOf(2, slotH / 5), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = slotH / 4 })
-        }, FrameLayout.LayoutParams(slotW, slotH, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        col.addView(stage, LinearLayout.LayoutParams(MATCH, stageH))
-
-        // below: the logo (or name) and the details
+        // on top: the logo on the left, the details on the right (Michel 17.12.)
         val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.addView(ChangeViews.logoAt(svc, pal, m, b, new, (b.w * 0.4f).toInt(), (b.h * 0.15f).toInt(), Gravity.CENTER_VERTICAL or Gravity.START, 6.5f, false),
-            LinearLayout.LayoutParams(0, (b.h * 0.17f).toInt(), 1f))
+        row.addView(ChangeViews.logoAt(svc, pal, m, b, new, (b.w * 0.42f).toInt(), (b.h * 0.14f).toInt(), Gravity.CENTER_VERTICAL or Gravity.START, 6.5f, false),
+            LinearLayout.LayoutParams(0, (b.h * 0.16f).toInt(), 1f))
         if (ChangeViews.on(svc, m, "info")) {
-            val info = ChangeViews.text(svc, "", 3.6f, pal.onSurfaceVariant, false, b, 3).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+            val info = ChangeViews.text(svc, "", 3.6f, pal.onSurfaceVariant, false, b, 2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
             fun fill() {
                 val parts = mutableListOf<String>()
                 (ChangeViews.systemName(new.rom) ?: Apps.platform(new.pkg) ?: Apps.label(svc, new.pkg)).let { parts += it }
                 val min = new.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }?.second ?: 0
                 if (min > 0) parts += if (min >= 60) t("${min / 60} h ${min % 60} min gespielt", "${min / 60} h ${min % 60} min played") else t("$min min gespielt", "$min min played")
-                if (old.name != null) parts += t("ersetzt ${old.name} (pausiert)", "replaces ${old.name} (paused)")
                 info.text = parts.joinToString("\n")
             }
             fill()
             row.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
-        col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
+        col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        col.addView(View(svc).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(MATCH, maxOf(1, svc.dp(1))).apply { topMargin = b.px(1.5f) })
+
+        // below: the running game's medium leaning on the left, the new one in the slot on the right, near the foot
+        val stageW = b.w - 2 * pad
+        val stageH = (b.h * 0.72f).toInt()
+        val shape = shapeOf(new.rom)
+        val slotH = (stageH * 0.15f).toInt()
+        val medH = minOf(stageH * 0.74f, stageW * 0.46f / shape.ratio).toInt()
+        val medW = (medH * shape.ratio).toInt()
+        val rightCx = (stageW * 0.66f).toInt()
+        val sink = (medH * 0.12f).toInt()
+        val freshTop = stageH - slotH - medH + sink
+        val stage = FrameLayout(svc).apply { clipChildren = false; clipToPadding = false }
+        val showOld = old.rom != null && old.rom != new.rom || (old.rom == null && old.name != null)
+        var leaning: Medium? = null
+        var chip: View? = null
+        val leftCx = (stageW * 0.19f).toInt()
+        var oldTop = 0; var oldW = 0; var oldH = 0
+        if (showOld) {
+            val o = medium(svc, pal, old)
+            val r = o.shape.ratio
+            oldH = minOf(stageH * 0.56f, stageW * 0.3f / r).toInt(); oldW = (oldH * r).toInt()
+            oldTop = ((stageH - slotH) * 0.5f - oldH / 2f).toInt().coerceAtLeast(b.px(2f))
+            o.rotation = -10f; o.alpha = 0.6f
+            stage.addView(o, FrameLayout.LayoutParams(oldW, oldH).apply { leftMargin = leftCx - oldW / 2; topMargin = oldTop })
+            leaning = o
+            val c = LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = Look.shape(svc, pixel, pal.tile, b.u * 2)
+                setPadding(b.px(2.5f), b.px(1.2f), b.px(3f), b.px(1.2f))
+                addView(ChangeViews.pauseMark(svc, b.px(4f)), LinearLayout.LayoutParams(b.px(4f), b.px(4f)))
+                addView(ChangeViews.text(svc, t("Pausiert", "Paused"), 3.4f, pal.onSurface, true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(1.5f) })
+            }
+            val chipW = b.px(26f)
+            stage.addView(c, FrameLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = (leftCx - chipW / 2).coerceAtLeast(0); topMargin = oldTop + oldH + b.px(3f) })
+            chip = c
+        }
+        val fresh = medium(svc, pal, new)
+        stage.addView(fresh, FrameLayout.LayoutParams(medW, medH).apply { leftMargin = rightCx - medW / 2; topMargin = freshTop })
+        val slotW = (medW * 1.25f).toInt().coerceAtMost(stageW - rightCx + medW / 2 + b.px(4f))
+        stage.addView(FrameLayout(svc).apply {
+            background = Look.shape(svc, pixel, 0xFF14171F.toInt(), b.u * 2.5f, maxOf(1, svc.dp(1)), 0xFF3A3F4C.toInt())
+            elevation = b.u
+            addView(View(svc).apply { background = Look.shape(svc, pixel, 0xFF05060A.toInt(), b.u) },
+                FrameLayout.LayoutParams((slotW * 0.8f).toInt(), maxOf(2, slotH / 5), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = slotH / 3 })
+        }, FrameLayout.LayoutParams(slotW, slotH).apply { leftMargin = rightCx - slotW / 2; topMargin = stageH - slotH - b.px(2f) })
+        col.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = b.px(2f) })
         addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // the change: the old medium rises out, the new one comes down into the slot and clicks
+        // the change: the old medium rises out of the slot and comes to rest on the left, then the new one slides in and clicks
         if (animate && ChangeViews.get(svc, m, "anim") == "slide") {
             val up = -(stageH + b.px(10f)).toFloat()
             fresh.translationY = up
@@ -350,13 +386,25 @@ object Rune {
                 fresh.animate().translationY(0f).setDuration(340).setInterpolator(android.view.animation.AccelerateInterpolator(1.4f))
                     .withEndAction {
                         buzz(svc)
-                        // a small bounce as it seats
                         fresh.animate().translationY(-b.u * 1.2f).setDuration(70).withEndAction { fresh.animate().translationY(0f).setDuration(90).start() }.start()
                     }.start()
             }
-            if (gone != null) {
-                gone.post { gone.animate().translationY(up).alpha(0.2f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
-                    .withEndAction { gone.visibility = View.GONE; insert() }.start() }
+            val o = leaning
+            if (o != null) {
+                // start where the new one will sit: in the slot, upright, full size
+                val sc = medH.toFloat() / oldH
+                o.rotation = 0f; o.alpha = 1f; o.scaleX = sc; o.scaleY = sc
+                o.translationX = (rightCx - leftCx).toFloat()
+                o.translationY = (stageH - slotH - oldH * sc / 2f + sink - oldH / 2f) - oldTop
+                chip?.alpha = 0f
+                o.post {
+                    o.animate().translationYBy(-stageH * 0.3f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .withEndAction {
+                            o.animate().translationX(0f).translationY(0f).rotation(-10f).scaleX(1f).scaleY(1f).alpha(0.6f).setDuration(320)
+                                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                                .withEndAction { chip?.animate()?.alpha(1f)?.setDuration(150)?.start(); insert() }.start()
+                        }.start()
+                }
             } else fresh.post { insert() }
         }
     }
