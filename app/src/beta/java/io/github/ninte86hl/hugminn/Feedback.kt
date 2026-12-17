@@ -356,6 +356,21 @@ object Feedback {
         runCatching { svc.own.diag + svc.own.removeDiag }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Eigener Switcher:"); appendLine(it) }
         EmuConfig.report().takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Emulator-Kürzel (letzte Übernahmen):"); appendLine(it) }
         appendLine(); appendLine("Root-Helfer: ${RootHelper.note}"); appendLine("Spieltitel: ${GameTitle.titles}"); if (GameTitle.diag.isNotEmpty()) appendLine(GameTitle.diag)
+        // Artwork stock (17.12.): which kinds Cocoon and ES-DE hold, how many per system, and for a few games each file with its size –
+        // to settle which pictures the game-change views use
+        runCatching {
+            val running = GameTitle.romPaths.values.mapNotNull { it.substringAfterLast('/').substringBeforeLast('.').takeIf { b -> b.isNotEmpty() } }.distinct().take(3)
+            val script = """
+                roots=""; for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /storage/emulated/0/ES-DE; do [ -d "${'$'}c/downloaded_media" ] && roots="${'$'}roots ${'$'}c"; done
+                for c in ${'$'}roots; do echo "== ${'$'}c"; for s in "${'$'}c"/downloaded_media/*/; do l=""; for t in "${'$'}s"*/; do [ -d "${'$'}t" ] && l="${'$'}l ${'$'}(basename "${'$'}t")=${'$'}(ls "${'$'}t" 2>/dev/null | wc -l)"; done; echo "  ${'$'}(basename "${'$'}s"):${'$'}l"; done | head -30; done
+                show() { sys="${'$'}1"; base="${'$'}2"; echo "-- ${'$'}sys / ${'$'}base"; for c in ${'$'}roots; do for t in "${'$'}c"/downloaded_media/"${'$'}sys"/*/; do for f in "${'$'}t${'$'}base".*; do [ -f "${'$'}f" ] || continue; echo "  ${'$'}(basename "${'$'}c")/${'$'}(basename "${'$'}t"): ${'$'}(file -b "${'$'}f" 2>/dev/null | cut -c1-60) · ${'$'}(( ${'$'}(stat -c %s "${'$'}f") / 1024 )) KB"; done; done; done; }
+                for g in ${running.joinToString(" ") { Root.quote(it) }}; do for c in ${'$'}roots; do f=${'$'}(ls "${'$'}c"/downloaded_media/*/*/"${'$'}g".* 2>/dev/null | head -1); [ -n "${'$'}f" ] && { show "${'$'}(basename "${'$'}(dirname "${'$'}(dirname "${'$'}f")")")" "${'$'}g"; break; }; done; done
+                set -- ${'$'}roots; first="${'$'}1"
+                [ -n "${'$'}first" ] && for s in ${'$'}(ls "${'$'}first"/downloaded_media | head -4); do t=${'$'}(ls -d "${'$'}first"/downloaded_media/"${'$'}s"/*/ 2>/dev/null | head -1); for f in ${'$'}(ls "${'$'}t" 2>/dev/null | head -2 | tr ' ' '?'); do b="${'$'}{f%.*}"; show "${'$'}s" "${'$'}b"; done; done
+            """.trimIndent()
+            appendLine(); appendLine("Artwork-Bestand:")
+            appendLine(Root.execLong(script, 25_000)?.take(12000) ?: "(keine Antwort)")
+        }
         // Thread3D's own shortcuts (16.12.): where and how it keeps them – its files, and those that name shortcuts
         if (runCatching { svc.packageManager.getPackageInfo("org.thread3d.app", 0) }.isSuccess) runCatching {
             val dirs = "/data/data/org.thread3d.app/shared_prefs /data/data/org.thread3d.app/files /data/data/org.thread3d.app/databases /sdcard/Android/data/org.thread3d.app"

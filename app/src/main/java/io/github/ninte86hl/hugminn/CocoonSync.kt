@@ -495,7 +495,7 @@ object CocoonArt {
             val dir = File(svc.cacheDir, "art")
             val hero = File(dir, "hero_$base")
             // once per game (also for older cached ones, which had no icon yet)
-            if (!File(dir, "tried3_$base").exists()) {
+            if (!File(dir, "tried4_$base").exists()) {
                 trace("wartet: Bilder für $base")
                 // fetch the pictures first (root copies them out of the SD card), then show
                 if (loading.add(base)) Thread {
@@ -504,7 +504,7 @@ object CocoonArt {
                         // the folder the user granted first (no root), else root
                         if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
-                        File(dir, "tried3_$base").writeText("")
+                        File(dir, "tried4_$base").writeText("")
                     } finally { svc.ui.post { loading.remove(base); tick(svc) } }
                 }.start()
                 return
@@ -561,12 +561,12 @@ object CocoonArt {
             val opts = BitmapFactory.Options().apply { inSampleSize = if (kind == "hero" || kind == "fanart") 2 else 1 }
             return runCatching { BitmapFactory.decodeFile(f.path, opts) }.getOrNull()?.also { bitmaps.put(key, it) }
         }
-        if (File(dir, "tried3_$base").exists() || !loading.add(base)) return null
+        if (File(dir, "tried4_$base").exists() || !loading.add(base)) return null
         Thread {
             try {
                 dir.mkdirs()
                 if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
-                File(dir, "tried3_$base").writeText("")
+                File(dir, "tried4_$base").writeText("")
             } finally { svc.ui.post { loading.remove(base); ready() } }
         }.start()
         return null
@@ -1720,15 +1720,17 @@ object CocoonArt {
 OUT="${'$'}(dirname "${'$'}0")/../../cache/art"
 mkdir -p "${'$'}OUT"
 U=${'$'}(stat -c %u "${'$'}OUT/..")
+got=""
+# Cocoon first, then ES-DE for what Cocoon lacks (before, ES-DE was never looked at once Cocoon's folder existed)
 for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /storage/emulated/0/ES-DE; do [ -d "${'$'}c/downloaded_media" ] || continue
   for kind in hero logo icon fanart marquee cover; do
     f=""
     case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; fanart) alts="fanart hero screenshots";; marquee) alts="marquees logo";; cover) alts="covers 3dboxes icon";; *) alts="icon covers 3dboxes";; esac
     for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e"; break 2; }; done; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
-    [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" && mv -f "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
+    case " ${'$'}got " in *" ${'$'}kind "*) continue;; esac
+    [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" && mv -f "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f" && got="${'$'}got ${'$'}kind"
   done
-  break
 done
 chown -R ${'$'}U:${'$'}U "${'$'}OUT" 2>/dev/null
 """.trimIndent() + "\n"
