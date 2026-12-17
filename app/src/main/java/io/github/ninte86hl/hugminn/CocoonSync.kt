@@ -495,7 +495,7 @@ object CocoonArt {
             val dir = File(svc.cacheDir, "art")
             val hero = File(dir, "hero_$base")
             // once per game (also for older cached ones, which had no icon yet)
-            if (!File(dir, "tried4_$base").exists()) {
+            if (!File(dir, "tried5_$base").exists()) {
                 trace("wartet: Bilder für $base")
                 // fetch the pictures first (root copies them out of the SD card), then show
                 if (loading.add(base)) Thread {
@@ -504,7 +504,7 @@ object CocoonArt {
                         // the folder the user granted first (no root), else root
                         if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
-                        File(dir, "tried4_$base").writeText("")
+                        File(dir, "tried5_$base").writeText("")
                     } finally { svc.ui.post { loading.remove(base); tick(svc) } }
                 }.start()
                 return
@@ -561,12 +561,12 @@ object CocoonArt {
             val opts = BitmapFactory.Options().apply { inSampleSize = if (kind == "hero" || kind == "fanart") 2 else 1 }
             return runCatching { BitmapFactory.decodeFile(f.path, opts) }.getOrNull()?.also { bitmaps.put(key, it) }
         }
-        if (File(dir, "tried4_$base").exists() || !loading.add(base)) return null
+        if (File(dir, "tried5_$base").exists() || !loading.add(base)) return null
         Thread {
             try {
                 dir.mkdirs()
                 if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
-                File(dir, "tried4_$base").writeText("")
+                File(dir, "tried5_$base").writeText("")
             } finally { svc.ui.post { loading.remove(base); ready() } }
         }.start()
         return null
@@ -586,8 +586,9 @@ object CocoonArt {
         var any = false
         // Cocoon's names first, then ES-DE's (same layout: downloaded_media/<system>/<type>/<game>.png)
         // fanart, marquee and cover on their own too: the game-change view lets each be chosen (Michel 17.12.)
-        val kinds = mapOf("hero" to listOf("hero", "fanart", "screenshots"), "logo" to listOf("logo", "marquees"), "icon" to listOf("icon", "covers", "3dboxes"),
-            "fanart" to listOf("fanart", "hero", "screenshots"), "marquee" to listOf("marquees", "logo"), "cover" to listOf("covers", "3dboxes", "icon"))
+        val kinds = mapOf("hero" to listOf("hero", "fanart"), "logo" to listOf("logo", "marquees"), "icon" to listOf("icon", "covers", "3dboxes"),
+            "fanart" to listOf("fanart", "hero"), "marquee" to listOf("marquees", "logo"), "cover" to listOf("covers", "3dboxes"),
+            "screenshot" to listOf("screenshot_gameplay", "screenshots"), "titlescreen" to listOf("screenshot_title", "titlescreens"))
         for ((kind, folders) in kinds) {
             for (e in folders.flatMap { f -> listOf("png", "jpg", "jpeg", "webp").map { f to it } }) {
                 val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/${e.first}/$base.${e.second}")
@@ -1723,10 +1724,13 @@ U=${'$'}(stat -c %u "${'$'}OUT/..")
 got=""
 # Cocoon first, then ES-DE for what Cocoon lacks (before, ES-DE was never looked at once Cocoon's folder existed)
 for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /storage/emulated/0/ES-DE; do [ -d "${'$'}c/downloaded_media" ] || continue
-  for kind in hero logo icon fanart marquee cover; do
+  # ES-DE names some systems differently from Cocoon (Michel's Pocket 6, 17.12.)
+  # (both ways: the ROM folder may carry either name)
+  alt=""; case "${'$'}2" in genesis) alt=megadrive;; megadrive) alt=genesis;; snesmsu1) alt=snes-msu1;; snes-msu1) alt=snesmsu1;; fbneo|mame) alt=arcade;; arcade) alt=fbneo;; n3ds) alt=3ds;; 3ds) alt=n3ds;; esac
+  for kind in hero logo icon fanart marquee cover screenshot titlescreen; do
     f=""
-    case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; fanart) alts="fanart hero screenshots";; marquee) alts="marquees logo";; cover) alts="covers 3dboxes icon";; *) alts="icon covers 3dboxes";; esac
-    for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e"; break 2; }; done; done
+    case ${'$'}kind in hero) alts="hero fanart";; logo) alts="logo marquees";; fanart) alts="fanart hero";; marquee) alts="marquees logo";; cover) alts="covers 3dboxes";; screenshot) alts="screenshot_gameplay screenshots";; titlescreen) alts="screenshot_title titlescreens";; *) alts="icon covers 3dboxes";; esac
+    for sys in "${'$'}2" ${'$'}alt; do for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}sys/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}sys/${'$'}a/${'$'}1.${'$'}e"; break 3; }; done; done; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
     case " ${'$'}got " in *" ${'$'}kind "*) continue;; esac
     [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" && mv -f "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f" && got="${'$'}got ${'$'}kind"

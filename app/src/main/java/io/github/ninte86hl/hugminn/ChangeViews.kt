@@ -110,14 +110,18 @@ object ChangeViews {
 
     private fun onOff() = listOf("1" to t("An", "On"), "0" to t("Aus", "Off"))
     fun settings(m: Mode): List<Setting> = listOf(
+        // Showcase: scenes (hero, fanart, screenshots); Spotlight: boxes (cover, icon) – Michel 17.12.
         Setting("layout", t("Layout", "Layout"),
             if (m == Mode.SHOWCASE) listOf("library" to t("Bibliothek", "Library"), "frame" to t("Gerahmt", "Framed"), "band" to t("Band", "Band"), "split" to t("Geteilt", "Split"))
-            else listOf("library" to t("Bibliothek", "Library"), "frame" to t("Karte", "Card"), "band" to t("Band", "Band"), "split" to t("Store", "Store")), "library"),
-        Setting("image", t("Bild", "Picture"), listOf("hero" to "Hero", "fanart" to "Fanart", "cover" to "Cover", "none" to t("Kein Bild", "No picture")), "hero"),
+            else listOf("shelf" to t("Regal", "Shelf"), "card" to t("Karte", "Card"), "store" to t("Store", "Store")), if (m == Mode.SHOWCASE) "library" else "shelf"),
+        Setting("image", t("Bild", "Picture"),
+            if (m == Mode.SHOWCASE) listOf("hero" to "Hero", "fanart" to "Fanart", "screenshot" to "Screenshot", "titlescreen" to t("Titelbild", "Title screen"), "none" to t("Kein Bild", "No picture"))
+            else listOf("cover" to t("Cover (Box)", "Cover (box)"), "icon" to "Icon", "none" to t("Kein Bild", "No picture")), if (m == Mode.SHOWCASE) "hero" else "cover"),
+        Setting("boxfmt", t("Box-Format", "Box shape"), listOf("system" to t("Nach System", "By system"), "image" to t("Wie das Bild", "As the picture")), "system", Mode.SPOTLIGHT),
         Setting("logo", t("Logo / Marquee", "Logo / marquee"), listOf("logo" to "Logo", "marquee" to "Marquee", "off" to t("Aus", "Off")), "logo"),
-        Setting("logopos", t("Logo-Position", "Logo position"), listOf("bl" to t("unten links", "bottom left"), "bc" to t("unten mittig", "bottom centre"), "br" to t("unten rechts", "bottom right"),
-            "tl" to t("oben links", "top left"), "tc" to t("oben mittig", "top centre"), "tr" to t("oben rechts", "top right")), "bl"),
-        Setting("extra", t("Dazu", "With it"), listOf("none" to t("Nichts", "Nothing"), "icon" to "Icon", "cover" to "Cover"), "none"),
+        Setting("logopos", t("Logo-Position", "Logo position"), only = Mode.SHOWCASE, def = "bl", choices = listOf("bl" to t("unten links", "bottom left"), "bc" to t("unten mittig", "bottom centre"), "br" to t("unten rechts", "bottom right"),
+            "tl" to t("oben links", "top left"), "tc" to t("oben mittig", "top centre"), "tr" to t("oben rechts", "top right"))),
+        Setting("extra", t("Dazu", "With it"), listOf("none" to t("Nichts", "Nothing"), "icon" to "Icon", "cover" to "Cover"), "none", Mode.SHOWCASE),
         Setting("size", t("Größe", "Size"), listOf("s" to t("Klein", "Small"), "m" to t("Mittel", "Medium"), "l" to t("Groß", "Large")), "m"),
         Setting("name", t("Name, wenn kein Logo", "Name without a logo"), onOff(), "1"),
         Setting("info", t("Infos (Emulator, System)", "Details (emulator, system)"), onOff(), "1"),
@@ -134,7 +138,9 @@ object ChangeViews {
         val def = st?.def ?: ""
         // the layout chosen before the settings came (Start / settings row of test.842)
         val old = if (key == "layout" && m == Mode.SHOWCASE) svc.prefs.showcaseLayout else def
-        return prefs(svc).getString("cv_${m.name.lowercase()}_$key", old) ?: old
+        val v = prefs(svc).getString("cv_${m.name.lowercase()}_$key", old) ?: old
+        // a value of an earlier build that this view no longer offers: its default
+        return if (st != null && st.choices.none { it.first == v }) (if (st.choices.any { it.first == old }) old else def) else v
     }
     private fun on(svc: HugminnService, m: Mode, key: String) = get(svc, m, key) == "1"
     fun step(svc: HugminnService, m: Mode, st: Setting, dir: Int) {
@@ -153,9 +159,74 @@ object ChangeViews {
     /** The picture kinds to try for a choice: the chosen one first, then the others in the usual order. */
     private fun imageKinds(choice: String): List<String> = when (choice) {
         "none" -> emptyList()
-        "fanart" -> listOf("fanart", "hero", "cover")
-        "cover" -> listOf("cover", "hero", "fanart")
-        else -> listOf("hero", "fanart", "cover")
+        // scenes
+        "hero" -> listOf("hero", "fanart", "screenshot", "titlescreen")
+        "fanart" -> listOf("fanart", "hero", "screenshot", "titlescreen")
+        "screenshot" -> listOf("screenshot", "titlescreen", "hero", "fanart")
+        "titlescreen" -> listOf("titlescreen", "screenshot", "hero", "fanart")
+        // boxes
+        "cover" -> listOf("cover", "icon")
+        "icon" -> listOf("icon", "cover")
+        else -> listOf("hero", "fanart", "screenshot", "titlescreen")
+    }
+
+    /** Screenshots and title screens come in the console's own small size: scaled up sharp, pixel for pixel. */
+    private fun sharp(v: ImageView, kind: String) {
+        if (kind == "screenshot" || kind == "titlescreen") (v.drawable as? android.graphics.drawable.BitmapDrawable)?.let { it.isFilterBitmap = false; it.setAntiAlias(false); v.invalidate() }
+    }
+
+    /** The usual shape of a system's box (width : height), for covers of uneven scans; null unknown (then the picture's). */
+    fun boxRatio(rom: String?): Float? {
+        val dir = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase() ?: return null
+        return when (dir) {
+            "nes", "famicom", "fds" -> 0.73f
+            "snes", "sfc", "superfamicom", "snesmsu1", "snes-msu1", "satellaview" -> 1.4f
+            "n64" -> 1.38f
+            "gb", "gbc", "gba", "virtualboy" -> 1f
+            "nds", "3ds", "n3ds", "ndsi" -> 0.89f
+            "switch" -> 0.6f; "psp" -> 0.58f; "psvita", "vita" -> 0.78f
+            "psx", "ps1", "saturn", "dreamcast", "dc", "segacd", "megacd", "pcenginecd", "tgcd", "3do", "neogeocd" -> 1f
+            "ps2", "gc", "gamecube", "wii", "wiiu", "xbox", "xbox360" -> 0.7f
+            "ps3" -> 0.86f
+            "genesis", "megadrive", "md", "mastersystem", "sms", "sega32x", "segasg1000", "sg1000" -> 0.7f
+            "gamegear", "gg", "lynx", "ngp", "ngpc", "wonderswan", "wsc", "ws" -> 0.83f
+            "arcade", "fbneo", "mame", "neogeo", "cps1", "cps2", "cps3" -> 0.7f
+            else -> null
+        }
+    }
+
+    /** A frame of a fixed shape (width : height) as large as fits [maxW] × [maxH]; its children fill it. */
+    private class BoxFrame(ctx: android.content.Context, var ratio: Float, val maxW: Int, val maxH: Int) : FrameLayout(ctx) {
+        override fun onMeasure(wSpec: Int, hSpec: Int) {
+            var w = maxW; var h = (w / ratio).toInt()
+            if (h > maxH) { h = maxH; w = (h * ratio).toInt() }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /** The game's box: its cover (or icon) in the system's shape, or the picture's own; nothing cut off but scan edges. */
+    private fun boxView(svc: HugminnService, pal: Palette, m: Mode, b: Box, g: Game, maxW: Int, maxH: Int): BoxFrame {
+        val pixel = Look.pixel(svc)
+        val kinds = imageKinds(get(svc, m, "image"))
+        val bySystem = get(svc, m, "boxfmt") == "system"
+        val frame = BoxFrame(svc, (if (bySystem) boxRatio(g.rom) else null) ?: 0.72f, maxW, maxH)
+        frame.background = Look.shape(svc, pixel, pal.tile, b.u * 2.5f); frame.clipToOutline = true; frame.elevation = b.u * 2
+        val img = ImageView(svc).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        fun load() {
+            val rom = g.rom
+            if (rom == null || kinds.isEmpty()) { runCatching { img.setImageDrawable(svc.packageManager.getApplicationIcon(g.pkg)) }; frame.ratio = 1f; frame.requestLayout(); return }
+            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { bmp ->
+                img.setImageBitmap(bmp)
+                // an icon is square; a cover takes the system's shape (or its own)
+                val own = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+                frame.ratio = if (k == "icon") 1f else if (bySystem) boxRatio(rom) ?: own else own
+                if (k == "icon") frame.background = Look.shape(svc, pixel, pal.tile, b.u * 5)
+                frame.requestLayout(); return
+            }
+        }
+        load()
+        frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+        return frame
     }
 
     /** A game picture of the first kind there is; [got] says which one came (hero/fanart are scenes, cover is a box). */
@@ -163,7 +234,7 @@ object ChangeViews {
         scaleType = scale
         fun load() {
             rom ?: return
-            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); got(k); return }
+            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); sharp(this, k); got(k); return }
         }
         load()
     }
@@ -187,7 +258,7 @@ object ChangeViews {
     }
 
     /** Emulator · system (· play time), as switched on. */
-    private fun infoLine(svc: HugminnService, m: Mode, g: Game, running: Boolean, view: TextView, extra: String? = null) {
+    private fun infoLine(svc: HugminnService, m: Mode, g: Game, running: Boolean, view: TextView, extra: String? = null, withTime: Boolean = true) {
         fun fill() {
             val parts = mutableListOf<String>()
             if (on(svc, m, "info")) {
@@ -196,7 +267,7 @@ object ChangeViews {
                 parts += emu
                 (systemOf(g.rom) ?: Apps.platform(g.pkg))?.takeIf { !it.equals(emu, true) }?.let { parts += it }
             }
-            if (on(svc, m, "time")) {
+            if (withTime && on(svc, m, "time")) {
                 val st = if (running) CocoonSync.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
                 st?.second?.takeIf { it > 0 }?.let { min -> parts += if (min >= 60) t("${min / 60} h ${min % 60} min gespielt", "${min / 60} h ${min % 60} min played") else t("$min min gespielt", "$min min played") }
             }
@@ -220,7 +291,7 @@ object ChangeViews {
     private fun ratioArt(svc: HugminnService, rom: String?, kinds: List<String>, maxH: Int, got: (String) -> Unit = {}) = RatioImage(svc, maxH).apply {
         fun load() {
             rom ?: return
-            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); requestLayout(); got(k); return }
+            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); sharp(this, k); requestLayout(); got(k); return }
         }
         load()
     }
@@ -338,8 +409,84 @@ object ChangeViews {
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
             }.also { it.layoutParams = LinearLayout.LayoutParams(w, stripH).apply { topMargin = b.px(3f) } }
         }
+        // Spotlight's status: start, last played, play time
+        fun startBar(): LinearLayout {
+            val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+            val acc = accent(svc, pal)
+            row.addView(LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = Look.shape(svc, pixel, acc, b.u * 2)
+                setPadding(b.px(3f), b.px(1.5f), b.px(4f), b.px(1.5f))
+                addView(text(svc, "▶", 3.6f, onColor(acc), true, b))
+                addView(text(svc, t("Starten", "Start"), 4.2f, onColor(acc), true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+            })
+            if (on(svc, m, "time")) {
+                fun stat(label: String): TextView {
+                    val v = text(svc, "", 4f, pal.onSurface, false, b)
+                    row.addView(LinearLayout(svc).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(b.px(6f), 0, 0, 0)
+                        addView(text(svc, label.uppercase(), 2.7f, pal.onSurfaceVariant, true, b)); addView(v)
+                    })
+                    return v
+                }
+                val last = stat(t("Zuletzt gespielt", "Last played"))
+                val total = stat(t("Spielzeit", "Play time"))
+                fun fill() {
+                    val st = g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
+                    last.text = when { st == null -> "–"; st.first > 0 -> t("Heute", "Today"); st.third > 0 -> t("Diese Woche", "This week"); st.second > 0 -> t("Früher", "Earlier"); else -> t("Noch nie", "Never") }
+                    val min = st?.second ?: 0
+                    total.text = if (min >= 60) "${min / 60} h ${min % 60} min" else t("$min Minuten", "$min minutes")
+                }
+                fill()
+            }
+            return row
+        }
         val block: View
         when (layout) {
+            "shelf" -> {
+                // Spotlight, shelf: the box large in the middle, the logo and details below, the running game at the foot
+                val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(4f), b.px(4f), b.px(4f), b.px(3f)) }
+                if (hasPic) col.addView(boxView(svc, pal, m, b, g, (b.w * 0.6f).toInt(), (b.h * 0.5f * size).toInt()), LinearLayout.LayoutParams(WRAP, WRAP))
+                col.addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, true), LinearLayout.LayoutParams((b.w * 0.6f).toInt(), b.px(12f)).apply { topMargin = b.px(3f) })
+                infoLine(svc, m, g, false, info)
+                info.gravity = Gravity.CENTER
+                col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
+                col.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
+                if (strip) col.addView(stripView((b.w * 0.6f).toInt()))
+                block = col
+            }
+            "card", "store" -> {
+                // Spotlight, card / store: the box on the left, logo, details and the start bar beside it;
+                // store: a darkened scene of the game behind it all
+                val store = layout == "store"
+                val cardW = (b.w * 0.9f).toInt()
+                val cardH = (b.h * 0.66f).toInt()
+                val card = FrameLayout(svc).apply {
+                    background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 4); clipToOutline = true; elevation = b.u * 2
+                    if (store) {
+                        addView(art(svc, g.rom, listOf("hero", "fanart", "screenshot"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
+                        addView(View(svc).apply { setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+                    }
+                    val pad = b.px(4f)
+                    addView(LinearLayout(svc).apply {
+                        gravity = Gravity.CENTER_VERTICAL; setPadding(pad, pad, pad, pad)
+                        if (hasPic) addView(boxView(svc, pal, m, b, g, (cardW * 0.36f * size).toInt(), cardH - 2 * pad), LinearLayout.LayoutParams(WRAP, WRAP))
+                        addView(LinearLayout(svc).apply {
+                            orientation = LinearLayout.VERTICAL; setPadding(if (hasPic) b.px(5f) else 0, 0, 0, 0)
+                            addView(logoAt(svc, pal, m, b, g, (cardW * 0.46f).toInt(), (cardH * 0.34f).toInt(), Gravity.CENTER_VERTICAL or Gravity.START, 7f, store), LinearLayout.LayoutParams(MATCH, (cardH * 0.36f).toInt()))
+                            infoLine(svc, m, g, false, info, withTime = false)
+                            if (store) info.setTextColor(0xDDFFFFFF.toInt())
+                            addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
+                            addView(startBar(), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) })
+                        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    }, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
+                block = LinearLayout(svc).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    addView(card, LinearLayout.LayoutParams(cardW, cardH))
+                    if (strip) addView(stripView(cardW))
+                }
+            }
             "library" -> {
                 // like a handheld's library page: the picture full width in its own proportions, the logo on it at one of
                 // six places, an icon or cover in front if wanted, a status bar with last played and play time below
@@ -404,8 +551,7 @@ object ChangeViews {
                 }
                 bar.addView(statusRow, LinearLayout.LayoutParams(MATCH, WRAP))
                 bar.addView(View(svc).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(MATCH, maxOf(1, svc.dp(1))).apply { topMargin = b.px(2.5f) })
-                infoLine(svc, m, g, showcase, info.apply { /* time is in the bar */ }, null)
-                if (on(svc, m, "time")) info.text = info.text.split(" · ").filterNot { it.contains("gespielt") || it.contains("played") }.joinToString(" · ")
+                infoLine(svc, m, g, showcase, info, null, withTime = false)
                 bar.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
                 if (showcase) hintRow(false)?.let { bar.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) }) }
                 else if (strip) bar.addView(text(svc, t("${old.name ?: "Das laufende Spiel"} ist angehalten und wird beim Start beendet", "${old.name ?: "The running game"} is paused and closed on start"), 3.6f, 0xFFFFB74D.toInt(), false, b),
