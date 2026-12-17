@@ -422,7 +422,7 @@ object LaunchGuard {
         )
         fun lowerView(): View {
             val b = ChangeViews.box(svc, other ?: display)
-            val bt = ChangeViews.bottom(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg), texts) { i ->
+            val bt = ChangeViews.bottom(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg), texts, { viewPanel?.invoke() }) { i ->
                 buzz(svc)
                 if (i == 0) quit() else if (i == 1) cancel() else toStart()
             }
@@ -534,9 +534,29 @@ object LaunchGuard {
                 return true
             }
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
+        // the view's settings on the lower screen (gear or Start): while open they take the keys
+        var panel: ChangeViews.Panel? = null
+        fun closePanel() {
+            panel = null
+            card.removeAllViews(); card.addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            mark()
+        }
+        fun openPanel() {
+            if (other == null) return
+            val b = ChangeViews.box(svc, other)
+            val p = ChangeViews.panel(svc, pal, b, changed = { topRebuild?.invoke(false) },
+                switched = { ChangeViews.toggle(svc); topRebuild?.invoke(true); svc.ui.post { if (panel != null) { panel = null; viewPanel?.invoke() } } },
+                close = { closePanel() })
+            panel = p
+            Glyphs.note("doppelstart: Ansicht anpassen · ${ChangeViews.name(ChangeViews.mode(svc))}")
+            card.removeAllViews(); card.addView(p.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        }
+        viewPanel = { if (panel == null) openPanel() else closePanel() }
         keyHandler = { e ->
+            val pn = panel
+            if (pn != null && other != null && !covering) pn.onKey(e.keyCode)
             // two screens: the chosen look decides the directions; Select switches the look (both screens)
-            if (other != null) when (e.keyCode) {
+            else if (other != null) when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     val to = ChangeViews.move(ChangeViews.mode(svc), sel, e.keyCode)
                     if (to != sel) { if (e.source and android.view.InputDevice.SOURCE_DPAD != 0) buzz(svc); sel = to; mark() }
@@ -544,18 +564,13 @@ object LaunchGuard {
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (sel == 1) cancel() else toStart()
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> cancel()
                 KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
-                // Start: the picture's layout right here (Showcase: framed / band / split)
-                KeyEvent.KEYCODE_BUTTON_START -> if (!covering && ChangeViews.mode(svc) == ChangeViews.Mode.SHOWCASE) {
-                    val l = ChangeViews.nextLayout(svc)
-                    Glyphs.note("doppelstart: Showcase-Bild → $l")
-                    card.removeAllViews(); card.addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-                    mark(); topRebuild?.invoke()
-                }
+                // Start: the view's settings right here (layout, picture, logo …), shown above at once
+                KeyEvent.KEYCODE_BUTTON_START -> if (!covering) viewPanel?.invoke()
                 KeyEvent.KEYCODE_BUTTON_SELECT -> if (!covering) {
                     val m = ChangeViews.toggle(svc)
                     Glyphs.note("doppelstart: Ansicht → ${ChangeViews.name(m)}")
                     card.removeAllViews(); card.addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-                    mark(); topRebuild?.invoke()
+                    mark(); topRebuild?.invoke(true)
                 }
             } else
                 when (e.keyCode) {
@@ -794,13 +809,15 @@ object LaunchGuard {
 
     /** The other screen during the question: old game → new game, each with its cover; while quitting it says so. */
     /** Rebuilds the upper screen in the look now chosen (Select on the question). */
-    private var topRebuild: (() -> Unit)? = null
+    private var topRebuild: ((Boolean) -> Unit)? = null
+    /** Opens (or closes) the view's settings on the lower screen. */
+    private var viewPanel: (() -> Unit)? = null
 
     private fun showChange(svc: HugminnService, display: Int, oldGame: String?, newGame: String, oldRom: String?, newRom: String?, pal: Palette, pkg: String) {
         hideChange()
         val ctx = Displays.wmFor(svc, display)
         val b = ChangeViews.box(svc, display)
-        fun content() = ChangeViews.top(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg))
+        fun content(animate: Boolean = true) = ChangeViews.top(svc, pal, ChangeViews.mode(svc), b, ChangeViews.Game(oldGame, oldRom, pkg), ChangeViews.Game(newGame, newRom, pkg), animate)
         // while the question is open this screen takes the buttons too (whichever screen Android gives them to);
         // once the game changes it lets them through (RetroArch's quit keys)
         val hat = HatInput(svc.ui) { code -> if (asking) { if (code != 0) buzz(svc); keyHandler?.invoke(KeyEvent(KeyEvent.ACTION_DOWN, code)) } }
@@ -813,7 +830,7 @@ object LaunchGuard {
             }
         }.apply { setBackgroundColor(pal.surface); isClickable = true; isFocusable = true; isFocusableInTouchMode = true }
         root.addView(content(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        topRebuild = { if (change === root) { root.removeAllViews(); root.addView(content(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) } }
+        topRebuild = { animate -> if (change === root) { root.removeAllViews(); root.addView(content(animate), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) } }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

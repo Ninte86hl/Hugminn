@@ -12,8 +12,9 @@ import android.widget.TextView
 
 /**
  * The two looks of the game-change question on two screens (Michel 15.12., named as the views in RetroDualStation):
- * Showcase – above the running game paused (its hero picture), below the new game's cover and a list of three;
- * Spotlight – above one big card of the new game, below two big buttons and the home bar. Select switches.
+ * Showcase – above the running game paused, below the new game's cover and a list of three;
+ * Spotlight – above the new game, below two big buttons and the home bar. Select switches, Start opens the
+ * view's settings (layout, picture, logo, details … – each view its own, Michel 17.12.).
  * Everything is measured in hundredths of the screen's short side, so it fits 16:9, 4:3 and near-square screens.
  */
 object ChangeViews {
@@ -25,13 +26,6 @@ object ChangeViews {
         svc.prefs.changeView = m.name.lowercase()
         return m
     }
-    /** Showcase's picture layout, one further (Start in the question). */
-    fun nextLayout(svc: HugminnService): String {
-        svc.prefs.showcaseLayout = when (svc.prefs.showcaseLayout) { "frame" -> "band"; "band" -> "split"; else -> "frame" }
-        return layoutName(svc.prefs.showcaseLayout)
-    }
-    fun layoutName(l: String) = when (l) { "band" -> t("Band", "Band"); "split" -> t("Geteilt", "Split"); else -> t("Gerahmt", "Framed") }
-
     fun name(m: Mode) = if (m == Mode.SHOWCASE) "Showcase" else "Spotlight"
 
     class Texts(
@@ -109,121 +103,351 @@ object ChangeViews {
 
     private fun accent(svc: HugminnService, pal: Palette) = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
 
+    // ---------------------------------------------------------------- what each view shows (Michel 17.12.)
+
+    /** One setting of the view: its choices (value to label); on/off ones are "1"/"0". */
+    class Setting(val key: String, val label: String, val choices: List<Pair<String, String>>, val def: String, val only: Mode? = null)
+
+    private fun onOff() = listOf("1" to t("An", "On"), "0" to t("Aus", "Off"))
+    fun settings(m: Mode): List<Setting> = listOf(
+        Setting("layout", t("Layout", "Layout"),
+            if (m == Mode.SHOWCASE) listOf("frame" to t("Gerahmt", "Framed"), "band" to t("Band", "Band"), "split" to t("Geteilt", "Split"))
+            else listOf("frame" to t("Karte", "Card"), "band" to t("Band", "Band"), "split" to t("Store", "Store")), "frame"),
+        Setting("image", t("Bild", "Picture"), listOf("hero" to "Hero", "fanart" to "Fanart", "cover" to "Cover", "none" to t("Kein Bild", "No picture")), "hero"),
+        Setting("size", t("Bildgröße", "Picture size"), listOf("s" to t("Klein", "Small"), "m" to t("Mittel", "Medium"), "l" to t("Groß", "Large")), "m"),
+        Setting("logo", t("Logo / Marquee", "Logo / marquee"), listOf("logo" to "Logo", "marquee" to "Marquee", "off" to t("Aus", "Off")), "logo"),
+        Setting("name", t("Name, wenn kein Logo", "Name without a logo"), onOff(), "1"),
+        Setting("icon", "Icon", onOff(), "0"),
+        Setting("info", t("Infos (Emulator, System)", "Details (emulator, system)"), onOff(), "1"),
+        Setting("time", t("Spielzeit", "Play time"), onOff(), "1"),
+        Setting("hint", t("Hinweis", "Hint"), onOff(), "1"),
+        Setting("strip", t("Leiste mit dem laufenden Spiel", "Bar with the running game"), onOff(), "1", Mode.SPOTLIGHT),
+        Setting("back", t("Hintergrund", "Background"), listOf("design" to "Design", "blur" to t("Hero unscharf", "Hero blurred"), "hero" to "Hero"), "design"),
+        Setting("anim", t("Animation", "Animation"), listOf("slide" to t("Einfliegen", "Slide in"), "fade" to t("Einblenden", "Fade in"), "off" to t("Aus", "Off")), "slide", Mode.SPOTLIGHT),
+    ).filter { it.only == null || it.only == m }
+
+    private fun prefs(svc: HugminnService) = svc.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE)
+    fun get(svc: HugminnService, m: Mode, key: String): String {
+        val st = settings(m).firstOrNull { it.key == key }
+        val def = st?.def ?: ""
+        // the layout chosen before the settings came (Start / settings row of test.842)
+        val old = if (key == "layout" && m == Mode.SHOWCASE) svc.prefs.showcaseLayout else def
+        return prefs(svc).getString("cv_${m.name.lowercase()}_$key", old) ?: old
+    }
+    private fun on(svc: HugminnService, m: Mode, key: String) = get(svc, m, key) == "1"
+    fun step(svc: HugminnService, m: Mode, st: Setting, dir: Int) {
+        val i = st.choices.indexOfFirst { it.first == get(svc, m, st.key) }.coerceAtLeast(0)
+        val n = st.choices.size
+        prefs(svc).edit().putString("cv_${m.name.lowercase()}_${st.key}", st.choices[((i + dir) % n + n) % n].first).apply()
+    }
+    fun reset(svc: HugminnService, m: Mode) {
+        val e = prefs(svc).edit()
+        settings(m).forEach { e.remove("cv_${m.name.lowercase()}_${it.key}") }
+        if (m == Mode.SHOWCASE) svc.prefs.showcaseLayout = "frame"
+        e.apply()
+    }
+    fun valueLabel(svc: HugminnService, m: Mode, st: Setting) = st.choices.firstOrNull { it.first == get(svc, m, st.key) }?.second ?: ""
+
+    /** The picture kinds to try for a choice: the chosen one first, then the others in the usual order. */
+    private fun imageKinds(choice: String): List<String> = when (choice) {
+        "none" -> emptyList()
+        "fanart" -> listOf("fanart", "hero", "cover")
+        "cover" -> listOf("cover", "hero", "fanart")
+        else -> listOf("hero", "fanart", "cover")
+    }
+
+    /** A game picture of the first kind there is; [got] says which one came (hero/fanart are scenes, cover is a box). */
+    private fun art(svc: HugminnService, rom: String?, kinds: List<String>, scale: ImageView.ScaleType, got: (String) -> Unit = {}) = ImageView(svc).apply {
+        scaleType = scale
+        fun load() {
+            rom ?: return
+            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); got(k); return }
+        }
+        load()
+    }
+
+    /** The game's logo (or marquee, as chosen; the other when one is missing), else its name if wanted. */
+    private fun logoOrName(svc: HugminnService, pal: Palette, m: Mode, b: Box, g: Game, nameSize: Float, lines: Int, center: Boolean, color: Int = pal.onSurface): FrameLayout = FrameLayout(svc).apply {
+        val choice = get(svc, m, "logo")
+        val name = text(svc, g.name ?: t("Laufendes Spiel", "Running game"), nameSize, color, true, b, lines, center)
+        name.visibility = if (on(svc, m, "name") || choice == "off") View.VISIBLE else View.INVISIBLE
+        val logo = ImageView(svc).apply { scaleType = if (center) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.FIT_START; visibility = View.GONE }
+        if (choice != "off") {
+            val kinds = if (choice == "marquee") listOf("marquee", "logo") else listOf("logo", "marquee")
+            fun load() {
+                g.rom ?: return
+                for (k in kinds) CocoonArt.artForRom(svc, g.rom, k) { load() }?.let { logo.setImageBitmap(it); logo.visibility = View.VISIBLE; name.visibility = View.GONE; return }
+            }
+            load()
+        }
+        addView(logo, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(name, FrameLayout.LayoutParams(MATCH, WRAP, if (center) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START))
+    }
+
+    /** Emulator · system (· play time), as switched on. */
+    private fun infoLine(svc: HugminnService, m: Mode, g: Game, running: Boolean, view: TextView, extra: String? = null) {
+        fun fill() {
+            val parts = mutableListOf<String>()
+            if (on(svc, m, "info")) { parts += Apps.label(svc, g.pkg); Apps.platform(g.pkg)?.let { parts += it } }
+            if (on(svc, m, "time")) {
+                val st = if (running) CocoonArt.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonArt.statsOfRom(svc, it, 0) { fill() } }
+                st?.second?.takeIf { it > 0 }?.let { min -> parts += if (min >= 60) t("${min / 60} h ${min % 60} min gespielt", "${min / 60} h ${min % 60} min played") else t("$min min gespielt", "$min min played") }
+            }
+            extra?.let { parts += it }
+            view.text = parts.joinToString(" · ")
+            view.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        }
+        fill()
+    }
+
+    /** The background chosen: the style's own, or the game's hero (blurred or as it is) darkened. */
+    private fun backdrop(root: FrameLayout, svc: HugminnService, pal: Palette, m: Mode, g: Game) {
+        root.background = Look.ground(svc, pal)
+        val back = get(svc, m, "back")
+        if (back == "design") return
+        root.addView(art(svc, g.rom, listOf("hero", "fanart"), ImageView.ScaleType.CENTER_CROP).apply {
+            if (back == "blur" && android.os.Build.VERSION.SDK_INT >= 31) setRenderEffect(android.graphics.RenderEffect.createBlurEffect(40f, 40f, android.graphics.Shader.TileMode.CLAMP))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(View(svc).apply { setBackgroundColor(if (back == "blur") 0x8C000000.toInt() else 0xB3000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
     // ---------------------------------------------------------------- upper screen
 
-    fun top(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game): View = FrameLayout(svc).apply {
-        setBackgroundColor(0xFF000000.toInt())
-        if (m == Mode.SHOWCASE) {
-            // the running game, paused: its picture smaller on the style's own background (Michel 17.12.),
-            // three layouts – framed in the middle, a wide band on top, or split with the details beside it
-            background = Look.ground(svc, pal)
-            val pixel = Look.pixel(svc)
-            val layout = svc.prefs.showcaseLayout
-            val title = old.name ?: t("Laufendes Spiel", "Running game")
-            fun picture() = FrameLayout(svc).apply {
-                background = Look.shape(svc, pixel, pal.tile, b.u * 3)
-                clipToOutline = true
-                addView(pic(svc, old.rom, listOf("hero", "icon"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
-            }
-            fun logoOr(name: TextView, wPx: Int, hPx: Int): View = FrameLayout(svc).apply {
-                val logo = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
-                fun logoLoad() {
-                    old.rom ?: return
-                    CocoonArt.artForRom(svc, old.rom, "logo") { logoLoad() }?.let { logo.setImageBitmap(it); logo.visibility = View.VISIBLE; name.visibility = View.GONE }
-                }
-                logoLoad()
-                addView(logo, FrameLayout.LayoutParams(wPx, hPx, Gravity.CENTER))
-                addView(name, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
-            }
-            val hint = t("angehalten · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen")
-            when (layout) {
-                "band" -> {
-                    val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(b.px(5f), b.px(5f), b.px(5f), b.px(4f)) }
-                    col.addView(picture(), LinearLayout.LayoutParams(MATCH, 0, 1f))
-                    val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
-                    row.addView(pauseMark(svc, b.px(9f)), LinearLayout.LayoutParams(b.px(9f), b.px(9f)))
-                    row.addView(text(svc, title, 6f, pal.onSurface, true, b), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = b.px(3f) })
-                    col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) })
-                    col.addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) })
-                    addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-                }
-                "split" -> {
-                    val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(5f), b.px(5f), b.px(5f), b.px(5f)) }
-                    row.addView(picture(), LinearLayout.LayoutParams((b.w * 0.52f).toInt(), MATCH))
-                    val info = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(5f), 0, 0, 0) }
-                    info.addView(pauseMark(svc, b.px(10f)), LinearLayout.LayoutParams(b.px(10f), b.px(10f)))
-                    info.addView(text(svc, title, 6.5f, pal.onSurface, true, b, 3), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) })
-                    info.addView(text(svc, Apps.label(svc, old.pkg), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
-                    info.addView(text(svc, t("angehalten", "paused"), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(6f) })
-                    info.addView(text(svc, t("Auswahl unten", "choose below"), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP))
-                    row.addView(info, LinearLayout.LayoutParams(0, MATCH, 1f))
-                    addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
-                }
-                else -> {
-                    val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, b.px(4f), 0, b.px(3f)) }
-                    val pw = (b.w * 0.56f).toInt()
-                    col.addView(picture(), LinearLayout.LayoutParams(pw, 0, 1f))
-                    col.addView(pauseMark(svc, b.px(8f)), LinearLayout.LayoutParams(b.px(8f), b.px(8f)).apply { topMargin = b.px(3f) })
-                    val name = text(svc, title, 6f, pal.onSurface, true, b, 1, true)
-                    col.addView(logoOr(name, (b.w * 0.4f).toInt(), b.px(12f)), LinearLayout.LayoutParams((b.w * 0.8f).toInt(), b.px(12f)).apply { topMargin = b.px(2f) })
-                    col.addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b, 1, true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = b.px(1f) })
-                    addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-                }
-            }
-            return@apply
-        }
-        // Spotlight: the new game as one big card that slides in, on the style's own background
-        // (a game picture behind it looked restless, Michel 17.12.)
-        background = Look.ground(svc, pal)
+    fun top(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, animate: Boolean = true): View = FrameLayout(svc).apply {
+        val g = if (m == Mode.SHOWCASE) old else new
+        backdrop(this, svc, pal, m, g)
         val pixel = Look.pixel(svc)
-        val cardW = (b.w * 0.86f).toInt()
-        val cardH = (b.h * 0.6f).toInt()
-        val pad = b.px(4f)
-        val card = LinearLayout(svc).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 4)
-            elevation = b.u * 2
-            setPadding(pad, pad, pad, pad)
-            val side = cardH - 2 * pad
-            addView(pic(svc, new.rom, listOf("icon"), ImageView.ScaleType.CENTER_CROP, new.pkg).apply {
-                background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true
-            }, LinearLayout.LayoutParams(side, side))
-            addView(LinearLayout(svc).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(b.px(5f), 0, 0, 0)
-                addView(text(svc, new.name ?: "", 8f, pal.onSurface, true, b, 2).apply {
-                    setAutoSizeTextTypeUniformWithConfiguration(maxOf(1, (b.u * 4).toInt()), maxOf(2, (b.u * 8).toInt()), 1, TypedValue.COMPLEX_UNIT_PX)
-                }, LinearLayout.LayoutParams(MATCH, b.px(20f)))
-                val facts = text(svc, Apps.platform(new.pkg) ?: "", 4.2f, pal.onSurfaceVariant, false, b, 2)
-                fun factsLoad() {
-                    new.rom ?: return
-                    CocoonArt.factsForRom(svc, new.rom) { factsLoad() }?.let { f -> facts.text = listOfNotNull(Apps.platform(new.pkg), f).joinToString(" · ") }
-                }
-                factsLoad()
-                addView(facts, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        }
-        // the card and, right below it, the running game: one block in the middle of the screen
-        val stripH = b.px(15f)
-        val block = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        block.addView(card, LinearLayout.LayoutParams(cardW, cardH))
-        block.addView(LinearLayout(svc).apply {
-            gravity = Gravity.CENTER_VERTICAL
+        val layout = get(svc, m, "layout")
+        val kinds = imageKinds(get(svc, m, "image"))
+        val size = when (get(svc, m, "size")) { "s" -> 0.8f; "l" -> 1.2f; else -> 1f }
+        val showcase = m == Mode.SHOWCASE
+        val hint = if (!on(svc, m, "hint")) null
+            else if (showcase) t("angehalten · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen")
+            else null
+        // the big pause sign sits in the middle of a scene (hero, fanart); on a cover or without a picture a small one goes with the hint
+        val bigPause = pauseMark(svc, b.px(16f)).apply { visibility = View.GONE }
+        val smallPause = pauseMark(svc, b.px(6f)).apply { visibility = if (showcase) View.VISIBLE else View.GONE }
+        fun picture(dark: Boolean = showcase): FrameLayout = FrameLayout(svc).apply {
             background = Look.shape(svc, pixel, pal.tile, b.u * 3)
-            setPadding(b.px(2f), b.px(2f), b.px(3f), b.px(2f))
-            addView(pic(svc, old.rom, listOf("icon"), ImageView.ScaleType.CENTER_CROP, old.pkg).apply {
-                background = rounded(0x33FFFFFF, b.u * 2); clipToOutline = true
-            }, LinearLayout.LayoutParams(stripH - b.px(4f), stripH - b.px(4f)))
-            addView(LinearLayout(svc).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(b.px(3f), 0, 0, 0)
-                addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4.2f, pal.onSurface, true, b))
-                addView(text(svc, t("⏸ angehalten · wird beim Start beendet", "⏸ paused · closed on start"), 3.4f, 0xFFFFB74D.toInt(), false, b))
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        }, LinearLayout.LayoutParams(cardW, stripH).apply { topMargin = b.px(3f) })
+            clipToOutline = true
+            addView(art(svc, g.rom, kinds, ImageView.ScaleType.CENTER_CROP) { k ->
+                if (showcase && k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            if (dark) addView(View(svc).apply { setBackgroundColor(0x33000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
+            if (showcase) addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER))
+            if (on(svc, m, "icon")) addView(art(svc, g.rom, listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
+                background = Look.shape(svc, pixel, pal.tile, b.u * 1.5f); clipToOutline = true
+            }, FrameLayout.LayoutParams(b.px(13f), b.px(13f), Gravity.TOP or Gravity.START).apply { setMargins(b.px(2.5f), b.px(2.5f), 0, 0) })
+        }
+        val hasPic = kinds.isNotEmpty()
+        val info = text(svc, "", 3.8f, pal.onSurfaceVariant, false, b, 2)
+        // a hint row: small pause sign (when no scene shows it) + the hint
+        fun hintRow(center: Boolean): View? {
+            if (hint == null && !showcase) return null
+            return LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL or (if (center) Gravity.CENTER_HORIZONTAL else Gravity.START)
+                addView(smallPause, LinearLayout.LayoutParams(b.px(6f), b.px(6f)))
+                if (hint != null) addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+                else addView(text(svc, t("angehalten", "paused"), 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+            }
+        }
+        // Spotlight: the running game, closed on start – a bar below (or one line in Band)
+        val strip = !showcase && on(svc, m, "strip")
+        fun stripView(w: Int): View {
+            val stripH = b.px(13f)
+            return LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = Look.shape(svc, pixel, pal.tile, b.u * 3)
+                setPadding(b.px(2f), b.px(1.5f), b.px(3f), b.px(1.5f))
+                addView(art(svc, old.rom, listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
+                    background = rounded(0x33FFFFFF, b.u * 2); clipToOutline = true
+                    if (old.rom == null) runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(old.pkg)) }
+                }, LinearLayout.LayoutParams(stripH - b.px(3f), stripH - b.px(3f)))
+                addView(LinearLayout(svc).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(b.px(3f), 0, 0, 0)
+                    addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4f, pal.onSurface, true, b))
+                    addView(text(svc, t("⏸ angehalten · wird beim Start beendet", "⏸ paused · closed on start"), 3.3f, 0xFFFFB74D.toInt(), false, b))
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }.also { it.layoutParams = LinearLayout.LayoutParams(w, stripH).apply { topMargin = b.px(3f) } }
+        }
+        val block: View
+        when (layout) {
+            "band" -> {
+                // a wide picture on top, the logo on a plate across its lower edge, the details below
+                val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(5f), b.px(4f), b.px(5f), b.px(3f)) }
+                val plateH = b.px(15f)
+                val head = FrameLayout(svc)
+                if (hasPic) head.addView(picture(), FrameLayout.LayoutParams(MATCH, (b.h * 0.46f * size).toInt()).apply { bottomMargin = plateH / 2 })
+                head.addView(FrameLayout(svc).apply {
+                    background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 3)
+                    setPadding(b.px(4f), b.px(1.5f), b.px(4f), b.px(1.5f))
+                    addView(logoOrName(svc, pal, m, b, g, 6f, 1, true), FrameLayout.LayoutParams(MATCH, MATCH))
+                }, FrameLayout.LayoutParams((b.w * 0.5f).toInt(), plateH, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                col.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
+                infoLine(svc, m, g, showcase, info, if (!showcase && strip) t("ersetzt ${old.name ?: t("das laufende Spiel", "the running game")} (angehalten)", "replaces ${old.name ?: "the running game"} (paused)") else null)
+                info.gravity = Gravity.CENTER
+                col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2.5f) })
+                hintRow(true)?.let { col.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) }) }
+                block = col
+            }
+            "split" -> if (showcase) {
+                // the picture on the left, logo and details on the right
+                val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(5f), b.px(5f), b.px(5f), b.px(5f)) }
+                if (hasPic) row.addView(picture(), LinearLayout.LayoutParams((b.w * 0.48f * size).toInt(), (b.h * 0.8f).toInt()))
+                val side = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(if (hasPic) b.px(5f) else 0, 0, 0, 0) }
+                side.addView(logoOrName(svc, pal, m, b, g, 6.5f, 3, false), LinearLayout.LayoutParams(MATCH, b.px(24f)))
+                infoLine(svc, m, g, true, info)
+                side.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(3f) })
+                hintRow(false)?.let { side.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) }) }
+                row.addView(side, LinearLayout.LayoutParams(0, WRAP, 1f))
+                block = row
+            } else {
+                // Store: the hero darkened as a card, the cover and the logo in front of it
+                val cardW = (b.w * 0.86f).toInt()
+                val cardH = (b.h * 0.56f * size).toInt().coerceAtMost((b.h * 0.7f).toInt())
+                val card = FrameLayout(svc).apply {
+                    background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 4); clipToOutline = true; elevation = b.u * 2
+                    if (hasPic) { addView(art(svc, g.rom, kinds.filter { it != "cover" }.ifEmpty { kinds }, ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
+                        addView(View(svc).apply { setBackgroundColor(0x80000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH)) }
+                    val pad = b.px(4f)
+                    addView(LinearLayout(svc).apply {
+                        gravity = Gravity.CENTER_VERTICAL; setPadding(pad, pad, pad, pad)
+                        val side = cardH - 2 * pad
+                        addView(art(svc, g.rom, listOf("cover", "icon"), ImageView.ScaleType.CENTER_CROP).apply {
+                            background = Look.shape(svc, pixel, pal.tile, b.u * 2.5f); clipToOutline = true
+                            if (g.rom == null) runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(g.pkg)) }
+                        }, LinearLayout.LayoutParams((side * 0.8f).toInt(), side))
+                        addView(LinearLayout(svc).apply {
+                            orientation = LinearLayout.VERTICAL; setPadding(b.px(5f), 0, 0, 0)
+                            addView(logoOrName(svc, pal, m, b, g, 7f, 2, false, if (hasPic) 0xFFFFFFFF.toInt() else pal.onSurface), LinearLayout.LayoutParams(MATCH, (side * 0.45f).toInt()))
+                            infoLine(svc, m, g, false, info)
+                            if (hasPic) info.setTextColor(0xDDFFFFFF.toInt())
+                            addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
+                        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    }, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
+                block = LinearLayout(svc).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    addView(card, LinearLayout.LayoutParams(cardW, cardH))
+                    if (strip) addView(stripView(cardW))
+                }
+            }
+            else -> if (showcase) {
+                // framed in the middle: the picture, the logo below it, the details and the hint
+                val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(b.px(4f), b.px(4f), b.px(4f), b.px(3f)) }
+                if (hasPic) {
+                    val pw = (b.w * 0.5f * size).toInt()
+                    col.addView(picture(), LinearLayout.LayoutParams(pw, minOf(pw * 9 / 16, (b.h * 0.56f).toInt())))
+                }
+                col.addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, true), LinearLayout.LayoutParams((b.w * 0.7f).toInt(), b.px(13f)).apply { topMargin = b.px(3f) })
+                infoLine(svc, m, g, true, info)
+                info.gravity = Gravity.CENTER
+                col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) })
+                hintRow(true)?.let { col.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) }) }
+                block = col
+            } else {
+                // Card: the hero as a card, the logo on a shade along its lower edge, the details beside it
+                val cardW = (b.w * 0.8f * size).toInt().coerceAtMost((b.w * 0.92f).toInt())
+                val cardH = (b.h * 0.56f * size).toInt().coerceAtMost((b.h * 0.7f).toInt())
+                val card = FrameLayout(svc).apply {
+                    background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 4); clipToOutline = true; elevation = b.u * 2
+                    if (hasPic) addView(art(svc, g.rom, kinds, ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
+                    val shadeH = (cardH * 0.36f).toInt()
+                    addView(LinearLayout(svc).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (hasPic) setBackgroundColor(0x80000000.toInt())
+                        setPadding(b.px(4f), b.px(1.5f), b.px(4f), b.px(1.5f))
+                        addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, false, if (hasPic) 0xFFFFFFFF.toInt() else pal.onSurface), LinearLayout.LayoutParams(0, MATCH, 1.3f))
+                        infoLine(svc, m, g, false, info)
+                        info.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        if (hasPic) info.setTextColor(0xDDFFFFFF.toInt())
+                        addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    }, FrameLayout.LayoutParams(MATCH, shadeH, Gravity.BOTTOM))
+                }
+                block = LinearLayout(svc).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    addView(card, LinearLayout.LayoutParams(cardW, cardH))
+                    if (strip) addView(stripView(cardW))
+                }
+            }
+        }
         addView(block, FrameLayout.LayoutParams(MATCH, MATCH))
-        block.gravity = Gravity.CENTER
-        card.translationX = b.w.toFloat()
-        card.post { card.animate().translationX(0f).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start() }
+        // Spotlight: the new game comes in (slides from the right, fades, or simply is there)
+        if (!showcase && animate) when (get(svc, m, "anim")) {
+            "slide" -> { block.translationX = b.w.toFloat(); block.post { block.animate().translationX(0f).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start() } }
+            "fade" -> { block.alpha = 0f; block.post { block.animate().alpha(1f).setDuration(300).start() } }
+        }
+    }
+
+    // ---------------------------------------------------------------- settings on the lower screen
+
+    /** The settings of the view, on the lower screen (gear or Start); every change shows above at once. */
+    class Panel(val view: View, val onKey: (Int) -> Unit)
+
+    fun panel(svc: HugminnService, pal: Palette, b: Box, changed: () -> Unit, switched: () -> Unit, close: () -> Unit): Panel {
+        val pixel = Look.pixel(svc)
+        val m = mode(svc)
+        val acc = accent(svc, pal)
+        val list = settings(m)
+        val pad = b.px(4f)
+        val root = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.surface); setPadding(pad, pad, pad, b.px(2.5f)) }
+        root.addView(LinearLayout(svc).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(svc, t("Ansicht anpassen · ${name(m)}", "Adjust the view · ${name(m)}"), 5.2f, pal.onSurface, true, b), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_L1, maxOf(16, (b.px(5f) / svc.resources.displayMetrics.density).toInt())))
+            addView(text(svc, name(if (m == Mode.SHOWCASE) Mode.SPOTLIGHT else Mode.SHOWCASE), 3.4f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(1.5f); marginEnd = b.px(1.5f) })
+            addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_R1, maxOf(16, (b.px(5f) / svc.resources.displayMetrics.density).toInt())))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        val scroll = android.widget.ScrollView(svc).apply { isVerticalScrollBarEnabled = false }
+        val rows = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(rows)
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = b.px(2.5f) })
+        val rowH = b.px(11f)
+        val values = ArrayList<TextView>()
+        val boxes = ArrayList<View>()
+        var sel = 0
+        fun mark() {
+            boxes.forEachIndexed { i, v ->
+                v.background = Look.shape(svc, pixel, pal.tile, b.u * 2.5f, if (i == sel) maxOf(2, svc.dp(2)) else 0, if (i == sel) acc else 0)
+            }
+            boxes.getOrNull(sel)?.let { v -> scroll.post { scroll.smoothScrollTo(0, (v.top - rowH).coerceAtLeast(0)) } }
+        }
+        fun refresh() { list.forEachIndexed { i, st -> values[i].text = "◀ ${valueLabel(svc, m, st)} ▶" } }
+        fun change(i: Int, dir: Int) {
+            if (i == list.size) { reset(svc, m); refresh(); changed(); return }
+            step(svc, m, list[i], dir); refresh(); changed()
+        }
+        list.forEachIndexed { i, st ->
+            val v = text(svc, "", 4f, acc, true, b)
+            values += v
+            val row = LinearLayout(svc).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(3.5f), 0, b.px(3.5f), 0)
+                addView(text(svc, st.label, 4f, pal.onSurface, false, b), LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(v)
+                isClickable = true; setOnClickListener { sel = i; mark(); change(i, 1) }
+            }
+            boxes += row
+            rows.addView(row, LinearLayout.LayoutParams(MATCH, rowH).apply { if (i > 0) topMargin = b.px(1.5f) })
+        }
+        val resetRow = LinearLayout(svc).apply {
+            gravity = Gravity.CENTER; isClickable = true
+            addView(text(svc, t("Zurücksetzen", "Reset"), 4f, pal.onSurfaceVariant, true, b))
+            setOnClickListener { sel = list.size; mark(); change(list.size, 1) }
+        }
+        boxes += resetRow
+        rows.addView(resetRow, LinearLayout.LayoutParams(MATCH, rowH).apply { topMargin = b.px(1.5f) })
+        root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_A to t("ändern", "change"), KeyEvent.KEYCODE_BUTTON_B to t("fertig", "done"))), LinearLayout.LayoutParams(MATCH, b.px(7f)).apply { topMargin = b.px(1.5f) })
+        refresh(); mark()
+        return Panel(root) { code ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> { sel = (sel - 1).coerceAtLeast(0); mark() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { sel = (sel + 1).coerceAtMost(list.size); mark() }
+                KeyEvent.KEYCODE_DPAD_LEFT -> change(sel, -1)
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> change(sel, 1)
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> switched()
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_START -> close()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- lower screen
@@ -242,7 +466,7 @@ object ChangeViews {
         }
     }
 
-    fun bottom(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, tx: Texts, act: (Int) -> Unit): Bottom {
+    fun bottom(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, tx: Texts, gear: () -> Unit, act: (Int) -> Unit): Bottom {
         val pixel = Look.pixel(svc)
         val acc = accent(svc, pal)
         val options = arrayOfNulls<Option>(3)
@@ -295,7 +519,7 @@ object ChangeViews {
                 }, LinearLayout.LayoutParams(MATCH, WRAP))
             } else root.addView(list, LinearLayout.LayoutParams(MATCH, WRAP)) // near-square screens: the list over the full width
             root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_START to t("Bild", "Picture"), KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)))
+            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_START to t("Ansicht", "View"), KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)))
         } else {
             // Spotlight: the question in a box, two big buttons, the home bar along the bottom
             root.addView(LinearLayout(svc).apply {
@@ -331,7 +555,7 @@ object ChangeViews {
                 isClickable = true; setOnClickListener { act(2) }
                 options[2] = Option(this, l, null, homeH / 2f)
             }, LinearLayout.LayoutParams(MATCH, homeH))
-            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)).apply { topMargin = b.px(1.5f) })
+            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_START to t("Ansicht", "View"), KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)).apply { topMargin = b.px(1.5f) })
         }
 
         val stroke = maxOf(1, svc.dp(1))
@@ -345,6 +569,13 @@ object ChangeViews {
                 o.sub?.setTextColor(if (on) (onColor(acc) and 0x00FFFFFF) or 0xCC000000.toInt() else pal.onSurfaceVariant)
             }
         }
-        return Bottom(root, mark, note)
+        // the gear in the top right corner: the view's settings (Start does the same)
+        val frame = FrameLayout(svc)
+        frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(IconView(svc, IconView.Kind.GEAR, maxOf(18, (b.px(5.5f) / svc.resources.displayMetrics.density).toInt())).apply {
+            setColor(pal.onSurfaceVariant); isClickable = true; setOnClickListener { gear() }
+            setPadding(b.px(2f), b.px(2f), b.px(2f), b.px(2f))
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { setMargins(0, b.px(1f), b.px(1f), 0) })
+        return Bottom(frame, mark, note)
     }
 }

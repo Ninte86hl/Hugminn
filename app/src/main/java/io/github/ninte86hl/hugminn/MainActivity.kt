@@ -1168,15 +1168,9 @@ class MainActivity : Activity() {
                 t("Das Spiel hält an, solange die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App).", "The game pauses while the buttons are on the other screen (companion, app list, another app)."),
                 { if (prefs.pauseOnFocus) tr("An") else tr("Aus") }) { prefs.pauseOnFocus = !prefs.pauseOnFocus }
             row(cp, t("Spielwechsel-Frage", "Game-change question"),
-                t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. Select wechselt auch in der Frage.",
-                    "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. Select switches in the question too."),
+                t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. In der Frage wechselt Select die Ansicht, Start (oder das Zahnrad) passt sie an.",
+                    "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. In the question Select switches the view, Start (or the gear) adjusts it."),
                 { if (prefs.changeView == "spotlight") "Spotlight" else "Showcase" }) { prefs.changeView = if (prefs.changeView == "spotlight") "showcase" else "spotlight" }
-            row(cp, t("Showcase-Bild", "Showcase picture"),
-                t("Wie das angehaltene Spiel oben erscheint: gerahmt in der Mitte, als breites Band oben oder geteilt mit den Infos daneben.",
-                    "How the paused game shows above: framed in the middle, as a wide band on top, or split with the details beside it."),
-                { when (prefs.showcaseLayout) { "band" -> t("Band", "Band"); "split" -> t("Geteilt", "Split"); else -> t("Gerahmt", "Framed") } }) {
-                prefs.showcaseLayout = when (prefs.showcaseLayout) { "frame" -> "band"; "band" -> "split"; else -> "frame" }
-            }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),

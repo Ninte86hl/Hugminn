@@ -98,6 +98,11 @@ object CocoonSync {
      */
     fun statsOf(svc: HugminnService, pkg: String, ready: () -> Unit): Triple<Int, Int, Int>? {
         val rom = GameTitle.romPaths[pkg] ?: return null
+        return statsOfRom(svc, rom, playedMinutes(pkg) ?: 0, ready)
+    }
+
+    /** Play time of a game file from Cocoon (today, total, sessions this week) plus [running] minutes of now. */
+    fun statsOfRom(svc: HugminnService, rom: String, running: Int, ready: () -> Unit): Triple<Int, Int, Int>? {
         val now = System.currentTimeMillis()
         val cached = statsCache[rom]
         if (cached == null || now - cached.first > 60_000) {
@@ -110,7 +115,6 @@ object CocoonSync {
             }.start()
         }
         val base = statsCache[rom]?.second
-        val running = playedMinutes(pkg) ?: 0
         return if (base == null && running == 0) null else Triple((base?.first ?: 0) + running, (base?.second ?: 0) + running, base?.third ?: 0)
     }
 
@@ -491,7 +495,7 @@ object CocoonArt {
             val dir = File(svc.cacheDir, "art")
             val hero = File(dir, "hero_$base")
             // once per game (also for older cached ones, which had no icon yet)
-            if (!File(dir, "tried2_$base").exists()) {
+            if (!File(dir, "tried3_$base").exists()) {
                 trace("wartet: Bilder für $base")
                 // fetch the pictures first (root copies them out of the SD card), then show
                 if (loading.add(base)) Thread {
@@ -500,7 +504,7 @@ object CocoonArt {
                         // the folder the user granted first (no root), else root
                         if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
                             ?.let { Glyphs.note("cocoon-art: ${it.take(160)}") }
-                        File(dir, "tried2_$base").writeText("")
+                        File(dir, "tried3_$base").writeText("")
                     } finally { svc.ui.post { loading.remove(base); tick(svc) } }
                 }.start()
                 return
@@ -554,15 +558,15 @@ object CocoonArt {
         val dir = File(svc.cacheDir, "art")
         val f = File(dir, key)
         if (f.exists()) {
-            val opts = BitmapFactory.Options().apply { inSampleSize = if (kind == "hero") 2 else 1 }
+            val opts = BitmapFactory.Options().apply { inSampleSize = if (kind == "hero" || kind == "fanart") 2 else 1 }
             return runCatching { BitmapFactory.decodeFile(f.path, opts) }.getOrNull()?.also { bitmaps.put(key, it) }
         }
-        if (File(dir, "tried2_$base").exists() || !loading.add(base)) return null
+        if (File(dir, "tried3_$base").exists() || !loading.add(base)) return null
         Thread {
             try {
                 dir.mkdirs()
                 if (!fromTree(svc, base, platform, dir)) Root.script("cocoonart", ART)?.let { Root.execLong("$it ${Root.quote(base)} ${Root.quote(platform)}", 15_000) }
-                File(dir, "tried2_$base").writeText("")
+                File(dir, "tried3_$base").writeText("")
             } finally { svc.ui.post { loading.remove(base); ready() } }
         }.start()
         return null
@@ -581,7 +585,9 @@ object CocoonArt {
         val root = android.provider.DocumentsContract.getTreeDocumentId(tree)
         var any = false
         // Cocoon's names first, then ES-DE's (same layout: downloaded_media/<system>/<type>/<game>.png)
-        val kinds = mapOf("hero" to listOf("hero", "fanart", "screenshots"), "logo" to listOf("logo", "marquees"), "icon" to listOf("icon", "covers", "3dboxes"))
+        // fanart, marquee and cover on their own too: the game-change view lets each be chosen (Michel 17.12.)
+        val kinds = mapOf("hero" to listOf("hero", "fanart", "screenshots"), "logo" to listOf("logo", "marquees"), "icon" to listOf("icon", "covers", "3dboxes"),
+            "fanart" to listOf("fanart", "hero", "screenshots"), "marquee" to listOf("marquees", "logo"), "cover" to listOf("covers", "3dboxes", "icon"))
         for ((kind, folders) in kinds) {
             for (e in folders.flatMap { f -> listOf("png", "jpg", "jpeg", "webp").map { f to it } }) {
                 val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, "$root/downloaded_media/$platform/${e.first}/$base.${e.second}")
@@ -1715,9 +1721,9 @@ OUT="${'$'}(dirname "${'$'}0")/../../cache/art"
 mkdir -p "${'$'}OUT"
 U=${'$'}(stat -c %u "${'$'}OUT/..")
 for c in /storage/*-*/Cocoon /storage/emulated/0/Cocoon /storage/*-*/ES-DE /storage/emulated/0/ES-DE; do [ -d "${'$'}c/downloaded_media" ] || continue
-  for kind in hero logo icon; do
+  for kind in hero logo icon fanart marquee cover; do
     f=""
-    case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; *) alts="icon covers 3dboxes";; esac
+    case ${'$'}kind in hero) alts="hero fanart screenshots";; logo) alts="logo marquees";; fanart) alts="fanart hero screenshots";; marquee) alts="marquees logo";; cover) alts="covers 3dboxes icon";; *) alts="icon covers 3dboxes";; esac
     for a in ${'$'}alts; do for e in png jpg jpeg webp; do [ -f "${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e" ] && { f="${'$'}c/downloaded_media/${'$'}2/${'$'}a/${'$'}1.${'$'}e"; break 2; }; done; done
     [ -n "${'$'}f" ] || f=${'$'}(ls "${'$'}c"/downloaded_media/*/${'$'}kind/"${'$'}1".* 2>/dev/null | head -n 1)
     [ -n "${'$'}f" ] && cp "${'$'}f" "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" && mv -f "${'$'}OUT/.tmp_${'$'}{kind}_${'$'}1" "${'$'}OUT/${'$'}{kind}_${'$'}1" && echo "${'$'}kind: ${'$'}f"
