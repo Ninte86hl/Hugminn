@@ -78,7 +78,8 @@ object Device {
     fun setBottomBrightness(pct: Int) {
         val p = pct.coerceIn(3, 100)
         // Thor: AYN keeps its own value for the lower screen (0..100); it follows, so AYN does not set it back
-        if (isThor) Root.run("settings put system dual_screen_brightness_level $p")
+        // Duo: Retroid's own Control Center keeps it there too (Michel's log 17.12.) – both stay in step
+        if (isThor || isDuo) { lastOwnDual = p; Root.run("settings put system dual_screen_brightness_level $p") }
         Root.run("b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $p / 100 )) > \$b/brightness")
         // the firmware may put its own value back (Duo keeps dual_screen_brightness_level too): check once, then hold it
         bottomCheck?.interrupt()
@@ -96,6 +97,8 @@ object Device {
         }.apply { isDaemon = true; start() }
     }
     @Volatile private var bottomCheck: Thread? = null
+    /** The lower screen's value Hugminn wrote last (to tell it from a change by Retroid's Control Center). */
+    @Volatile var lastOwnDual = -1
     /**
      * The top panel's real backlight in % (what Android made of its setting – not linear to it), null unknown.
      * The lower screen follows this, so both look alike (Michel 17.12.: the same % of the setting did not).

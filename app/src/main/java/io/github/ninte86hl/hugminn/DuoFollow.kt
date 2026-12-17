@@ -17,6 +17,21 @@ import android.provider.Settings
 object DuoFollow {
     private var observer: ContentObserver? = null
     private var receiver: BroadcastReceiver? = null
+    private var dualObserver: ContentObserver? = null
+    private val applyDual = Runnable {
+        val s = HugminnService.instance ?: return@Runnable
+        val v = Device.sys(s, "dual_screen_brightness_level")?.trim()?.toIntOrNull() ?: return@Runnable
+        if (v == Device.lastOwnDual) return@Runnable
+        Thread {
+            val raw = Device.bottomBrightnessNow()
+            val top = Device.topPanelPct()
+            Glyphs.note("duo: Retroid stellt unten $v ein · Panel unten roh $raw/${Device.bottomRaw(100)} · oben $top %")
+            if (v in 1..100) {
+                s.prefs.bottomBrightness = v
+                top?.let { s.prefs.bottomOffset = v - it }
+            }
+        }.start()
+    }
     private var lastBright = -1
     private var lastVol = -1
 
@@ -59,6 +74,10 @@ object DuoFollow {
                 svc.ui.removeCallbacks(applyBright); svc.ui.postDelayed(applyBright, 250)
             }
         }.also { svc.contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, it) }
+        // Retroid's own Control Center sets the lower screen here: Hugminn takes it over instead of fighting it
+        dualObserver = object : ContentObserver(svc.ui) {
+            override fun onChange(selfChange: Boolean) { svc.ui.removeCallbacks(applyDual); svc.ui.postDelayed(applyDual, 300) }
+        }.also { svc.contentResolver.registerContentObserver(Settings.System.getUriFor("dual_screen_brightness_level"), false, it) }
         receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
                 if (i?.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
@@ -74,6 +93,7 @@ object DuoFollow {
     fun stop(svc: HugminnService) {
         observer?.let { runCatching { svc.contentResolver.unregisterContentObserver(it) } }; observer = null
         receiver?.let { runCatching { svc.unregisterReceiver(it) } }; receiver = null
+        dualObserver?.let { runCatching { svc.contentResolver.unregisterContentObserver(it) } }; dualObserver = null
     }
 
     private fun bright(svc: HugminnService) {

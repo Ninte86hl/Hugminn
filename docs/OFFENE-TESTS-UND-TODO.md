@@ -152,3 +152,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.820: CC-Hinweistexte (Lüfterkurve, WLAN/BT, Profile …) im gewählten Tastenstil. test.821: Leistungskachel – Balken gegen den Höchsttakt des Chips, „bis … GHz“ = echte Grenze des Profils, Energiesparen-Kappe kann nach schnellem Wechsel nicht mehr nachträglich greifen, CC aktualisiert nach automatischem Spielprofil – prüfen.
 - test.822: Duo – unterer Bildschirm folgt Helligkeit/Lautstärke überall (Android-Regler, Lautstärketasten, Apps); Firmware-Rücksetzen der unteren Helligkeit wird geloggt und korrigiert – prüfen.
 - test.823: Duo-Helligkeit – unten folgt dem echten Pegel des oberen Panels (Android-Kurve), alter Unterschied einmal auf 0; einzeln (Y) gesetzter Unterschied bleibt – prüfen.
+- test.825: Duo – Hugminn schreibt dual_screen_brightness_level mit (wie Retroids CC) und übernimmt Änderungen aus Retroids CC; Log-Zeile „duo: Retroid stellt unten …“ zeigt die Skala – prüfen.
