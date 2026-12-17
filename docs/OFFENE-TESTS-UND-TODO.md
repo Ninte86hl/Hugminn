@@ -166,3 +166,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.836: Kachelnamen nicht mehr winzig (mind. 13 sp, lange Namen zweizeilig), Zustand 13 sp, Punkte der Punktmatrix-Symbole größer – prüfen.
 - test.838: Punktmatrix – eingeschaltete Kacheln bleiben dunkel ohne Rand, Name weiß, Symbol+Zustand weiß bzw. Akzent bei Ausnahmen (Aufnahme, Flugmodus, Nicht stören, Bildschirm an, Leistung, Direktstrom, Maus, Tastenzuordnung, Home-Sperre); neue Symbole Unterer Bildschirm (zwei Screens, unten gepunktet wenn aus), Trigger, Geräte-Akku – prüfen.
 - test.840: Switcher ohne Hero-Hintergrund (Design-Hintergrund, Einstellung switcherHero=aus); Log für Home/Zurück mit Gerät, Layout und Verzögerung – Retro vs. Modern vergleichen.
+- test.841: Home/Zurück auch im Modern-Layout schnell (Controller heißt dort Xbox Wireless Controller, vendor 0x2022 – Duo-Doppeldruck wird erkannt); Spielwechsel Spotlight oben mit Design-Hintergrund statt Hero – prüfen.

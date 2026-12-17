@@ -133,9 +133,9 @@ object ChangeViews {
             addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
             return@apply
         }
-        // Spotlight: the new game as one big card that slides in, over its own hero picture
-        addView(pic(svc, new.rom, listOf("hero"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
-        addView(View(svc).apply { setBackgroundColor(0xA6000000.toInt()) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Spotlight: the new game as one big card that slides in, on the style's own background
+        // (a game picture behind it looked restless, Michel 17.12.)
+        background = Look.ground(svc, pal)
         val pixel = Look.pixel(svc)
         val cardW = (b.w * 0.86f).toInt()
         val cardH = (b.h * 0.6f).toInt()
@@ -170,14 +170,14 @@ object ChangeViews {
         block.addView(card, LinearLayout.LayoutParams(cardW, cardH))
         block.addView(LinearLayout(svc).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0x99000000.toInt(), b.u * 3)
+            background = Look.shape(svc, pixel, pal.tile, b.u * 3)
             setPadding(b.px(2f), b.px(2f), b.px(3f), b.px(2f))
             addView(pic(svc, old.rom, listOf("icon"), ImageView.ScaleType.CENTER_CROP, old.pkg).apply {
                 background = rounded(0x33FFFFFF, b.u * 2); clipToOutline = true
             }, LinearLayout.LayoutParams(stripH - b.px(4f), stripH - b.px(4f)))
             addView(LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(b.px(3f), 0, 0, 0)
-                addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4.2f, 0xFFFFFFFF.toInt(), true, b))
+                addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4.2f, pal.onSurface, true, b))
                 addView(text(svc, t("⏸ angehalten · wird beim Start beendet", "⏸ paused · closed on start"), 3.4f, 0xFFFFB74D.toInt(), false, b))
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, LinearLayout.LayoutParams(cardW, stripH).apply { topMargin = b.px(3f) })

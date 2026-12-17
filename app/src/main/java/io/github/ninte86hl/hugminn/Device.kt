@@ -212,6 +212,9 @@ object Device {
     private fun builtinPad(d: android.view.InputDevice) =
         d.name.contains("Retroid", true) || (d.vendorId == 0x2022 && d.productId == 0x3002) || d.name.contains("Odin Controller", true)
 
+    /** Retroid's own controller, also when its "Modern" layout makes it call itself "Xbox Wireless Controller" (vendor 0x2022). */
+    fun retroidPad(d: android.view.InputDevice?) = d != null && (d.name.contains("Retroid", true) || d.vendorId == 0x2022)
+
     /** AYN handhelds (Thor, Odin 2 family): same firmware settings as Retroid, plus their own quirks. */
     val isAyn get() = android.os.Build.MANUFACTURER.equals("AYN", true)
 

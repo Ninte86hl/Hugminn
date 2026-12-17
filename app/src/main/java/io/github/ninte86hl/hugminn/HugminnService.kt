@@ -554,7 +554,7 @@ class HugminnService : AccessibilityService() {
         // Pocket Classic: the firmware tells single, double and long apart itself – a single press
         // arrives as Back, a double click as one Home (the Backs are swallowed), held as a long Back.
         // Back is on the face buttons and touch anyway, so the button becomes a full Home button.
-        if (Device.noSticks && event.keyCode == KeyEvent.KEYCODE_BACK && event.device?.name?.contains("Retroid", true) == true) return onClassicKey(event, false)
+        if (Device.noSticks && event.keyCode == KeyEvent.KEYCODE_BACK && Device.retroidPad(event.device)) return onClassicKey(event, false)
         // the "close game?" question takes Home on every device (also the Classic's own Home handling)
         if (LaunchGuard.asking && (event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_MOVE_HOME)) return onHome(event)
         if (Device.noSticks && (event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_MOVE_HOME)) return onClassicKey(event, true)
@@ -563,7 +563,7 @@ class HugminnService : AccessibilityService() {
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_C || event.keyCode == KeyEvent.KEYCODE_BUTTON_Z) onExtraKey(event)?.let { return it }
         // Retroid's Back button held: an action of its own (switcher on the Duo); a short press stays Back
         if (event.keyCode == KeyEvent.KEYCODE_BACK && !Device.noSticks && (prefs.backLong != Action.NONE || CocoonArt.dismissed) &&
-            event.device?.name?.contains("Retroid", true) == true && !controlCenter.isOpen && !anySwitcherOpen) return onBackKey(event)
+            Device.retroidPad(event.device) && !controlCenter.isOpen && !anySwitcherOpen) return onBackKey(event)
         // an external controller (e.g. 8BitDo over Bluetooth): its Home/Guide button counts as Home
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && prefs.padHome && event.device?.isExternal == true) return onHome(event, forced = true)
         // the power key closes everything of Hugminn first, so Android's power menu is never hidden behind it
@@ -597,7 +597,7 @@ class HugminnService : AccessibilityService() {
      * The Pocket Duo's own controller (it reports single and double presses itself). An external
      * controller on the Duo – Guide or Home button – goes the normal way with Hugminn's own timing.
      */
-    private fun duoPad(e: KeyEvent) = Device.isDuo && e.device?.name?.contains("Retroid", true) == true
+    private fun duoPad(e: KeyEvent) = Device.isDuo && Device.retroidPad(e.device)
 
     private fun onHome(e: KeyEvent, forced: Boolean = false): Boolean {
         // the "close game?" question: Home = to the start screen (the old game stays as it is)
