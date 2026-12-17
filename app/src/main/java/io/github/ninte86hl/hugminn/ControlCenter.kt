@@ -1696,6 +1696,7 @@ class ControlCenter(private val svc: HugminnService) {
             }
             val fg = if (on) tileOnFg() else pal.onSurface
             icon.setColor(fg)
+            icon.level = t.level?.invoke() ?: -1f
             title?.setTextColor(fg)
             state?.setTextColor(if (on) fg else pal.onSurfaceVariant)
             state?.text = t.state() ?: ""
@@ -1752,6 +1753,7 @@ class ControlCenter(private val svc: HugminnService) {
             badge.background = if (on) GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors).apply { cornerRadius = bs * 0.33f }
             else rounded(pal.surfaceHighest, bs * 0.33f)
             icon.setColor(if (on) Color.WHITE else pal.onSurfaceVariant)
+            icon.level = t.level?.invoke() ?: -1f
             title.setTextColor(if (on || !small) pal.onSurface else pal.onSurfaceVariant)
             state.text = t.state() ?: ""
         }
@@ -1791,7 +1793,7 @@ class ControlCenter(private val svc: HugminnService) {
     private fun spec(id: String): InfoSpec? {
         val display = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
         return when (id) {
-            "fps" -> InfoSpec(IconView.Kind.REFRESH, "FPS", { s -> if (s.fps >= 0) "${s.fps}" else "–" },
+            "fps" -> InfoSpec(IconView.Kind.FILM, "FPS", { s -> if (s.fps >= 0) "${s.fps}" else "–" },
                 { _ -> (if (svc.prefs.overlayOn) t("Overlay an · ", "Overlay on · ") else "") + t("${Math.round(display?.refreshRate ?: 60f)} Hz Modus", "${Math.round(display?.refreshRate ?: 60f)} Hz mode") },
                 // like WLAN and Bluetooth (Michel 17.12.): A switches the overlay, north opens its menu
                 onA = { svc.prefs.overlayOn = !svc.prefs.overlayOn; svc.overlay.refresh(); refreshAll() })
@@ -1803,17 +1805,17 @@ class ControlCenter(private val svc: HugminnService) {
             "temp" -> InfoSpec(IconView.Kind.THERMO, "TEMP", { s -> if (s.cpuTemp > 0) "${s.cpuTemp.toInt()}°" else "–" },
                 { s -> listOfNotNull(s.gpuTemp.takeIf { it > 0 }?.let { "GPU ${it.toInt()}°" }, s.batTemp.takeIf { it > 0 }?.let { t("Akku ${it.toInt()}°", "Battery ${it.toInt()}°") }).joinToString(" · ") },
                 { s -> (s.cpuTemp - 40f) / 45f }, colorValue = true)
-            "battery" -> InfoSpec(IconView.Kind.PLUG, t("AKKU", "BATT"), { s -> "${s.batPct} %" }, { s -> batteryTime(s) ?: ("%.1f W".format(s.watts) + if (s.charging) tr(" · lädt") else "") },
+            "battery" -> InfoSpec(IconView.Kind.BATTERY, t("AKKU", "BATT"), { s -> "${s.batPct} %" }, { s -> batteryTime(s) ?: ("%.1f W".format(s.watts) + if (s.charging) tr(" · lädt") else "") },
                 { s -> 1f - s.batPct / 100f }, colorValue = true)
-            "cpu" -> InfoSpec(IconView.Kind.BOLT, "CPU", { s -> "${s.cpuPct.toInt()} %" }, { s -> "%.2f GHz".format(s.cpuMhz / 1000f) }, { s -> s.cpuPct / 100f })
-            "gpu" -> InfoSpec(IconView.Kind.REFRESH, "GPU", { s -> "${s.gpuPct.toInt()} %" }, { s -> "${s.gpuMhz} MHz" }, { s -> s.gpuPct / 100f })
-            "ram" -> InfoSpec(IconView.Kind.SCREEN, "RAM", { s -> "%.1f GB".format(s.ramUsedMb / 1024f) },
+            "cpu" -> InfoSpec(IconView.Kind.CHIP, "CPU", { s -> "${s.cpuPct.toInt()} %" }, { s -> "%.2f GHz".format(s.cpuMhz / 1000f) }, { s -> s.cpuPct / 100f })
+            "gpu" -> InfoSpec(IconView.Kind.GPU, "GPU", { s -> "${s.gpuPct.toInt()} %" }, { s -> "${s.gpuMhz} MHz" }, { s -> s.gpuPct / 100f })
+            "ram" -> InfoSpec(IconView.Kind.RAM, "RAM", { s -> "%.1f GB".format(s.ramUsedMb / 1024f) },
                 { s -> t("von ${Device.ramInstalledGb(s.ramTotalMb)} GB", "of ${Device.ramInstalledGb(s.ramTotalMb)} GB") }, { s -> if (s.ramTotalMb > 0) s.ramUsedMb.toFloat() / s.ramTotalMb else 0f })
             // how long the battery lasts at the current draw (playing time)
-            "battime" -> InfoSpec(IconView.Kind.BATTERY, t("SPIELZEIT", "PLAYTIME"),
+            "battime" -> InfoSpec(IconView.Kind.CLOCK, t("SPIELZEIT", "PLAYTIME"),
                 { s -> if (s.charging) tr("lädt") else s.batMinutes.takeIf { it > 0 }?.let { m -> if (m >= 60) "${m / 60}:%02d h".format(m % 60) else "$m min" } ?: "–" },
                 { s -> if (s.charging) (batteryTime(s) ?: "") else t("bei %.1f W · ${s.batPct} %%", "at %.1f W · ${s.batPct} %%").format(s.watts) })
-            "power" -> InfoSpec(IconView.Kind.PLUG, "WATT", { s -> "%.1f W".format(s.watts) }, { s -> if (s.charging) tr("lädt") else tr("aus dem Akku") }, { s -> s.watts / 15f })
+            "power" -> InfoSpec(IconView.Kind.GAUGE, "WATT", { s -> "%.1f W".format(s.watts) }, { s -> if (s.charging) tr("lädt") else tr("aus dem Akku") }, { s -> s.watts / 15f })
             else -> null
         }
     }
@@ -1845,7 +1847,11 @@ class ControlCenter(private val svc: HugminnService) {
             if (radius != cardRadius) background = tileFill(false, radius)
         }
         val head = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(IconView(svc, sp.icon, 16).apply { setColor(pal.onSurfaceVariant) })
+        val headIcon = IconView(svc, sp.icon, 16).apply { setColor(pal.onSurfaceVariant) }
+        head.addView(headIcon)
+        // the symbol shows the value too: the battery's charge, the power draw's needle
+        if (sp.icon == IconView.Kind.BATTERY) live { s -> headIcon.level = s.batPct / 100f }
+        else if (sp.icon == IconView.Kind.GAUGE) live { s -> headIcon.level = (s.watts / 15f).coerceIn(0f, 1f) }
         head.addView(text(sp.title, 11f, pal.onSurfaceVariant, bold = true).apply { setPadding(6 * d, 0, 0, 0) }, lp(0, WRAP, 1f))
         if (sp.onA != null) head.addView(text("›", 18f, pal.onSurfaceVariant, bold = true))
         c.addView(head)
@@ -2061,21 +2067,21 @@ class ControlCenter(private val svc: HugminnService) {
                 sub.text = FanCurve.lastRpm.takeIf { it >= 0 }?.let { t("$it U/min", "$it rpm") } ?: ""
                 FanCurve.rpmSoon { svc.ui.post { FanCurve.lastRpm.takeIf { it >= 0 }?.let { sub.text = t("$it U/min", "$it rpm") } } }
             }
-            CcBlock.BATTERY -> info(IconView.Kind.PLUG, tr("AKKU")) { big, sub, s ->
+            CcBlock.BATTERY -> info(IconView.Kind.BATTERY, tr("AKKU")) { big, sub, s ->
                 big.text = "${s.batPct} %"
                 big.setTextColor(if (gp != GaugePalette.MONO) GaugeColors.of(pal, gp, 1f - s.batPct / 100f) else pal.onSurface)
                 sub.text = "%.1f W".format(s.watts) + if (s.charging) tr(" · lädt") else ""
             }
-            CcBlock.CPU -> gauge("CPU", IconView.Kind.BOLT, { s ->
+            CcBlock.CPU -> gauge("CPU", IconView.Kind.CHIP, { s ->
                 Triple(s.cpuPct / 100f, "${s.cpuPct.toInt()} %", "%.2f GHz".format(s.cpuMhz / 1000f))
             }, "CPU")
-            CcBlock.GPU -> gauge("GPU", IconView.Kind.REFRESH, { s ->
+            CcBlock.GPU -> gauge("GPU", IconView.Kind.GPU, { s ->
                 Triple(s.gpuPct / 100f, "${s.gpuPct.toInt()} %", "${s.gpuMhz} MHz")
             }, "GPU")
-            CcBlock.POWER -> gauge(tr("LEISTUNGSAUFNAHME"), IconView.Kind.PLUG, { s ->
+            CcBlock.POWER -> gauge(tr("LEISTUNGSAUFNAHME"), IconView.Kind.GAUGE, { s ->
                 Triple(s.watts / 15f, "%.1f W".format(s.watts), if (s.charging) tr("lädt") else tr("aus dem Akku"))
             }, "WATT")
-            CcBlock.RAM -> gauge("RAM", IconView.Kind.SCREEN, { s ->
+            CcBlock.RAM -> gauge("RAM", IconView.Kind.RAM, { s ->
                 val pct = if (s.ramTotalMb > 0) s.ramUsedMb.toFloat() / s.ramTotalMb else 0f
                 Triple(pct, "%.1f GB".format(s.ramUsedMb / 1024f), t("${(pct * 100).toInt()} % von ${Math.round(s.ramTotalMb / 1024f)} GB", "${(pct * 100).toInt()} % of ${Math.round(s.ramTotalMb / 1024f)} GB"))
             }, "RAM")
@@ -2086,9 +2092,22 @@ class ControlCenter(private val svc: HugminnService) {
     // ---------- quick tiles ----------
 
     /** [menu]: submenu of the tile, opened with the west button (□); A/tap only switches. */
-    private data class Tile(val title: String, val icon: IconView.Kind, val state: () -> String?, val on: () -> Boolean, val menu: (() -> Unit)? = null, val act: () -> Unit)
+    private data class Tile(val title: String, val icon: IconView.Kind, val state: () -> String?, val on: () -> Boolean, val menu: (() -> Unit)? = null,
+        /** What the symbol shows of the state (0..1: signal, profile, refresh rate …), null none. */
+        val level: (() -> Float)? = null, val act: () -> Unit)
 
     private val tiles = mutableListOf<Tile>()
+
+    /** WLAN signal 0..1 (one to three arcs), -1 off or unknown. */
+    private fun wifiLevel(): Float = runCatching {
+        if (!Device.wifiOn(svc)) return@runCatching -1f
+        @Suppress("DEPRECATION")
+        val rssi = (svc.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo.rssi
+        if (rssi <= -127) -1f else (@Suppress("DEPRECATION") android.net.wifi.WifiManager.calculateSignalLevel(rssi, 3)) / 2f
+    }.getOrDefault(-1f)
+
+    /** The performance profile as bolts: saving 0, Normal 0.33, Leistung 0.66, Hohe Leistung 1. */
+    private fun perfLevel(): Float = when (Device.perfNow(svc)) { PerfEco.KEY -> 0f; "1" -> 0.66f; "2" -> 1f; else -> 0.33f }
     private var page = 0
     private val perPage = 8
     private var tileGrid: LinearLayout? = null
@@ -2098,7 +2117,7 @@ class ControlCenter(private val svc: HugminnService) {
     private fun pageCount() = ((tiles.size + perPage - 1) / perPage).coerceAtLeast(1)
 
     private fun tileFor(id: String, rootOk: Boolean): Tile? = when (id) {
-        "wifi" -> Tile(tr("WLAN"), IconView.Kind.WIFI, { if (Device.wifiOn(svc)) Device.wifiName(svc) ?: tr("An") else tr("Aus") }, { Device.wifiOn(svc) }, { wifiMenu(rootOk) }) {
+        "wifi" -> Tile(tr("WLAN"), IconView.Kind.WIFI, { if (Device.wifiOn(svc)) Device.wifiName(svc) ?: tr("An") else tr("Aus") }, { Device.wifiOn(svc) }, { wifiMenu(rootOk) }, level = { wifiLevel() }) {
             if (rootOk) Device.setWifi(!Device.wifiOn(svc)) { refreshAll() } else wifiMenu(false)
         }
         "bt" -> Tile("Bluetooth", IconView.Kind.BLUETOOTH, {
@@ -2106,7 +2125,7 @@ class ControlCenter(private val svc: HugminnService) {
         }, { Device.btOn(svc) }, { btMenu(rootOk) }) {
             if (rootOk) Device.setBt(!Device.btOn(svc)) { refreshAll() } else btMenu(false)
         }
-        "perf" -> if (rootOk && Device.sys(svc, Device.perfKey) != null) Tile(tr("Leistung"), IconView.Kind.BOLT, { Device.perfLabel(svc) }, { Device.performance(svc) }) {
+        "perf" -> if (rootOk && Device.sys(svc, Device.perfKey) != null) Tile(tr("Leistung"), IconView.Kind.BOLT, { Device.perfLabel(svc) }, { Device.performance(svc) }, level = { perfLevel() }) {
             profileMenu(tr("Leistung"), Device.perfKey, Device.perfProfiles) { v -> Device.setPerf(v) { refreshAll() } }
         } else null
         "fan" -> if (rootOk && Device.sys(svc, "fan_mode") != null) Tile(tr("Lüfter"), IconView.Kind.FAN, { Device.fanLabel(svc) }, { true }) {
@@ -2115,7 +2134,7 @@ class ControlCenter(private val svc: HugminnService) {
         "refresh" -> {
             val display = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
             if (rootOk && display?.supportedModes?.any { it.refreshRate > 100f } == true)
-                Tile(tr("Bildrate"), IconView.Kind.REFRESH, { if (Device.highRefresh(svc)) "120 Hz" else "60 Hz" }, { Device.highRefresh(svc) }) {
+                Tile(tr("Bildrate"), IconView.Kind.WAVE, { if (Device.highRefresh(svc)) "120 Hz" else "60 Hz" }, { Device.highRefresh(svc) }, level = { if (Device.highRefresh(svc)) 1f else 0f }) {
                     Device.setHighRefresh(!Device.highRefresh(svc)) { refreshAll() }
                 } else null
         }
@@ -2127,7 +2146,7 @@ class ControlCenter(private val svc: HugminnService) {
                 svc.packageManager.getLaunchIntentForPackage(pkg)?.let { svc.startApp(it) }
             }
         } ?: Tile(t("Zuletzt gespielt", "Last played"), IconView.Kind.PLAY, { "–" }, { false }) {}
-        "nightlight" -> if (rootOk) Tile(t("Nachtlicht", "Night light"), IconView.Kind.MOON, { if (nightLight()) tr("An") else tr("Aus") }, { nightLight() }) {
+        "nightlight" -> if (rootOk) Tile(t("Nachtlicht", "Night light"), IconView.Kind.NIGHT, { if (nightLight()) tr("An") else tr("Aus") }, { nightLight() }) {
             Root.run("settings put secure night_display_activated ${if (nightLight()) 0 else 1}") { svc.ui.post { refreshAll() } }
         } else null
         // where the sound goes; A opens Android's own output picker
@@ -2145,7 +2164,7 @@ class ControlCenter(private val svc: HugminnService) {
         "rotation" -> Tile(tr("Drehung sperren"), IconView.Kind.ROTATE, { if (Device.rotationLocked(svc)) tr("Gesperrt") else tr("Automatisch") }, { Device.rotationLocked(svc) }) {
             Device.setRotationLocked(svc, !Device.rotationLocked(svc)) { refreshAll() }
         }
-        "screen" -> if (rootOk && Device.sys(svc, "keep_screen_on") != null) Tile(tr("Bildschirm an"), IconView.Kind.SCREEN, { if (Device.keepScreenOn(svc)) tr("An") else tr("Aus") }, { Device.keepScreenOn(svc) }) {
+        "screen" -> if (rootOk && Device.sys(svc, "keep_screen_on") != null) Tile(tr("Bildschirm an"), IconView.Kind.SCREEN_ON, { if (Device.keepScreenOn(svc)) tr("An") else tr("Aus") }, { Device.keepScreenOn(svc) }) {
             Device.setKeepScreenOn(!Device.keepScreenOn(svc)) { refreshAll() }
         } else null
         "clean" -> if (rootOk) Tile(tr("Speicher leeren"), IconView.Kind.BROOM, { null }, { false }) {
@@ -2154,39 +2173,39 @@ class ControlCenter(private val svc: HugminnService) {
                 svc.ui.post { android.widget.Toast.makeText(svc, t("$mb MB freigegeben", "$mb MB freed"), android.widget.Toast.LENGTH_SHORT).show() }
             }.start()
         } else null
-        "landscape" -> sysTile(rootOk, tr("Querformat erzwingen"), IconView.Kind.SCREEN, "force_landscape")
+        "landscape" -> sysTile(rootOk, tr("Querformat erzwingen"), IconView.Kind.LANDSCAPE, "force_landscape")
         "vibration" -> sysTile(rootOk, "Vibration", IconView.Kind.VIBRATE, "haptic_feedback_enabled")
-        "keymapper" -> sysTile(rootOk, tr("Tastenzuordnung"), IconView.Kind.GAMEPAD, "key_adapter_enable")
+        "keymapper" -> sysTile(rootOk, tr("Tastenzuordnung"), IconView.Kind.KEYMAP, "key_adapter_enable")
         "mouse" -> sysTile(rootOk, tr("Mausmodus"), IconView.Kind.MOUSE, "global_gamepad_to_mouse_mode")
-        "homelock" -> sysTile(rootOk, tr("Home-Sperre"), IconView.Kind.LOCK, "prevent_press_home_accidentally")
-        "chargesep" -> sysTile(rootOk, tr("Direkte Stromversorgung"), IconView.Kind.PLUG, "is_charging_separation")
+        "homelock" -> sysTile(rootOk, tr("Home-Sperre"), IconView.Kind.HOME_LOCK, "prevent_press_home_accidentally")
+        "chargesep" -> sysTile(rootOk, tr("Direkte Stromversorgung"), IconView.Kind.BYPASS, "is_charging_separation")
         // Pocket Duo: what Retroid's own control center offers (settings only appear once used, so not checked)
         "chargelimit" -> if (rootOk && (Device.isDuo || Device.sys(svc, "percent_80_charge_limit") != null))
             Tile(t("Laden bis 80 %", "Charge to 80 %"), IconView.Kind.BATTERY, { if (Device.sysOn(svc, "percent_80_charge_limit")) tr("An") else tr("Aus") }, { Device.sysOn(svc, "percent_80_charge_limit") }) {
                 Device.setSys("percent_80_charge_limit", if (Device.sysOn(svc, "percent_80_charge_limit")) "0" else "1") { refreshAll() }
             } else null
-        "focuslock" -> if (rootOk && Device.isDuo) Tile("Focus Mode", IconView.Kind.LOCK, {
+        "focuslock" -> if (rootOk && Device.isDuo) Tile("Focus Mode", IconView.Kind.FOCUS, {
             if (Device.sys(svc, "screen_focus_lock") == null) Device.focusModes["0"] else Device.profileLabel(svc, "screen_focus_lock", Device.focusModes)
         }, { (Device.sys(svc, "screen_focus_lock")?.trim() ?: "0") != "0" }) {
             profileMenu("Focus Mode", "screen_focus_lock", Device.focusModes) { v -> Device.setSys("screen_focus_lock", v) { refreshAll() } }
         } else null
-        "bottomscreen" -> if (rootOk && Device.dualFeatures) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN, {
+        "bottomscreen" -> if (rootOk && Device.dualFeatures) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN_BOTTOM, {
             if (Device.bottomScreenOn(svc)) tr("An") else tr("Aus")
         }, { Device.bottomScreenOn(svc) }) { Device.setBottomScreen(!Device.bottomScreenOn(svc)) { refreshAll() } } else null
         // Retroid's equalizer (its Handheld Settings page)
         "equalizer" -> ExternalDisplay.equalizerIntent(svc)?.let { i ->
-            Tile(t("Equalizer", "Equalizer"), IconView.Kind.MUSIC, { null }, { false }) { close(); svc.startApp(i) }
+            Tile(t("Equalizer", "Equalizer"), IconView.Kind.EQ, { null }, { false }) { close(); svc.startApp(i) }
         }
         // monitor or TV on USB-C: only while one is connected
-        "external" -> if (ExternalDisplay.connected(svc)) Tile(t("Externer Bildschirm", "External display"), IconView.Kind.SCREEN, { ExternalDisplay.label(svc) ?: tr("Verbunden") }, { true }) {
+        "external" -> if (ExternalDisplay.connected(svc)) Tile(t("Externer Bildschirm", "External display"), IconView.Kind.SCREEN_EXT, { ExternalDisplay.label(svc) ?: tr("Verbunden") }, { true }) {
             externalMenu()
         } else null
-        "trigger" -> if (rootOk && (Device.sys(svc, "trigger_input_mode") != null || Device.lazySetting("trigger_input_mode"))) Tile(tr("Trigger-Modus"), IconView.Kind.GAMEPAD, {
+        "trigger" -> if (rootOk && (Device.sys(svc, "trigger_input_mode") != null || Device.lazySetting("trigger_input_mode"))) Tile(tr("Trigger-Modus"), IconView.Kind.TRIGGER, {
             Device.profileLabel(svc, "trigger_input_mode", Device.triggerModes)
         }, { false }) {
             profileMenu(tr("Trigger-Modus"), "trigger_input_mode", Device.triggerModes) { v -> Device.setSys("trigger_input_mode", v) { refreshAll() } }
         } else null
-        "controller" -> if (rootOk && Device.hasControllerSetting(svc)) Tile(tr("Tastenlayout"), IconView.Kind.GAMEPAD, {
+        "controller" -> if (rootOk && Device.hasControllerSetting(svc)) Tile(tr("Tastenlayout"), IconView.Kind.FACE_BUTTONS, {
             if (Device.builtinOff(svc)) t("Aus · externer Controller", "Off · external controller") else if (Glyphs.nintendoLayout()) "Retro" else "Modern"
         }, { false }) {
             val off = Device.builtinOff(svc)
@@ -2236,7 +2255,7 @@ class ControlCenter(private val svc: HugminnService) {
             svc.ui.postDelayed({ svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }, 250)
         }
         // battery of connected Bluetooth devices (controllers, headphones) that report one
-        "devbat" -> Tile(t("Geräte-Akku", "Device battery"), IconView.Kind.BATTERY, {
+        "devbat" -> Tile(t("Geräte-Akku", "Device battery"), IconView.Kind.DEVBAT, {
             val list = Bt.batteries(svc)
             when {
                 list.isEmpty() -> t("Kein Gerät meldet Akku", "No device reports battery")
@@ -2252,7 +2271,7 @@ class ControlCenter(private val svc: HugminnService) {
         "rpsettings" -> svc.packageManager.getLaunchIntentForPackage("com.rp.settings")?.let { i ->
             Tile(tr("Retroid-Einstellungen"), IconView.Kind.GAMEPAD, { null }, { false }) { close(); svc.startApp(i) }
         }
-        "settings" -> Tile(tr("Android-Einstellungen"), IconView.Kind.GEAR, { null }, { false }) { openSystem(Settings.ACTION_SETTINGS) }
+        "settings" -> Tile(tr("Android-Einstellungen"), IconView.Kind.SLIDERS, { null }, { false }) { openSystem(Settings.ACTION_SETTINGS) }
         "hugminn" -> Tile("Hugminn", IconView.Kind.GEAR, { null }, { false }) {
             close()
             svc.startApp(Intent(svc, MainActivity::class.java))
@@ -2354,6 +2373,7 @@ class ControlCenter(private val svc: HugminnService) {
             button.background = if (round) rounded(if (on) tileOn() else pal.surfaceHighest, size / 2f)
             else shape(if (on) tileOn() else pal.surfaceHighest, 16f * d)
             icon.setColor(if (on) tileOnFg() else pal.onSurface)
+            icon.level = t.level?.invoke() ?: -1f
             val st = t.state()
             state.text = st ?: ""
             state.visibility = if (st == null) View.GONE else View.VISIBLE

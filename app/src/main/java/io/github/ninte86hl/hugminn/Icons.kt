@@ -9,7 +9,10 @@ import android.view.View
 
 /** Simple line icons drawn in code, so they look the same everywhere and follow the theme colour. */
 class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 22) : View(ctx) {
-    enum class Kind { WIFI, BLUETOOTH, BOLT, FAN, REFRESH, LED, CAMERA, GEAR, AIRPLANE, MOON, ROTATE, SCREEN, BROOM, GAMEPAD, SUN, SPEAKER, THERMO, PLUG, VIBRATE, LOCK, PALETTE, MOUSE, MUSIC, POWER, BATTERY, PLAY, PAUSE, PREV, NEXT, PIN, LIST, EXPAND, VOL_DOWN, VOL_UP, DIM }
+    enum class Kind { WIFI, BLUETOOTH, BOLT, FAN, REFRESH, LED, CAMERA, GEAR, AIRPLANE, MOON, ROTATE, SCREEN, BROOM, GAMEPAD, SUN, SPEAKER, THERMO, PLUG, VIBRATE, LOCK, PALETTE, MOUSE, MUSIC, POWER, BATTERY, PLAY, PAUSE, PREV, NEXT, PIN, LIST, EXPAND, VOL_DOWN, VOL_UP, DIM,
+        // Control Center tiles that used to share a symbol (Michel 17.12.)
+        SCREEN_ON, LANDSCAPE, SCREEN_BOTTOM, SCREEN_EXT, RAM, KEYMAP, TRIGGER, FACE_BUTTONS, FOCUS, HOME_LOCK, SLIDERS,
+        NIGHT, BYPASS, GAUGE, FILM, GPU, WAVE, CHIP, CLOCK, DEVBAT, EQ }
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -26,6 +29,9 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
         val s = context.dp(sizeDp)
         setMeasuredDimension(s, s)
     }
+
+    /** Hugminn's style: the same symbols as lines (thick for Cocoon, thin for Liquid Glass), square pixels or dots. */
+    private val ui: UiStyle = runCatching { Prefs(ctx).uiStyle }.getOrDefault(UiStyle.MODERN)
 
     /** 0..1: the sun's rays grow with the brightness, the speaker's waves with the volume (a cross at 0); -1 the plain icon. */
     var level = -1f
@@ -94,11 +100,47 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             return
         }
         val s = width.toFloat()
-        p.strokeWidth = s * 0.09f
+        if (ui == UiStyle.PIXEL || ui == UiStyle.DOTS || grid > 0) {
+            // drawn on a small grid, then shown as square pixels or round dots (like the style's own text)
+            val dots = if (grid > 0) grid == 2 else ui == UiStyle.DOTS
+            val n = if (sizeDp < 20) (if (dots) 11 else 12) else (if (dots) 14 else 16)
+            val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ALPHA_8)
+            val col = p.color
+            p.isAntiAlias = false
+            p.color = 0xFF000000.toInt()
+            p.strokeWidth = n * 0.1f
+            shapes(Canvas(bmp), n.toFloat())
+            p.isAntiAlias = true
+            p.color = col
+            val cell = s / n
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.FILL }
+            for (y in 0 until n) for (x in 0 until n) {
+                if (android.graphics.Color.alpha(bmp.getPixel(x, y)) < 110) continue
+                if (dots) c.drawCircle(x * cell + cell / 2, y * cell + cell / 2, cell * 0.4f, fill)
+                else c.drawRect(x * cell, y * cell, x * cell + cell + 0.5f, y * cell + cell + 0.5f, fill)
+            }
+            bmp.recycle()
+            return
+        }
+        p.strokeWidth = s * when (ui) { UiStyle.COCOON -> 0.11f; UiStyle.GLASS -> 0.07f; else -> 0.09f }
+        shapes(c, s)
+    }
+
+    /** The symbol at size [s] with the paint as set (lines or, on the small grid, unsmoothed). */
+    private fun shapes(c: Canvas, s: Float) {
         val m = s / 2f
+        /** Units of a 32 grid (the mockup's). */
+        fun u(v: Float) = s * v / 32f
+        fun rr(l: Float, t: Float, r: Float, b: Float, rad: Float) = c.drawRoundRect(RectF(u(l), u(t), u(r), u(b)), u(rad), u(rad), p)
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) = c.drawLine(u(x1), u(y1), u(x2), u(y2), p)
+        fun dot(x: Float, y: Float, r: Float) { p.style = Paint.Style.FILL; c.drawCircle(u(x), u(y), u(r), p); p.style = Paint.Style.STROKE }
+        fun box(l: Float, t: Float, r: Float, b: Float) { p.style = Paint.Style.FILL; c.drawRect(u(l), u(t), u(r), u(b), p); p.style = Paint.Style.STROKE }
+        val lv = level
         when (kind) {
             Kind.WIFI -> {
-                for (i in 1..3) {
+                // the signal: one to three arcs (all three without a level)
+                val arcs = if (lv < 0) 3 else 1 + Math.round(lv.coerceIn(0f, 1f) * 2)
+                for (i in 1..arcs) {
                     val r = s * 0.15f * i + s * 0.02f
                     c.drawArc(RectF(m - r, s * 0.82f - r, m + r, s * 0.82f + r), 225f, 90f, false, p)
                 }
@@ -110,10 +152,23 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                 moveTo(s * 0.3f, s * 0.32f); lineTo(s * 0.7f, s * 0.68f); lineTo(m, s * 0.86f); lineTo(m, s * 0.14f)
                 lineTo(s * 0.7f, s * 0.32f); lineTo(s * 0.3f, s * 0.68f)
             }, p)
-            Kind.BOLT -> c.drawPath(Path().apply {
-                moveTo(s * 0.58f, s * 0.1f); lineTo(s * 0.28f, s * 0.56f); lineTo(s * 0.5f, s * 0.56f)
-                lineTo(s * 0.42f, s * 0.9f); lineTo(s * 0.72f, s * 0.44f); lineTo(s * 0.5f, s * 0.44f); close()
-            }, p)
+            Kind.BOLT -> {
+                // the profile: one bolt (saving smaller), two for Leistung, three for Hohe Leistung
+                val bolt = Path().apply {
+                    moveTo(s * 0.58f, s * 0.1f); lineTo(s * 0.28f, s * 0.56f); lineTo(s * 0.5f, s * 0.56f)
+                    lineTo(s * 0.42f, s * 0.9f); lineTo(s * 0.72f, s * 0.44f); lineTo(s * 0.5f, s * 0.44f); close()
+                }
+                val n = if (lv < 0) 1 else if (lv >= 0.9f) 3 else if (lv >= 0.6f) 2 else 1
+                if (n == 1) {
+                    if (lv in 0f..0.1f) { c.save(); c.scale(0.75f, 0.75f, m, m); c.drawPath(bolt, p); c.restore() } else c.drawPath(bolt, p)
+                } else for (i in 0 until n) {
+                    c.save()
+                    val sc = if (n == 2) 0.75f else 0.6f
+                    val dx = (i - (n - 1) / 2f) * s * (if (n == 2) 0.3f else 0.28f)
+                    c.translate(dx, 0f); c.scale(sc, sc, m, m); c.drawPath(bolt, p)
+                    c.restore()
+                }
+            }
             Kind.FAN -> {
                 for (i in 0 until 3) {
                     c.save()
@@ -192,11 +247,12 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             }
             Kind.SUN -> {
                 c.drawCircle(m, m, s * 0.17f, p)
+                // the brightness: the core fills from the middle outwards
+                if (level > 0f) { p.style = Paint.Style.FILL; c.drawCircle(m, m, s * 0.17f * level.coerceIn(0f, 1f), p); p.style = Paint.Style.STROKE }
                 for (i in 0 until 8) {
                     c.save()
                     c.rotate(45f * i, m, m)
-                    val len = if (level < 0) 1f else 0.2f + 0.8f * level.coerceIn(0f, 1f)
-                    c.drawLine(m, s * (0.18f - 0.12f * len), m, s * 0.18f, p)
+                    c.drawLine(m, s * 0.06f, m, s * 0.18f, p)
                     c.restore()
                 }
             }
@@ -209,9 +265,16 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                     // muted: a cross where the waves were
                     c.drawLine(s * 0.64f, s * 0.38f, s * 0.88f, s * 0.62f, p)
                     c.drawLine(s * 0.88f, s * 0.38f, s * 0.64f, s * 0.62f, p)
-                } else {
+                } else if (level < 0) {
                     c.drawArc(RectF(s * 0.5f, s * 0.32f, s * 0.74f, s * 0.68f), -60f, 120f, false, p)
-                    if (level < 0 || level > 0.5f) c.drawArc(RectF(s * 0.5f, s * 0.18f, s * 0.9f, s * 0.82f), -60f, 120f, false, p)
+                    c.drawArc(RectF(s * 0.5f, s * 0.18f, s * 0.9f, s * 0.82f), -60f, 120f, false, p)
+                } else {
+                    // the volume: one bar per third (every 5 of the 15 steps)
+                    val bars = Math.ceil(level.coerceIn(0f, 1f) * 3.0 - 0.001).toInt().coerceIn(1, 3)
+                    for (b in 0 until bars) {
+                        val x = s * (0.64f + 0.12f * b); val h = s * (0.1f + 0.1f * b)
+                        c.drawLine(x, m - h, x, m + h, p)
+                    }
                 }
             }
             Kind.VOL_DOWN, Kind.VOL_UP -> {
@@ -262,8 +325,15 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             Kind.BATTERY -> {
                 c.drawRoundRect(RectF(s * 0.1f, s * 0.3f, s * 0.82f, s * 0.7f), s * 0.08f, s * 0.08f, p)
                 c.drawLine(s * 0.9f, s * 0.42f, s * 0.9f, s * 0.58f, p)
-                c.drawLine(s * 0.24f, s * 0.42f, s * 0.24f, s * 0.58f, p)
-                c.drawLine(s * 0.38f, s * 0.42f, s * 0.38f, s * 0.58f, p)
+                if (lv < 0) {
+                    c.drawLine(s * 0.24f, s * 0.42f, s * 0.24f, s * 0.58f, p)
+                    c.drawLine(s * 0.38f, s * 0.42f, s * 0.38f, s * 0.58f, p)
+                } else if (lv > 0.02f) {
+                    // the charge: filled as far as it goes
+                    p.style = Paint.Style.FILL
+                    c.drawRect(s * 0.18f, s * 0.38f, s * 0.18f + s * 0.56f * lv.coerceIn(0f, 1f), s * 0.62f, p)
+                    p.style = Paint.Style.STROKE
+                }
             }
             Kind.PIN -> {
                 c.drawCircle(m, s * 0.3f, s * 0.2f, p)
@@ -313,6 +383,104 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                     c.drawLine(m, s * 0.08f, m, s * 0.2f, p)
                     c.restore()
                 }
+            }
+            Kind.SCREEN_ON -> {
+                rr(3f, 5f, 29f, 22f, 3f); ln(12f, 27f, 20f, 27f); ln(16f, 22f, 16f, 27f)
+                c.drawPath(Path().apply { moveTo(u(9f), u(13.5f)); quadTo(u(16f), u(6.5f), u(23f), u(13.5f)); quadTo(u(16f), u(20.5f), u(9f), u(13.5f)); close() }, p)
+                dot(16f, 13.5f, 2f)
+            }
+            Kind.LANDSCAPE -> {
+                rr(3f, 12f, 29f, 26f, 3f)
+                c.drawArc(RectF(u(9f), u(4f), u(23f), u(16f)), 200f, 140f, false, p)
+                ln(23f, 4f, 23f, 8f); ln(23f, 8f, 19f, 8f)
+            }
+            Kind.SCREEN_BOTTOM -> {
+                rr(8f, 3f, 24f, 14f, 2f)
+                p.style = Paint.Style.FILL_AND_STROKE; rr(6f, 17f, 26f, 29f, 2f); p.style = Paint.Style.STROKE
+            }
+            Kind.SCREEN_EXT -> {
+                rr(3f, 7f, 22f, 21f, 2f); ln(8f, 26f, 17f, 26f); ln(12.5f, 21f, 12.5f, 26f)
+                ln(21f, 16f, 29f, 8f); ln(24f, 8f, 29f, 8f); ln(29f, 8f, 29f, 13f)
+            }
+            Kind.RAM -> {
+                rr(4f, 9f, 28f, 22f, 2f)
+                for (x in listOf(8f, 13f, 19f, 24f)) ln(x, 22f, x, 26f)
+                box(8f, 13f, 13f, 18f); box(19f, 13f, 24f, 18f)
+            }
+            Kind.KEYMAP -> {
+                rr(2f, 10f, 13f, 21f, 3f); rr(19f, 10f, 30f, 21f, 3f)
+                ln(13f, 13f, 19f, 13f); ln(17f, 11f, 19f, 13f); ln(19f, 13f, 17f, 15f)
+                ln(19f, 19f, 13f, 19f); ln(15f, 17f, 13f, 19f); ln(13f, 19f, 15f, 21f)
+            }
+            Kind.TRIGGER -> {
+                c.drawPath(Path().apply { moveTo(u(6f), u(26f)); lineTo(u(6f), u(16f)); quadTo(u(6f), u(7f), u(15f), u(7f)); lineTo(u(26f), u(7f)); lineTo(u(26f), u(26f)); close() }, p)
+                ln(16f, 13f, 16f, 21f); ln(13f, 18f, 16f, 21f); ln(16f, 21f, 19f, 18f)
+            }
+            Kind.FACE_BUTTONS -> for ((x, y) in listOf(16f to 6f, 26f to 16f, 16f to 26f, 6f to 16f)) c.drawCircle(u(x), u(y), u(3.5f), p)
+            Kind.FOCUS -> {
+                c.drawPath(Path().apply {
+                    moveTo(u(4f), u(10f)); lineTo(u(4f), u(4f)); lineTo(u(10f), u(4f)); moveTo(u(22f), u(4f)); lineTo(u(28f), u(4f)); lineTo(u(28f), u(10f))
+                    moveTo(u(28f), u(22f)); lineTo(u(28f), u(28f)); lineTo(u(22f), u(28f)); moveTo(u(10f), u(28f)); lineTo(u(4f), u(28f)); lineTo(u(4f), u(22f))
+                }, p)
+                dot(16f, 16f, 4f)
+            }
+            Kind.HOME_LOCK -> {
+                c.drawPath(Path().apply { moveTo(u(4f), u(15f)); lineTo(u(16f), u(5f)); lineTo(u(28f), u(15f)); lineTo(u(28f), u(28f)); lineTo(u(4f), u(28f)); close() }, p)
+                rr(11f, 18f, 21f, 25f, 1f)
+                c.drawArc(RectF(u(13f), u(13f), u(19f), u(19f)), 180f, 180f, false, p)
+            }
+            Kind.SLIDERS -> {
+                ln(4f, 8f, 28f, 8f); ln(4f, 16f, 28f, 16f); ln(4f, 24f, 28f, 24f)
+                dot(10f, 8f, 3f); dot(21f, 16f, 3f); dot(14f, 24f, 3f)
+            }
+            Kind.NIGHT -> {
+                val moon = Path().apply { addCircle(u(15f), u(17f), u(11f), Path.Direction.CW) }
+                moon.op(Path().apply { addCircle(u(22f), u(11f), u(9f), Path.Direction.CW) }, Path.Op.DIFFERENCE)
+                c.drawPath(moon, p)
+                ln(26f, 3f, 26f, 9f); ln(23f, 6f, 29f, 6f)
+            }
+            Kind.BYPASS -> {
+                ln(10f, 3f, 10f, 8f); ln(18f, 3f, 18f, 8f)
+                c.drawPath(Path().apply { moveTo(u(7f), u(8f)); lineTo(u(21f), u(8f)); lineTo(u(21f), u(13f)); quadTo(u(21f), u(20f), u(14f), u(20f)); quadTo(u(7f), u(20f), u(7f), u(13f)); close() }, p)
+                ln(14f, 20f, 14f, 26f); ln(14f, 26f, 26f, 26f); ln(23f, 23f, 26f, 26f); ln(26f, 26f, 23f, 29f)
+            }
+            Kind.GAUGE -> {
+                c.drawArc(RectF(u(4f), u(5f), u(28f), u(29f)), 150f, 240f, false, p)
+                // the needle follows the level (power draw), straight up without one
+                val a = Math.toRadians(150.0 + 240.0 * (if (lv < 0) 0.5f else lv.coerceIn(0f, 1f)))
+                c.drawLine(u(16f), u(17f), u(16f) + u(9f) * Math.cos(a).toFloat(), u(17f) + u(9f) * Math.sin(a).toFloat(), p)
+                dot(16f, 17f, 1.8f)
+            }
+            Kind.FILM -> { rr(3f, 6f, 29f, 26f, 2f); ln(12f, 6f, 12f, 26f); ln(20f, 6f, 20f, 26f) }
+            Kind.GPU -> {
+                rr(3f, 8f, 29f, 23f, 2f); c.drawCircle(u(12f), u(15.5f), u(4f), p)
+                ln(20f, 12f, 25f, 12f); ln(20f, 16f, 25f, 16f); ln(20f, 20f, 25f, 20f); ln(7f, 23f, 7f, 27f)
+            }
+            Kind.WAVE -> {
+                // the refresh rate: a calm wave at 60 Hz, a tight one at 120 Hz
+                val waves = if (lv > 0.5f) 6 else 3
+                val w = 26f / waves
+                c.drawPath(Path().apply {
+                    moveTo(u(3f), u(16f))
+                    for (i in 0 until waves) { val x = 3f + i * w; quadTo(u(x + w / 2), u(if (i % 2 == 0) 4f else 28f), u(x + w), u(16f)) }
+                }, p)
+            }
+            Kind.CHIP -> {
+                rr(9f, 9f, 23f, 23f, 2f)
+                for (v in listOf(13f, 19f)) { ln(v, 5f, v, 9f); ln(v, 23f, v, 27f); ln(5f, v, 9f, v); ln(23f, v, 27f, v) }
+            }
+            Kind.CLOCK -> { c.drawCircle(m, m, u(12f), p); ln(16f, 9f, 16f, 16f); ln(16f, 16f, 21f, 19f) }
+            Kind.DEVBAT -> {
+                c.drawPath(Path().apply {
+                    moveTo(u(5f), u(12f)); lineTo(u(27f), u(12f)); quadTo(u(30f), u(12f), u(30f), u(15f)); lineTo(u(30f), u(21f)); quadTo(u(30f), u(24f), u(27f), u(24f))
+                    lineTo(u(23f), u(24f)); lineTo(u(20f), u(21f)); lineTo(u(12f), u(21f)); lineTo(u(9f), u(24f)); lineTo(u(5f), u(24f)); quadTo(u(2f), u(24f), u(2f), u(21f))
+                    lineTo(u(2f), u(15f)); quadTo(u(2f), u(12f), u(5f), u(12f)); close()
+                }, p)
+                rr(11f, 3f, 21f, 8f, 1f); ln(8f, 16f, 8f, 20f); ln(6f, 18f, 10f, 18f)
+            }
+            Kind.EQ -> {
+                ln(8f, 4f, 8f, 28f); ln(16f, 4f, 16f, 28f); ln(24f, 4f, 24f, 28f)
+                dot(8f, 20f, 3f); dot(16f, 10f, 3f); dot(24f, 16f, 3f)
             }
         }
     }
