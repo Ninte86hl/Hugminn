@@ -112,7 +112,6 @@ object ChangeViews {
     fun settings(m: Mode): List<Setting> = listOf(
         // kept short (Michel 17.12.): the view itself says what kind of picture – Showcase scenes (hero, else fanart,
         // else screenshot), Spotlight boxes (cover, else icon); the logo comes by itself (logo, else marquee, else name)
-        Setting("layout", t("Layout", "Layout"), listOf("library" to t("Bibliothek", "Library"), "frame" to t("Gerahmt", "Framed"), "split" to t("Geteilt", "Split")), "library", Mode.SHOWCASE),
         Setting("logoside", t("Logo-Seite", "Logo side"), listOf("left" to t("links", "left"), "right" to t("rechts", "right")), "left", Mode.SHOWCASE),
         Setting("boxfmt", t("Box-Format", "Box shape"), listOf("system" to t("Nach System", "By system"), "image" to t("Wie das Bild", "As the picture")), "system", Mode.SPOTLIGHT),
         Setting("info", t("Infos", "Details"), onOff(), "1"),
@@ -259,10 +258,8 @@ object ChangeViews {
         fun fill() {
             val parts = mutableListOf<String>()
             if (on(svc, m, "info")) {
-                // emulator · system (the system from the game's folder: RetroArch runs them all)
-                val emu = Apps.label(svc, g.pkg)
-                parts += emu
-                (systemOf(g.rom) ?: Apps.platform(g.pkg))?.takeIf { !it.equals(emu, true) }?.let { parts += it }
+                // the system written out, as it was called in the game's region (Michel 17.12.); else the emulator's platform
+                (systemName(g.rom) ?: Apps.platform(g.pkg) ?: Apps.label(svc, g.pkg)).let { parts += it }
             }
             if (withTime && on(svc, m, "time")) {
                 val st = if (running) CocoonSync.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
@@ -335,6 +332,50 @@ object ChangeViews {
         addView(name, FrameLayout.LayoutParams(maxW, WRAP, grav))
     }
 
+    private enum class Region { EU, US, JP }
+
+    /** The game's region by its file name's tags – (Europe), (USA), (Japan) …; several or none: the device's own. */
+    private fun regionOf(rom: String): Region {
+        val name = rom.substringAfterLast('/')
+        val tags = Regex("\\(([^)]*)\\)").findAll(name).joinToString(",") { it.groupValues[1] }.lowercase()
+        val eu = Regex("\\b(europe|eur|e|pal|germany|france|spain|italy|uk|australia|sweden|netherlands)\\b").containsMatchIn(tags)
+        val us = Regex("\\b(usa|us|u|canada|ntsc-u)\\b").containsMatchIn(tags)
+        val jp = Regex("\\b(japan|jpn|j|ntsc-j)\\b").containsMatchIn(tags)
+        val own = when (java.util.Locale.getDefault().country.uppercase()) { "US", "CA", "MX", "BR" -> Region.US; "JP" -> Region.JP; else -> Region.EU }
+        val found = listOfNotNull(Region.EU.takeIf { eu }, Region.US.takeIf { us }, Region.JP.takeIf { jp })
+        return if (found.size == 1) found[0] else if (own in found || found.isEmpty()) own else found[0]
+    }
+
+    /** The system written out under its name in the game's region (Mega Drive / Genesis, Famicom …); null unknown. */
+    fun systemName(rom: String?): String? {
+        rom ?: return null
+        val dir = rom.substringBeforeLast('/', "").substringAfterLast('/').lowercase().takeIf { it.isNotEmpty() } ?: return null
+        val r = regionOf(rom)
+        fun by(eu: String, us: String, jp: String) = when (r) { Region.EU -> eu; Region.US -> us; Region.JP -> jp }
+        return when (dir) {
+            "nes" -> by("Nintendo Entertainment System", "Nintendo Entertainment System", "Famicom")
+            "famicom" -> "Famicom"; "fds" -> "Famicom Disk System"
+            "snes", "snesmsu1", "snes-msu1" -> by("Super Nintendo Entertainment System", "Super Nintendo Entertainment System", "Super Famicom")
+            "sfc", "superfamicom" -> "Super Famicom"; "satellaview" -> "Satellaview"
+            "n64" -> "Nintendo 64"; "gb" -> "Game Boy"; "gbc" -> "Game Boy Color"; "gba" -> "Game Boy Advance"; "virtualboy" -> "Virtual Boy"
+            "nds" -> "Nintendo DS"; "3ds", "n3ds" -> "Nintendo 3DS"; "gc", "gamecube" -> "Nintendo GameCube"; "wii" -> "Wii"; "wiiu" -> "Wii U"; "switch" -> "Nintendo Switch"
+            "genesis", "megadrive", "md" -> by("Sega Mega Drive", "Sega Genesis", "Sega Mega Drive")
+            "segacd", "megacd" -> by("Sega Mega-CD", "Sega CD", "Sega Mega-CD")
+            "sega32x" -> by("Sega Mega Drive 32X", "Sega Genesis 32X", "Sega Super 32X")
+            "mastersystem", "sms" -> by("Sega Master System", "Sega Master System", "Sega Mark III")
+            "gamegear", "gg" -> "Sega Game Gear"; "saturn" -> "Sega Saturn"; "dreamcast", "dc" -> "Sega Dreamcast"; "sg1000", "segasg1000" -> "Sega SG-1000"
+            "pcengine", "pce", "tg16" -> by("PC Engine", "TurboGrafx-16", "PC Engine")
+            "pcenginecd", "tgcd" -> by("PC Engine CD-ROM²", "TurboGrafx-CD", "PC Engine CD-ROM²")
+            "supergrafx" -> "PC Engine SuperGrafx"
+            "psx", "ps1" -> "PlayStation"; "ps2" -> "PlayStation 2"; "ps3" -> "PlayStation 3"; "psp" -> "PlayStation Portable"; "psvita", "vita" -> "PlayStation Vita"
+            "neogeo" -> "Neo Geo"; "neogeocd" -> "Neo Geo CD"; "ngp" -> "Neo Geo Pocket"; "ngpc" -> "Neo Geo Pocket Color"
+            "arcade", "fbneo", "mame", "cps1", "cps2", "cps3" -> "Arcade"
+            "atari2600" -> "Atari 2600"; "atari7800" -> "Atari 7800"; "lynx" -> "Atari Lynx"; "jaguar" -> "Atari Jaguar"
+            "wonderswan", "ws" -> "WonderSwan"; "wsc", "wonderswancolor" -> "WonderSwan Color"; "3do" -> "3DO"; "xbox" -> "Xbox"
+            else -> systemOf(rom)
+        }
+    }
+
     /** The system of a game file, by its folder (ES-DE / Cocoon names); null unknown. */
     fun systemOf(rom: String?): String? {
         val dir = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
@@ -367,12 +408,13 @@ object ChangeViews {
         val g = if (m == Mode.SHOWCASE) old else new
         backdrop(this, svc, pal, m, g)
         val pixel = Look.pixel(svc)
-        val layout = if (m == Mode.SHOWCASE) get(svc, m, "layout") else "card"
+        // one layout each now (Michel 17.12.): Showcase the library page, Spotlight the card
+        val layout = if (m == Mode.SHOWCASE) "library" else "card"
         val kinds = imageKinds(get(svc, m, "image"))
         val size = when (get(svc, m, "size")) { "s" -> 0.8f; "l" -> 1.2f; else -> 1f }
         val showcase = m == Mode.SHOWCASE
         val hint = if (!on(svc, m, "hint")) null
-            else if (showcase) t("angehalten · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen")
+            else if (showcase) t("pausiert · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen")
             else null
         // the big pause sign sits in the middle of a scene (hero, fanart); on a cover or without a picture a small one goes with the hint
         val bigPause = pauseMark(svc, b.px(16f)).apply { visibility = View.GONE }
@@ -398,7 +440,7 @@ object ChangeViews {
                 gravity = Gravity.CENTER_VERTICAL or (if (center) Gravity.CENTER_HORIZONTAL else Gravity.START)
                 addView(smallPause, LinearLayout.LayoutParams(b.px(6f), b.px(6f)))
                 if (hint != null) addView(text(svc, short ?: hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
-                else addView(text(svc, t("angehalten", "paused"), 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+                else addView(text(svc, t("pausiert", "paused"), 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
             }
         }
         // Spotlight: the running game, closed on start – a bar below (or one line in Band)
@@ -416,7 +458,7 @@ object ChangeViews {
                 addView(LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(b.px(3f), 0, 0, 0)
                     addView(text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 4f, pal.onSurface, true, b))
-                    addView(text(svc, t("⏸ angehalten · wird beim Start beendet", "⏸ paused · closed on start"), 3.3f, 0xFFFFB74D.toInt(), false, b))
+                    addView(text(svc, t("⏸ pausiert · wird beim Start beendet", "⏸ paused · closed on start"), 3.3f, 0xFFFFB74D.toInt(), false, b))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
             }.also { it.layoutParams = LinearLayout.LayoutParams(w, stripH).apply { topMargin = b.px(3f) } }
         }
@@ -510,7 +552,7 @@ object ChangeViews {
                     if (k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
                 }, FrameLayout.LayoutParams(MATCH, WRAP))
                 else head.minimumHeight = (b.h * 0.3f).toInt()
-                head.addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER))
+                // no pause sign on the picture: "Pausiert" below says it (Michel 17.12.)
                 col.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
                 val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
                 val logoW = if (withInfo) 0.4f else 1f
@@ -525,7 +567,7 @@ object ChangeViews {
                         background = Look.shape(svc, pixel, pal.tile, b.u * 2)
                         setPadding(b.px(3f), b.px(1.5f), b.px(4f), b.px(1.5f))
                         addView(pauseMark(svc, b.px(5f)), LinearLayout.LayoutParams(b.px(5f), b.px(5f)))
-                        addView(text(svc, t("Angehalten", "Paused"), 4.2f, pal.onSurface, true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+                        addView(text(svc, t("Pausiert", "Paused"), 4.2f, pal.onSurface, true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
                     })
                     if (on(svc, m, "time")) {
                         val total = text(svc, "", 4f, pal.onSurface, false, b)
@@ -568,7 +610,7 @@ object ChangeViews {
                 head.addView(logoAt(svc, pal, m, b, g, (b.w * 0.42f).toInt(), (b.h * 0.18f).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 6.5f, hasPic),
                     FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(b.px(4f), b.px(3f), b.px(4f), b.px(3f)) })
                 col.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
-                infoLine(svc, m, g, showcase, info, if (!showcase && strip) t("ersetzt ${old.name ?: t("das laufende Spiel", "the running game")} (angehalten)", "replaces ${old.name ?: "the running game"} (paused)") else null)
+                infoLine(svc, m, g, showcase, info, if (!showcase && strip) t("ersetzt ${old.name ?: t("das laufende Spiel", "the running game")} (pausiert)", "replaces ${old.name ?: "the running game"} (paused)") else null)
                 info.gravity = Gravity.CENTER
                 col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2.5f) })
                 hintRow(true)?.let { col.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) }) }
@@ -584,7 +626,7 @@ object ChangeViews {
                 infoLine(svc, m, g, true, info)
                 info.gravity = Gravity.CENTER
                 side.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(3f) })
-                hintRow(true, t("angehalten · Auswahl unten", "paused · choose below"))?.let { side.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) }) }
+                hintRow(true, t("pausiert · Auswahl unten", "paused · choose below"))?.let { side.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) }) }
                 row.addView(side, LinearLayout.LayoutParams(0, MATCH, 1f))
                 block = row
             } else {
