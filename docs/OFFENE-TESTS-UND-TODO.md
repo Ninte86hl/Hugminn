@@ -156,3 +156,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.826: Duo-Helligkeit wie Retroid (gleiche Reglerstellung, voll = voll), sofort ohne Verzögerung, nur neuester Wert wird geschrieben – prüfen.
 - test.827: Helligkeit – Höchstwert wie Android/Retroid (Duo 216 statt 255), volle Helligkeit zeigt 100 % – prüfen.
 - test.828: Duo-Lautstärke – Hardwaretasten und normaler CC-Regler setzen oben+unten gleich (global), erweiterte Ansicht einzeln, Retroids eigene Regler werden nicht mehr überschrieben – prüfen.
+- test.829: Lautstärke unten im CC in derselben %-Skala wie oben (gleicher Wert = gleiche Anzeige) – prüfen.
