@@ -135,6 +135,8 @@ class BigSlider(
         // Snap to the 5 % grid, then one step further (also when the range has few steps, e.g. volume 0-15).
         val dir = Integer.signum(percent)
         if (dir == 0 || max <= 0) return
+        // few steps (volume 0-15): one step of the device per press, like its own buttons and Retroid's slider
+        if (max <= 20) { setValue(value + dir); return }
         val cur = value * 100f / max
         val target = (Math.round(cur / 5f) * 5 + 5 * dir).coerceIn(0, 100)
         var v = Math.round(target * max / 100f)
@@ -155,8 +157,8 @@ class BigSlider(
             parent?.requestDisallowInterceptTouchEvent(true)
             val f = if (vertical) 1f - e.y / height else e.x / width
             // in 5 % steps, like the buttons
-            val pct = Math.round(f.coerceIn(0f, 1f) * 20f) * 5
-            setValue(Math.round(pct * max / 100f))
+            if (max <= 20) setValue(Math.round(f.coerceIn(0f, 1f) * max))
+            else { val pct = Math.round(f.coerceIn(0f, 1f) * 20f) * 5; setValue(Math.round(pct * max / 100f)) }
         }
         return true
     }
@@ -272,7 +274,7 @@ class BigSlider(
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.CENTER
         text.color = if (!pixel && !pal.dots && f > 0.85f) onFill else pal.onSurface
-        c.drawText("${Math.round(f * 20) * 5} %", w / 2f, w * 0.32f + text.textSize * 0.4f, text)
+        c.drawText("${Math.round(value * 100f / max.coerceAtLeast(1))} %", w / 2f, w * 0.32f + text.textSize * 0.4f, text)
     }
 
     private fun drawLabel(c: Canvas, w: Float, h: Float, fw: Float) {
@@ -280,8 +282,8 @@ class BigSlider(
         text.textSize = h * 0.36f
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.RIGHT
-        // shown in 5 % steps (Android's few volume levels lie in between)
-        val pct = Math.round(value * 100f / max.coerceAtLeast(1) / 5f) * 5
+        // the exact share of the device's own value (as Retroid's Control Center shows it)
+        val pct = Math.round(value * 100f / max.coerceAtLeast(1))
         val fm = text.fontMetrics
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         text.color = if (!pixel && !pal.dots && fw > w - h * 0.4f) onFill else pal.onSurface

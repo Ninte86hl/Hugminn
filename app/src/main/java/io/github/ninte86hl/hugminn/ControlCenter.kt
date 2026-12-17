@@ -816,6 +816,7 @@ class ControlCenter(private val svc: HugminnService) {
         svc.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE).edit().putInt("bottomVolumePct", p).apply()
         Device.setBottomVolume(Math.round(p * 15 / 100f))
     }
+    private fun volMax() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     private fun setMainVolumePct(p: Int) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         svc.prefs.volumePct = p
@@ -831,12 +832,12 @@ class ControlCenter(private val svc: HugminnService) {
         val vertical = e.h >= e.w
         val icon = if (bright) IconView.Kind.SUN else IconView.Kind.SPEAKER
         val top = if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel, vertical) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
-            else BigSlider(svc, pal, icon, t("Oben", "Top"), 100, mainVolumePct(), pixel, vertical) { setMainVolumePct(it) }.also { volumeSliders += it }
+            else BigSlider(svc, pal, icon, t("Oben", "Top"), volMax(), audio.getStreamVolume(AudioManager.STREAM_MUSIC), pixel, vertical) { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }.also { volumeSliders += it }
         val bottom = if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel, vertical) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
-            } else BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, bottomVolumePct(), pixel, vertical) { setBottomVolumePct(it) }
+            } else BigSlider(svc, pal, icon, t("Unten", "Bottom"), 15, Device.bottomVolume(svc), pixel, vertical) { Device.setBottomVolume(it) }
         val both = listOf(top, bottom)
         both.forEach {
             if (pal.cocoon && svc.prefs.tileColor == 0) it.setAccent(if (bright) 0xFFF5A623.toInt() else 0xFF7C5CF2.toInt(), Color.WHITE)
@@ -874,12 +875,12 @@ class ControlCenter(private val svc: HugminnService) {
         val icon = if (bright) IconView.Kind.SUN else IconView.Kind.SPEAKER
         val sliders = mutableListOf<BigSlider>()
         sliders += if (bright) BigSlider(svc, pal, icon, t("Oben", "Top"), Device.brightMax(svc), Device.brightness(svc), pixel) { DuoFollow.topAlone(); Device.setBrightness(svc, it); offsetSoon() }
-            else BigSlider(svc, pal, icon, if (dual) t("Oben", "Top") else t("Medien", "Media"), 100, mainVolumePct(), pixel) { setMainVolumePct(it) }.also { volumeSliders += it }
+            else BigSlider(svc, pal, icon, if (dual) t("Oben", "Top") else t("Medien", "Media"), volMax(), audio.getStreamVolume(AudioManager.STREAM_MUSIC), pixel) { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }.also { volumeSliders += it }
         if (dual) sliders += if (bright) BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, svc.prefs.bottomBrightness, pixel) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
-            } else BigSlider(svc, pal, icon, t("Unten", "Bottom"), 100, bottomVolumePct(), pixel) { setBottomVolumePct(it) }
+            } else BigSlider(svc, pal, icon, t("Unten", "Bottom"), 15, Device.bottomVolume(svc), pixel) { Device.setBottomVolume(it) }
         sliders.forEach {
             if (pal.cocoon && svc.prefs.tileColor == 0) it.setAccent(if (bright) 0xFFF5A623.toInt() else 0xFF7C5CF2.toInt(), Color.WHITE)
             else it.setAccent(tileOn(), tileOnFg())
@@ -1104,16 +1105,16 @@ class ControlCenter(private val svc: HugminnService) {
                 // the normal slider runs both screens alike again (a difference only comes from the per-screen sliders)
                 if (both) { svc.prefs.bottomOffset = 0; DuoFollow.matchSoon(svc, it) }
             }
-            else if (id == "volume" || id == "volumeAll") BigSlider(svc, pal, IconView.Kind.SPEAKER, tr("Lautstärke"), 100, mainVolumePct(), pixel, vertical) {
-                setMainVolumePct(it)
-                if (both) setBottomVolumePct(it)
+            else if (id == "volume" || id == "volumeAll") BigSlider(svc, pal, IconView.Kind.SPEAKER, tr("Lautstärke"), volMax(), audio.getStreamVolume(AudioManager.STREAM_MUSIC), pixel, vertical) {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0)
+                if (both) Device.setBottomVolume(Math.round(it * 15f / volMax()))
             }.also { volumeSliders += it }
             else if (id == "brightness2") BigSlider(svc, pal, IconView.Kind.SUN, t("Helligkeit unten", "Brightness below"), 100, svc.prefs.bottomBrightness, pixel, vertical) {
                 svc.prefs.bottomBrightness = it
                 Device.setBottomBrightness(it)
                 offsetSoon()
             }
-            else BigSlider(svc, pal, IconView.Kind.SPEAKER, t("Lautstärke unten", "Volume below"), 100, bottomVolumePct(), pixel, vertical) { setBottomVolumePct(it) }
+            else BigSlider(svc, pal, IconView.Kind.SPEAKER, t("Lautstärke unten", "Volume below"), 15, Device.bottomVolume(svc), pixel, vertical) { Device.setBottomVolume(it) }
             // Cocoon: brightness yellow, volume purple (unless a tile colour was chosen)
             if (pal.cocoon && svc.prefs.tileColor == 0) v.setAccent(if (id.startsWith("brightness")) 0xFFF5A623.toInt() else 0xFF7C5CF2.toInt(), Color.WHITE)
             else v.setAccent(tileOn(), tileOnFg())
