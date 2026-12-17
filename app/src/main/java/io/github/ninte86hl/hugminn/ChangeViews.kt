@@ -347,10 +347,10 @@ object ChangeViews {
         addView(name, FrameLayout.LayoutParams(maxW, WRAP, grav))
     }
 
-    private enum class Region { EU, US, JP }
+    internal enum class Region { EU, US, JP }
 
     /** The game's region by its file name's tags – (Europe), (USA), (Japan) …; several or none: the device's own. */
-    private fun regionOf(rom: String): Region {
+    internal fun regionOf(rom: String): Region {
         val name = rom.substringAfterLast('/')
         val tags = Regex("\\(([^)]*)\\)").findAll(name).joinToString(",") { it.groupValues[1] }.lowercase()
         val eu = Regex("\\b(europe|eur|e|pal|germany|france|spain|italy|uk|australia|sweden|netherlands)\\b").containsMatchIn(tags)
