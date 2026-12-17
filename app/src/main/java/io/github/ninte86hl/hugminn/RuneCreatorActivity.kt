@@ -150,7 +150,9 @@ class RuneCreatorActivity : Activity() {
                     invalidate()
                 }
                 MotionEvent.ACTION_MOVE -> if (e.pointerCount == 1 && !scaler.isInProgress) layer?.let {
-                    it.x += (e.x - lastX) / b.width(); it.y += (e.y - lastY) / b.height(); lastX = e.x; lastY = e.y
+                    val dx = (e.x - lastX) / b.width(); val dy = (e.y - lastY) / b.height()
+                    follower(it)?.let { a -> a.x += dx; a.y += dy }
+                    it.x += dx; it.y += dy; lastX = e.x; lastY = e.y
                     refreshPreview()
                 }
                 MotionEvent.ACTION_UP -> if (layer != null) changed()
@@ -159,7 +161,18 @@ class RuneCreatorActivity : Activity() {
         }
     }
 
+    /** The game's art that sits in [l]'s window (placed there on import): moves and sizes along with it. */
+    private fun follower(l: RuneTemplates.Layer): RuneTemplates.Layer? {
+        if (l.type != "img") return null
+        val i = tpl.layers.indexOf(l)
+        return tpl.layers.getOrNull(i - 1)?.takeIf { it.type == "art" && it.under == l.under && it.x >= l.x - 0.001f && it.y >= l.y - 0.001f && it.x + it.w <= l.x + l.w + 0.001f && it.y + it.h <= l.y + l.h + 0.001f }
+    }
+
     private fun scale(l: RuneTemplates.Layer, fx: Float, fy: Float) {
+        follower(l)?.let { a ->
+            val cx = l.x + l.w / 2; val cy = l.y + l.h / 2
+            a.x = cx + (a.x - cx) * fx; a.y = cy + (a.y - cy) * fy; a.w *= fx; a.h *= fy
+        }
         val cx = l.x + l.w / 2; val cy = l.y + l.h / 2
         l.w = (l.w * fx).coerceIn(0.02f, 3f); l.h = (l.h * fy).coerceIn(0.02f, 3f)
         l.x = cx - l.w / 2; l.y = cy - l.h / 2
@@ -226,7 +239,7 @@ class RuneCreatorActivity : Activity() {
         val l = layer ?: return
         tools.addView(head(t("AUSGEWÄHLT: ", "SELECTED: ") + layerName(l)))
         val step = 0.01f
-        tools.addView(row(btn("←") { l.x -= step; changed() }, btn("↑") { l.y -= step; changed() }, btn("↓") { l.y += step; changed() }, btn("→") { l.x += step; changed() }))
+        tools.addView(row(btn("←") { follower(l)?.let { it.x -= step }; l.x -= step; changed() }, btn("↑") { follower(l)?.let { it.y -= step }; l.y -= step; changed() }, btn("↓") { follower(l)?.let { it.y += step }; l.y += step; changed() }, btn("→") { follower(l)?.let { it.x += step }; l.x += step; changed() }))
         tools.addView(row(btn(t("Größer", "Bigger")) { scale(l, 1.05f, 1.05f); save() }, btn(t("Kleiner", "Smaller")) { scale(l, 0.95f, 0.95f); save() },
             btn(t("Breiter", "Wider")) { scale(l, 1.05f, 1f); save() }, btn(t("Schmaler", "Narrower")) { scale(l, 0.95f, 1f); save() }))
         tools.addView(row(btn(t("Höher", "Taller")) { scale(l, 1f, 1.05f); save() }, btn(t("Flacher", "Flatter")) { scale(l, 1f, 0.95f); save() },
@@ -284,8 +297,28 @@ class RuneCreatorActivity : Activity() {
                 val b = RuneTemplates.bitmap(this, name)
                 val ar = b?.let { it.width.toFloat() / it.height } ?: 1f
                 val mr = medium?.ratio ?: 1f
-                val w = 0.3f; val h = (w * mr / ar).coerceIn(0.03f, 0.9f)
-                add(RuneTemplates.Layer("img", 0.35f, 0.1f, w, h, file = name))
+                val own = b?.let { RuneTemplates.window(it) }
+                val baseWin = RuneTemplates.bitmap(this, tpl.base)?.let { RuneTemplates.window(it) }
+                if (own != null && baseWin != null) {
+                    // a label with a window into the base's window (Michel 17.12.: NES cart + black label): the label
+                    // fills the cart's recess, the game's art sits in the label's window, both below the base
+                    val l = RuneTemplates.Layer("img", baseWin[0], baseWin[1], baseWin[2] - baseWin[0], baseWin[3] - baseWin[1], file = name, under = true)
+                    val art = tpl.layers.firstOrNull { it.type == "art" } ?: RuneTemplates.Layer("art", 0f, 0f, 0f, 0f, crop = true)
+                    tpl.layers.remove(art)
+                    art.x = l.x + own[0] * l.w; art.y = l.y + own[1] * l.h; art.w = (own[2] - own[0]) * l.w; art.h = (own[3] - own[1]) * l.h; art.under = true
+                    tpl.layers.add(0, art); tpl.layers.add(1, l); sel = 1
+                    status.text = t("Etikett ins Fenster gesetzt, Spielbild in sein Fenster", "Label set into the window, game art into its window")
+                    changed(); rebuildTools()
+                } else if (own != null) {
+                    // a picture with a window: the game's art goes into it, below the picture
+                    val w = 0.4f; val h = (w * mr / ar).coerceIn(0.05f, 0.95f)
+                    val l = RuneTemplates.Layer("img", 0.3f, 0.05f, w, h, file = name)
+                    tpl.layers += RuneTemplates.Layer("art", l.x + own[0] * w, l.y + own[1] * h, (own[2] - own[0]) * w, (own[3] - own[1]) * h, crop = true)
+                    add(l)
+                } else {
+                    val w = 0.3f; val h = (w * mr / ar).coerceIn(0.03f, 0.9f)
+                    add(RuneTemplates.Layer("img", 0.35f, 0.1f, w, h, file = name))
+                }
             }
         }
     }

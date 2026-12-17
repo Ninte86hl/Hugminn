@@ -105,9 +105,9 @@ object RuneTemplates {
         val px = IntArray(w * h); sm.getPixels(px, 0, w, 0, 0, w, h)
         val clear = BooleanArray(w * h) { android.graphics.Color.alpha(px[it]) < 40 }
         val outside = BooleanArray(w * h)
+        // the outside starts at the corners only: a window may reach the edge (an NES cart's label recess does)
         val stack = ArrayDeque<Int>()
-        for (x in 0 until w) { stack += x; stack += (h - 1) * w + x }
-        for (y in 0 until h) { stack += y * w; stack += y * w + w - 1 }
+        stack += 0; stack += w - 1; stack += (h - 1) * w; stack += h * w - 1
         while (stack.isNotEmpty()) {
             val i = stack.removeLast()
             if (i < 0 || i >= w * h || outside[i] || !clear[i]) continue
