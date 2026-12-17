@@ -80,6 +80,29 @@ object Device {
         // Thor: AYN keeps its own value for the lower screen (0..100); it follows, so AYN does not set it back
         if (isThor) Root.run("settings put system dual_screen_brightness_level $p")
         Root.run("b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $p / 100 )) > \$b/brightness")
+        // the firmware may put its own value back (Duo keeps dual_screen_brightness_level too): check once, then hold it
+        bottomCheck?.interrupt()
+        bottomCheck = Thread {
+            try {
+                Thread.sleep(1500)
+                val now = bottomBrightnessNow()
+                val want = bottomRaw(p)
+                if (now >= 0 && want >= 0 && now != want) {
+                    val fw = app?.let { sys(it, "dual_screen_brightness_level") }
+                    Glyphs.note("helligkeit unten: Firmware hat $want → $now gestellt (dual_screen_brightness_level=$fw) – wieder $p %")
+                    Root.exec("b=/sys/class/backlight/panel1-backlight; m=\$(cat \$b/max_brightness); echo \$(( m * $p / 100 )) > \$b/brightness")
+                }
+            } catch (_: InterruptedException) {}
+        }.apply { isDaemon = true; start() }
+    }
+    @Volatile private var bottomCheck: Thread? = null
+    private var bottomMax = -1
+    /** The lower panel's backlight as it is now (raw), -1 unknown. */
+    fun bottomBrightnessNow(): Int = Root.exec("cat /sys/class/backlight/panel1-backlight/brightness")?.trim()?.toIntOrNull() ?: -1
+    /** [pct] % as the lower panel's raw value. */
+    fun bottomRaw(pct: Int): Int {
+        if (bottomMax < 0) bottomMax = Root.exec("cat /sys/class/backlight/panel1-backlight/max_brightness")?.trim()?.toIntOrNull() ?: -1
+        return if (bottomMax < 0) -1 else bottomMax * pct.coerceIn(3, 100) / 100
     }
 
     /**

@@ -150,3 +150,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - Spiel pausieren bei jedem Fokuswechsel (Duo): mit RetroArch nicht machbar (Fokus pro Bildschirm, virtuelle Tasten ignoriert)
 
 - test.820: CC-Hinweistexte (Lüfterkurve, WLAN/BT, Profile …) im gewählten Tastenstil. test.821: Leistungskachel – Balken gegen den Höchsttakt des Chips, „bis … GHz“ = echte Grenze des Profils, Energiesparen-Kappe kann nach schnellem Wechsel nicht mehr nachträglich greifen, CC aktualisiert nach automatischem Spielprofil – prüfen.
+- test.822: Duo – unterer Bildschirm folgt Helligkeit/Lautstärke überall (Android-Regler, Lautstärketasten, Apps); Firmware-Rücksetzen der unteren Helligkeit wird geloggt und korrigiert – prüfen.

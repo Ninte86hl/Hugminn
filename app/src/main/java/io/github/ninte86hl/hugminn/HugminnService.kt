@@ -176,6 +176,7 @@ class HugminnService : AccessibilityService() {
         AppDrawer.thawLeftover()
         Device.app = applicationContext
         prefs.duoHomeBack()
+        DuoFollow.start(this)
         prefs.forgetOld()
         // the Android wallpaper may have changed while Hugminn was off: copy it again in the background
         if (prefs.backdrop == BackdropSource.WALLPAPER) ui.postDelayed({ if (Root.available()) Backdrop.fetchWallpaper(this) { } }, 8_000)
@@ -375,6 +376,7 @@ class HugminnService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        DuoFollow.stop(this)
         ui.removeCallbacks(dualSnaps)
         ui.removeCallbacks(cocoonTick)
         ui.removeCallbacks(helperWatch)
