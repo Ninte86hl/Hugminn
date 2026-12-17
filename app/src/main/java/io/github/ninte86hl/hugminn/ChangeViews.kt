@@ -111,13 +111,15 @@ object ChangeViews {
     private fun onOff() = listOf("1" to t("An", "On"), "0" to t("Aus", "Off"))
     fun settings(m: Mode): List<Setting> = listOf(
         Setting("layout", t("Layout", "Layout"),
-            if (m == Mode.SHOWCASE) listOf("frame" to t("Gerahmt", "Framed"), "band" to t("Band", "Band"), "split" to t("Geteilt", "Split"))
-            else listOf("frame" to t("Karte", "Card"), "band" to t("Band", "Band"), "split" to t("Store", "Store")), "frame"),
+            if (m == Mode.SHOWCASE) listOf("library" to t("Bibliothek", "Library"), "frame" to t("Gerahmt", "Framed"), "band" to t("Band", "Band"), "split" to t("Geteilt", "Split"))
+            else listOf("library" to t("Bibliothek", "Library"), "frame" to t("Karte", "Card"), "band" to t("Band", "Band"), "split" to t("Store", "Store")), "library"),
         Setting("image", t("Bild", "Picture"), listOf("hero" to "Hero", "fanart" to "Fanart", "cover" to "Cover", "none" to t("Kein Bild", "No picture")), "hero"),
-        Setting("size", t("Bildgröße", "Picture size"), listOf("s" to t("Klein", "Small"), "m" to t("Mittel", "Medium"), "l" to t("Groß", "Large")), "m"),
         Setting("logo", t("Logo / Marquee", "Logo / marquee"), listOf("logo" to "Logo", "marquee" to "Marquee", "off" to t("Aus", "Off")), "logo"),
+        Setting("logopos", t("Logo-Position", "Logo position"), listOf("bl" to t("unten links", "bottom left"), "bc" to t("unten mittig", "bottom centre"), "br" to t("unten rechts", "bottom right"),
+            "tl" to t("oben links", "top left"), "tc" to t("oben mittig", "top centre"), "tr" to t("oben rechts", "top right")), "bl"),
+        Setting("extra", t("Dazu", "With it"), listOf("none" to t("Nichts", "Nothing"), "icon" to "Icon", "cover" to "Cover"), "none"),
+        Setting("size", t("Größe", "Size"), listOf("s" to t("Klein", "Small"), "m" to t("Mittel", "Medium"), "l" to t("Groß", "Large")), "m"),
         Setting("name", t("Name, wenn kein Logo", "Name without a logo"), onOff(), "1"),
-        Setting("icon", "Icon", onOff(), "0"),
         Setting("info", t("Infos (Emulator, System)", "Details (emulator, system)"), onOff(), "1"),
         Setting("time", t("Spielzeit", "Play time"), onOff(), "1"),
         Setting("hint", t("Hinweis", "Hint"), onOff(), "1"),
@@ -205,6 +207,52 @@ object ChangeViews {
         fill()
     }
 
+    /** A picture in its own proportions (a hero is about 3 : 1): as wide as it is given, as tall as the picture asks, at most [maxH]. */
+    private class RatioImage(ctx: android.content.Context, val maxH: Int) : ImageView(ctx) {
+        init { scaleType = ScaleType.CENTER_CROP }
+        override fun onMeasure(wSpec: Int, hSpec: Int) {
+            val w = MeasureSpec.getSize(wSpec)
+            val d = drawable
+            val r = if (d != null && d.intrinsicWidth > 0) d.intrinsicHeight.toFloat() / d.intrinsicWidth else 1240f / 3840f
+            setMeasuredDimension(w, (w * r).toInt().coerceAtMost(maxH))
+        }
+    }
+    private fun ratioArt(svc: HugminnService, rom: String?, kinds: List<String>, maxH: Int, got: (String) -> Unit = {}) = RatioImage(svc, maxH).apply {
+        fun load() {
+            rom ?: return
+            for (k in kinds) CocoonArt.artForRom(svc, rom, k) { load() }?.let { setImageBitmap(it); requestLayout(); got(k); return }
+        }
+        load()
+    }
+
+    /** A soft shade from [edge] (Gravity.TOP / BOTTOM) into the picture: logo and text stay readable without a box. */
+    private fun shade(svc: HugminnService, edge: Int) = View(svc).apply {
+        background = android.graphics.drawable.GradientDrawable(
+            if (edge == Gravity.TOP) android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP else android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x00000000, 0x00000000, 0xB0000000.toInt()))
+    }
+
+    /** The logo (or marquee, or name) at one of six places: [grav] = vertical or horizontal gravity; free, no box. */
+    private fun logoAt(svc: HugminnService, pal: Palette, m: Mode, b: Box, g: Game, maxW: Int, maxH: Int, grav: Int, nameSize: Float, onPicture: Boolean): FrameLayout = FrameLayout(svc).apply {
+        val choice = get(svc, m, "logo")
+        val name = text(svc, g.name ?: t("Laufendes Spiel", "Running game"), nameSize, if (onPicture) 0xFFFFFFFF.toInt() else pal.onSurface, true, b, 2).apply {
+            gravity = grav
+            if (onPicture) setShadowLayer(b.u * 1.2f, 0f, b.u * 0.3f, 0xCC000000.toInt())
+            visibility = if (on(svc, m, "name") || choice == "off") View.VISIBLE else View.INVISIBLE
+        }
+        val logo = ImageView(svc).apply { adjustViewBounds = true; maxWidth = maxW; maxHeight = maxH; scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+        if (choice != "off") {
+            val kinds = if (choice == "marquee") listOf("marquee", "logo") else listOf("logo", "marquee")
+            fun load() {
+                g.rom ?: return
+                for (k in kinds) CocoonArt.artForRom(svc, g.rom, k) { load() }?.let { logo.setImageBitmap(it); logo.visibility = View.VISIBLE; name.visibility = View.GONE; return }
+            }
+            load()
+        }
+        addView(logo, FrameLayout.LayoutParams(WRAP, WRAP, grav))
+        addView(name, FrameLayout.LayoutParams(maxW, WRAP, grav))
+    }
+
     /** The system of a game file, by its folder (ES-DE / Cocoon names); null unknown. */
     fun systemOf(rom: String?): String? {
         val dir = rom?.substringBeforeLast('/', "")?.substringAfterLast('/')?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
@@ -255,7 +303,7 @@ object ChangeViews {
             }, FrameLayout.LayoutParams(MATCH, MATCH))
             if (dark) addView(View(svc).apply { setBackgroundColor(0x33000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
             if (showcase) addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER))
-            if (on(svc, m, "icon")) addView(art(svc, g.rom, listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
+            if (get(svc, m, "extra") == "icon") addView(art(svc, g.rom, listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
                 background = Look.shape(svc, pixel, pal.tile, b.u * 1.5f); clipToOutline = true
             }, FrameLayout.LayoutParams(b.px(13f), b.px(13f), Gravity.TOP or Gravity.START).apply { setMargins(b.px(2.5f), b.px(2.5f), 0, 0) })
         }
@@ -292,17 +340,104 @@ object ChangeViews {
         }
         val block: View
         when (layout) {
+            "library" -> {
+                // like a handheld's library page: the picture full width in its own proportions, the logo on it at one of
+                // six places, an icon or cover in front if wanted, a status bar with last played and play time below
+                val pos = get(svc, m, "logopos")
+                val atTop = pos.startsWith("t")
+                val hor = when (pos.getOrNull(1)) { 'c' -> Gravity.CENTER_HORIZONTAL; 'r' -> Gravity.END; else -> Gravity.START }
+                val extra = get(svc, m, "extra")
+                val exW = when (extra) { "cover" -> (b.px(27f) * size).toInt(); "icon" -> (b.px(17f) * size).toInt(); else -> 0 }
+                val exH = when (extra) { "cover" -> (b.px(37f) * size).toInt(); "icon" -> exW; else -> 0 }
+                val side = b.px(5f)
+                val head = FrameLayout(svc)
+                if (hasPic) {
+                    head.addView(ratioArt(svc, g.rom, kinds, (b.h * 0.6f).toInt()) { k ->
+                        if (showcase && k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
+                    }, FrameLayout.LayoutParams(MATCH, WRAP))
+                    head.addView(shade(svc, if (atTop) Gravity.TOP else Gravity.BOTTOM), FrameLayout.LayoutParams(MATCH, MATCH))
+                } else head.minimumHeight = (b.h * 0.42f).toInt()
+                // the pause sign in the other half than the logo
+                if (showcase) head.addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER_HORIZONTAL or (if (atTop) Gravity.BOTTOM else Gravity.TOP)).apply {
+                    if (atTop) bottomMargin = b.px(7f) else topMargin = b.px(7f)
+                })
+                // beside a cover or icon that stands in front at the lower left, a logo down on the left moves right
+                val shift = if (!atTop && hor == Gravity.START && exW > 0) exW + b.px(3f) else 0
+                head.addView(logoAt(svc, pal, m, b, g, (b.w * 0.42f * size).toInt(), (b.h * 0.2f * size).toInt(),
+                    (if (atTop) Gravity.TOP else Gravity.BOTTOM) or hor, 7f * size, hasPic),
+                    FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(side + shift, b.px(4f), side, b.px(4f)) })
+                // the bar below: status, last played, play time; then emulator · system and the hint
+                val barIndent = if (exW > 0) exW + b.px(3f) else 0
+                val bar = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(side + barIndent, b.px(3f), side, b.px(2f)) }
+                val statusRow = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+                val acc = accent(svc, pal)
+                statusRow.addView(LinearLayout(svc).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = Look.shape(svc, pixel, if (showcase) pal.tile else acc, b.u * 2)
+                    setPadding(b.px(3f), b.px(1.5f), b.px(4f), b.px(1.5f))
+                    if (showcase) addView(pauseMark(svc, b.px(5f)), LinearLayout.LayoutParams(b.px(5f), b.px(5f)))
+                    else addView(TextView(svc).apply { text = "▶"; setTextColor(onColor(acc)); textSize = b.u * 3.6f / svc.resources.displayMetrics.scaledDensity })
+                    addView(text(svc, if (showcase) t("Angehalten", "Paused") else t("Starten", "Start"), 4.2f, if (showcase) pal.onSurface else onColor(acc), true, b),
+                        LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(2f) })
+                })
+                fun stat(label: String): TextView {
+                    val v = text(svc, "", 4f, pal.onSurface, false, b)
+                    statusRow.addView(LinearLayout(svc).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(b.px(6f), 0, 0, 0)
+                        addView(text(svc, label.uppercase(), 2.7f, pal.onSurfaceVariant, true, b))
+                        addView(v)
+                    })
+                    return v
+                }
+                if (on(svc, m, "time")) {
+                    val last = stat(t("Zuletzt gespielt", "Last played"))
+                    val total = stat(t("Spielzeit", "Play time"))
+                    fun fill() {
+                        val st = if (showcase) CocoonSync.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
+                        last.text = if (showcase) t("Gerade eben", "Just now") else when {
+                            st == null -> "–"; st.first > 0 -> t("Heute", "Today"); st.third > 0 -> t("Diese Woche", "This week"); st.second > 0 -> t("Früher", "Earlier"); else -> t("Noch nie", "Never")
+                        }
+                        val min = st?.second ?: 0
+                        total.text = if (min >= 60) t("${min / 60} h ${min % 60} min", "${min / 60} h ${min % 60} min") else t("$min Minuten", "$min minutes")
+                    }
+                    fill()
+                }
+                bar.addView(statusRow, LinearLayout.LayoutParams(MATCH, WRAP))
+                bar.addView(View(svc).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(MATCH, maxOf(1, svc.dp(1))).apply { topMargin = b.px(2.5f) })
+                infoLine(svc, m, g, showcase, info.apply { /* time is in the bar */ }, null)
+                if (on(svc, m, "time")) info.text = info.text.split(" · ").filterNot { it.contains("gespielt") || it.contains("played") }.joinToString(" · ")
+                bar.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
+                if (showcase) hintRow(false)?.let { bar.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) }) }
+                else if (strip) bar.addView(text(svc, t("${old.name ?: "Das laufende Spiel"} ist angehalten und wird beim Start beendet", "${old.name ?: "The running game"} is paused and closed on start"), 3.6f, 0xFFFFB74D.toInt(), false, b),
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1f) })
+                val column = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; addView(head, LinearLayout.LayoutParams(MATCH, WRAP)); addView(bar, LinearLayout.LayoutParams(MATCH, WRAP)) }
+                val whole = FrameLayout(svc)
+                whole.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+                if (exW > 0) {
+                    // the cover / icon in front, over the picture's lower edge
+                    val ex = art(svc, g.rom, if (extra == "cover") listOf("cover", "icon") else listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
+                        background = Look.shape(svc, pixel, pal.tile, b.u * 2.5f); clipToOutline = true; elevation = b.u * 1.5f
+                        if (g.rom == null) runCatching { setImageDrawable(svc.packageManager.getApplicationIcon(g.pkg)) }
+                    }
+                    whole.addView(ex, FrameLayout.LayoutParams(exW, exH, Gravity.TOP or Gravity.START).apply { marginStart = side })
+                    head.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> ex.translationY = v.height - exH * 0.6f }
+                }
+                block = whole
+            }
             "band" -> {
                 // a wide picture on top, the logo on a plate across its lower edge, the details below
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(b.px(5f), b.px(4f), b.px(5f), b.px(3f)) }
-                val plateH = b.px(15f)
-                val head = FrameLayout(svc)
-                if (hasPic) head.addView(picture(), FrameLayout.LayoutParams(MATCH, (b.h * 0.46f * size).toInt()).apply { bottomMargin = plateH / 2 })
-                head.addView(FrameLayout(svc).apply {
-                    background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 3)
-                    setPadding(b.px(4f), b.px(1.5f), b.px(4f), b.px(1.5f))
-                    addView(logoOrName(svc, pal, m, b, g, 6f, 1, true), FrameLayout.LayoutParams(MATCH, MATCH))
-                }, FrameLayout.LayoutParams((b.w * 0.5f).toInt(), plateH, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                // the picture whole (its own proportions), the logo on its lower edge over a soft shade – no box
+                val head = FrameLayout(svc).apply { background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true }
+                if (hasPic) {
+                    head.addView(ratioArt(svc, g.rom, kinds, (b.h * 0.6f * size).toInt()) { k ->
+                        if (showcase && k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE }
+                    }, FrameLayout.LayoutParams(MATCH, WRAP))
+                    head.addView(shade(svc, Gravity.BOTTOM), FrameLayout.LayoutParams(MATCH, MATCH))
+                    if (showcase) head.addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = b.px(6f) })
+                } else head.minimumHeight = b.px(20f)
+                head.addView(logoAt(svc, pal, m, b, g, (b.w * 0.42f).toInt(), (b.h * 0.18f).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 6.5f, hasPic),
+                    FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(b.px(4f), b.px(3f), b.px(4f), b.px(3f)) })
                 col.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
                 infoLine(svc, m, g, showcase, info, if (!showcase && strip) t("ersetzt ${old.name ?: t("das laufende Spiel", "the running game")} (angehalten)", "replaces ${old.name ?: "the running game"} (paused)") else null)
                 info.gravity = Gravity.CENTER
@@ -356,8 +491,17 @@ object ChangeViews {
                 // framed in the middle: the picture, the logo below it, the details and the hint
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(b.px(4f), b.px(4f), b.px(4f), b.px(3f)) }
                 if (hasPic) {
-                    val pw = (b.w * 0.5f * size).toInt()
-                    col.addView(picture(), LinearLayout.LayoutParams(pw, minOf(pw * 9 / 16, (b.h * 0.56f).toInt())))
+                    // the picture whole, in its own proportions
+                    val pw = (b.w * 0.56f * size).toInt()
+                    col.addView(FrameLayout(svc).apply {
+                        background = Look.shape(svc, pixel, pal.tile, b.u * 3); clipToOutline = true
+                        addView(ratioArt(svc, g.rom, kinds, (b.h * 0.5f).toInt()) { k -> if (k != "cover") { bigPause.visibility = View.VISIBLE; smallPause.visibility = View.GONE } }, FrameLayout.LayoutParams(MATCH, WRAP))
+                        addView(View(svc).apply { setBackgroundColor(0x33000000) }, FrameLayout.LayoutParams(MATCH, MATCH))
+                        addView(bigPause, FrameLayout.LayoutParams(b.px(16f), b.px(16f), Gravity.CENTER))
+                        if (get(svc, m, "extra") == "icon") addView(art(svc, g.rom, listOf("icon", "cover"), ImageView.ScaleType.CENTER_CROP).apply {
+                            background = Look.shape(svc, pixel, pal.tile, b.u * 1.5f); clipToOutline = true
+                        }, FrameLayout.LayoutParams(b.px(13f), b.px(13f), Gravity.TOP or Gravity.START).apply { setMargins(b.px(2.5f), b.px(2.5f), 0, 0) })
+                    }, LinearLayout.LayoutParams(pw, WRAP))
                 }
                 col.addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, true), LinearLayout.LayoutParams((b.w * 0.7f).toInt(), b.px(13f)).apply { topMargin = b.px(3f) })
                 infoLine(svc, m, g, true, info)
@@ -371,11 +515,12 @@ object ChangeViews {
                 val cardH = (b.h * 0.56f * size).toInt().coerceAtMost((b.h * 0.7f).toInt())
                 val card = FrameLayout(svc).apply {
                     background = Look.shape(svc, pixel, pal.surfaceHigh, b.u * 4); clipToOutline = true; elevation = b.u * 2
-                    if (hasPic) addView(art(svc, g.rom, kinds, ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
+                    // the picture whole in its own proportions, a soft shade at its foot instead of a grey box
+                    if (hasPic) { addView(ratioArt(svc, g.rom, kinds, cardH), FrameLayout.LayoutParams(MATCH, WRAP)); addView(shade(svc, Gravity.BOTTOM), FrameLayout.LayoutParams(MATCH, MATCH)) }
+                    else minimumHeight = cardH / 2
                     val shadeH = (cardH * 0.36f).toInt()
                     addView(LinearLayout(svc).apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        if (hasPic) setBackgroundColor(0x80000000.toInt())
                         setPadding(b.px(4f), b.px(1.5f), b.px(4f), b.px(1.5f))
                         addView(logoOrName(svc, pal, m, b, g, 6.5f, 1, false, if (hasPic) 0xFFFFFFFF.toInt() else pal.onSurface), LinearLayout.LayoutParams(0, MATCH, 1.3f))
                         infoLine(svc, m, g, false, info)
@@ -386,7 +531,7 @@ object ChangeViews {
                 }
                 block = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                    addView(card, LinearLayout.LayoutParams(cardW, cardH))
+                    addView(card, LinearLayout.LayoutParams(cardW, WRAP))
                     if (strip) addView(stripView(cardW))
                 }
             }
