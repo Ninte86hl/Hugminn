@@ -837,7 +837,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             val chips = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
             keys.forEachIndexed { i, k ->
                 if (i > 0) chips.addView(text(if (k == KeyEvent.KEYCODE_DPAD_RIGHT) "/" else "+", 14f, pal.onSurfaceVariant).apply { setPadding(svc.dp(6), 0, svc.dp(6), 0) })
-                chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, 26))
+                chips.addView(Glyphs.comboChip(svc, svc.prefs, pal, k, 26))
             }
             row.addView(chips, LinearLayout.LayoutParams(svc.dp(150), LinearLayout.LayoutParams.WRAP_CONTENT))
             row.addView(text(act.label, 15f, pal.onSurface), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -1134,7 +1134,7 @@ class OwnSwitcher(private val svc: HugminnService) {
                 val chips = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
                 combo.forEachIndexed { i, k ->
                     if (i > 0) chips.addView(text(if (k == KeyEvent.KEYCODE_DPAD_RIGHT) "/" else "+", 12f, onGround).apply { setPadding(svc.dp(3), 0, svc.dp(3), 0) })
-                    chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, if (two) 20 else 22))
+                    chips.addView(Glyphs.comboChip(svc, svc.prefs, pal, k, if (two) 20 else 22))
                 }
                 row.addView(chips, LinearLayout.LayoutParams(svc.dp(if (two) 96 else 130), LinearLayout.LayoutParams.WRAP_CONTENT))
                 row.addView(text(act.label, if (two) 12f else 14f, pal.onSurface).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

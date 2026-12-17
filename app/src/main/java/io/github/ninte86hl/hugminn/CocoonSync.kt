@@ -940,7 +940,7 @@ object CocoonArt {
                     val chips = android.widget.LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
                     combo.forEachIndexed { i, k ->
                         if (i > 0) chips.addView(label("+", 12f, pal.onSurfaceVariant).apply { setPadding(svc.dp(3), 0, svc.dp(3), 0) })
-                        chips.addView(Glyphs.chip(svc, svc.prefs, pal, k, 24))
+                        chips.addView(Glyphs.comboChip(svc, svc.prefs, pal, k, 24))
                     }
                     row.addView(chips, android.widget.LinearLayout.LayoutParams(svc.dp(100), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
                     row.addView(android.widget.LinearLayout(svc).apply {

@@ -111,7 +111,7 @@ object Hotkeys {
     /** Text form, e.g. "Select + R1", for settings and reports. */
     fun text(keys: IntArray): String = if (keys.isEmpty()) t("Nicht belegt", "Not set") else keys.joinToString(" + ") { name(it) }
 
-    fun name(k: Int) = when (k) {
+    fun name(k: Int): String = HugminnService.instance?.prefs?.let { Glyphs.nameOf(it, k) } ?: when (k) {
         KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"; KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
         KeyEvent.KEYCODE_BUTTON_L1 -> "L1"; KeyEvent.KEYCODE_BUTTON_R1 -> "R1"
         KeyEvent.KEYCODE_BUTTON_L2 -> "L2"; KeyEvent.KEYCODE_BUTTON_R2 -> "R2"

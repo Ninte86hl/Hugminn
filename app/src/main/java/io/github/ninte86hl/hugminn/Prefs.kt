@@ -185,7 +185,7 @@ class Prefs(private val ctx: Context) {
     /** A small sign when an emulator shortcut is used (saved, slot, fast forward …). */
     /** The FPS shortcut shows the full performance overlay instead of just the number. */
     var fpsKeyFull: Boolean
-        get() = p.getBoolean("fpsKeyFull", false)
+        get() = p.getBoolean("fpsKeyFull", true)
         set(v) = p.edit().putBoolean("fpsKeyFull", v).apply()
     /** The user has seen and chosen "Hugminn in games" (only then are emulator files changed). */
     var hugminnChosen: Boolean

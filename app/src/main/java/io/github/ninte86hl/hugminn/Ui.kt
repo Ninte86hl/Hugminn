@@ -168,6 +168,24 @@ object Glyphs {
         }
     }
 
+    /** A key code as the device sends it (an emulator's shortcut) → the one Hugminn's glyphs go by (by position). */
+    fun fromRaw(code: Int): Int = logicalRaw(code)
+
+    /** A shortcut's button as the device sends it, drawn in the chosen style (X/Y by position on retro-layout devices). */
+    fun comboChip(ctx: Context, prefs: Prefs, pal: Palette, rawCode: Int, sizeDp: Int = 24): View = chip(ctx, prefs, pal, logicalRaw(rawCode), sizeDp)
+
+    /** A button's name as text in the chosen style (Modern LB/RT and A/B/X/Y, Retro L/ZR and its letters, alternative L1/R2 and ✕○□△); null for the rest. */
+    fun nameOf(prefs: Prefs, rawCode: Int): String? {
+        val k = logicalRaw(rawCode)
+        val st = styleFor(prefs, nintendoLayout())
+        return when (k) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y ->
+                glyph(prefs, k).let { g -> g.text ?: when (g.shape) { Shape.CROSS -> "✕"; Shape.CIRCLE -> "○"; Shape.SQUARE -> "□"; Shape.TRIANGLE -> "△"; else -> null } }
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> keyLabel(k, st)
+            else -> null
+        }
+    }
+
     private fun logicalRaw(code: Int): Int = if (!nintendoLayout()) code else when (code) {
         KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
         KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
