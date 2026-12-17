@@ -101,9 +101,9 @@ class BigSlider(
     private val onChange: (Int) -> Unit,
 ) : View(ctx) {
     var value = initial.coerceIn(0, max)
+        private set
     /** Few fixed steps (volume 0-15): one segment per step and no percent – the slider itself shows it (Michel 17.12.). */
     private val stepped = max <= 20
-        private set
     // Same look as the cards: card colour as track, tile colour as fill
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.tile }
     /** Edge of OLED-black and glass tiles, so the slider body stands apart from the background. */
@@ -149,8 +149,6 @@ class BigSlider(
     /** The device's own value as a share, in 5 % steps (brightness lands on them exactly; volume's 15 levels round to the nearest). */
     private val cut = ctx.dp(2).toFloat()
     private val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.surface; alpha = 140 }
-    private fun strike(col: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = ctx2.dp(2).toFloat(); strokeCap = Paint.Cap.ROUND }
-    private val ctx2 = ctx
     private fun pct5() = Math.round(value * 100f / max.coerceAtLeast(1) / 5f) * 5
 
     fun setValue(v: Int) {
@@ -229,10 +227,10 @@ class BigSlider(
         c.translate(h * 0.25f + (h - isz) / 4f, (h - isz) / 2f)
         val scale = isz / context.dp(22)
         c.scale(scale, scale)
+        iconView.level = value / max.coerceAtLeast(1).toFloat()
         iconView.setColor(onFill)
         iconView.layout(0, 0, context.dp(22), context.dp(22))
         iconView.draw(c)
-        if (stepped && value == 0) c.drawLine(0f, context.dp(22).toFloat(), context.dp(22).toFloat(), 0f, strike(onFill))
         c.restore()
         drawLabel(c, w, h, fw)
     }
@@ -283,12 +281,12 @@ class BigSlider(
         // icon at the bottom, percent at the top
         val isz = context.dp(22)
         val on = !pixel && !pal.dots && f > 0.12f
+        iconView.level = f
         iconView.setColor(if (on) onFill else pal.onSurface)
         iconView.layout(0, 0, isz, isz)
         c.save()
         c.translate((w - isz) / 2f, h - isz - w * 0.22f)
         iconView.draw(c)
-        if (stepped && value == 0) c.drawLine(0f, isz.toFloat(), isz.toFloat(), 0f, strike(if (on) onFill else pal.onSurface))
         c.restore()
         if (stepped) return
         text.textSize = minOf(w * 0.24f, context.dp(16).toFloat())

@@ -27,6 +27,10 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
         setMeasuredDimension(s, s)
     }
 
+    /** 0..1: the sun's rays grow with the brightness, the speaker's waves with the volume (a cross at 0); -1 the plain icon. */
+    var level = -1f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** 0 lines, 1 pixel blocks (pixel style), 2 dots (dot matrix) – for the media buttons. */
     var grid = 0
         set(v) { field = v; invalidate() }
@@ -191,7 +195,8 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                 for (i in 0 until 8) {
                     c.save()
                     c.rotate(45f * i, m, m)
-                    c.drawLine(m, s * 0.06f, m, s * 0.18f, p)
+                    val len = if (level < 0) 1f else 0.2f + 0.8f * level.coerceIn(0f, 1f)
+                    c.drawLine(m, s * (0.18f - 0.12f * len), m, s * 0.18f, p)
                     c.restore()
                 }
             }
@@ -200,8 +205,14 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                     moveTo(s * 0.12f, s * 0.38f); lineTo(s * 0.3f, s * 0.38f); lineTo(s * 0.52f, s * 0.18f)
                     lineTo(s * 0.52f, s * 0.82f); lineTo(s * 0.3f, s * 0.62f); lineTo(s * 0.12f, s * 0.62f); close()
                 }, p)
-                c.drawArc(RectF(s * 0.5f, s * 0.32f, s * 0.74f, s * 0.68f), -60f, 120f, false, p)
-                c.drawArc(RectF(s * 0.5f, s * 0.18f, s * 0.9f, s * 0.82f), -60f, 120f, false, p)
+                if (level == 0f) {
+                    // muted: a cross where the waves were
+                    c.drawLine(s * 0.64f, s * 0.38f, s * 0.88f, s * 0.62f, p)
+                    c.drawLine(s * 0.88f, s * 0.38f, s * 0.64f, s * 0.62f, p)
+                } else {
+                    c.drawArc(RectF(s * 0.5f, s * 0.32f, s * 0.74f, s * 0.68f), -60f, 120f, false, p)
+                    if (level < 0 || level > 0.5f) c.drawArc(RectF(s * 0.5f, s * 0.18f, s * 0.9f, s * 0.82f), -60f, 120f, false, p)
+                }
             }
             Kind.VOL_DOWN, Kind.VOL_UP -> {
                 // a speaker with − or +, both on the same middle line

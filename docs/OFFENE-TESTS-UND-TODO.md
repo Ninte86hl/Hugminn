@@ -161,4 +161,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.831: Anzeige in 5er-Schritten aus dem Gerätewert (Helligkeit exakt, Lautstärke 1 Stufe pro Druck, gerundet) – prüfen.
 - test.832: Helligkeit unten zeigt Retroids Wert direkt (auch 0 % = niedrigste Stufe) – prüfen.
 - test.833: Helligkeit unten wird vom Panel selbst gelesen (Retroids unterer Regler schreibt nur das Panel) – prüfen.
-- test.834: Lautstärke-Regler ohne %, 15 Segmente (eins pro Stufe), Symbol durchgestrichen bei 0; Helligkeit behält % – prüfen (alle Stile, waagerecht/senkrecht).
+- test.834: Lautstärke-Regler ohne %, 15 Segmente (eins pro Stufe), Lautsprecher-Wellen wachsen mit (Kreuz bei 0), Sonnenstrahlen wachsen mit der Helligkeit; Helligkeit behält % – prüfen (alle Stile, waagerecht/senkrecht).
