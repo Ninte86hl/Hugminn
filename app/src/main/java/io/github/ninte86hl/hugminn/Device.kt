@@ -96,6 +96,12 @@ object Device {
         }.apply { isDaemon = true; start() }
     }
     @Volatile private var bottomCheck: Thread? = null
+    /**
+     * The top panel's real backlight in % (what Android made of its setting – not linear to it), null unknown.
+     * The lower screen follows this, so both look alike (Michel 17.12.: the same % of the setting did not).
+     */
+    fun topPanelPct(): Int? = Root.execLong("for b in /sys/class/backlight/*; do case \$b in *panel1*) ;; *) v=\$(cat \$b/brightness 2>/dev/null); m=\$(cat \$b/max_brightness 2>/dev/null); [ -n \"\$m\" ] && [ \"\$m\" -gt 0 ] && { echo \$(( v * 100 / m )) \$b; break; };; esac; done", 3_000)
+        ?.trim()?.split(" ")?.firstOrNull()?.toIntOrNull()
     private var bottomMax = -1
     /** The lower panel's backlight as it is now (raw), -1 unknown. */
     fun bottomBrightnessNow(): Int = Root.exec("cat /sys/class/backlight/panel1-backlight/brightness")?.trim()?.toIntOrNull() ?: -1
