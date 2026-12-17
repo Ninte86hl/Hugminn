@@ -107,30 +107,62 @@ object ChangeViews {
     fun top(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game): View = FrameLayout(svc).apply {
         setBackgroundColor(0xFF000000.toInt())
         if (m == Mode.SHOWCASE) {
-            // the running game, paused: its hero picture over the whole screen, darkened; logo (or name) on top
-            addView(pic(svc, old.rom, listOf("hero", "icon"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
-            // darker towards the middle and the edges, so the picture keeps its colours and the text stays readable
-            addView(View(svc).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
-                    gradientRadius = b.w * 0.75f
-                    colors = intArrayOf(0xCC000000.toInt(), 0x8C000000.toInt(), 0xD9000000.toInt())
-                }
-            }, FrameLayout.LayoutParams(MATCH, MATCH))
-            val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-            col.addView(pauseMark(svc, b.px(15f)), LinearLayout.LayoutParams(b.px(15f), b.px(15f)))
-            val name = text(svc, old.name ?: t("Laufendes Spiel", "Running game"), 7.5f, 0xFFFFFFFF.toInt(), true, b, 2, true)
-            val logo = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
-            fun logoLoad() {
-                old.rom ?: return
-                CocoonArt.artForRom(svc, old.rom, "logo") { logoLoad() }?.let { logo.setImageBitmap(it); logo.visibility = View.VISIBLE; name.visibility = View.GONE }
+            // the running game, paused: its picture smaller on the style's own background (Michel 17.12.),
+            // three layouts – framed in the middle, a wide band on top, or split with the details beside it
+            background = Look.ground(svc, pal)
+            val pixel = Look.pixel(svc)
+            val layout = svc.prefs.showcaseLayout
+            val title = old.name ?: t("Laufendes Spiel", "Running game")
+            fun picture() = FrameLayout(svc).apply {
+                background = Look.shape(svc, pixel, pal.tile, b.u * 3)
+                clipToOutline = true
+                addView(pic(svc, old.rom, listOf("hero", "icon"), ImageView.ScaleType.CENTER_CROP), FrameLayout.LayoutParams(MATCH, MATCH))
             }
-            logoLoad()
-            col.addView(logo, LinearLayout.LayoutParams((b.w * 0.55f).toInt(), b.px(28f)).apply { topMargin = b.px(5f) })
-            col.addView(name, LinearLayout.LayoutParams((b.w * 0.8f).toInt(), WRAP).apply { topMargin = b.px(5f) })
-            col.addView(text(svc, t("angehalten · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen"), 3.8f, 0xCCFFFFFF.toInt(), false, b, 1, true),
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = b.px(4f) })
-            addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+            fun logoOr(name: TextView, wPx: Int, hPx: Int): View = FrameLayout(svc).apply {
+                val logo = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+                fun logoLoad() {
+                    old.rom ?: return
+                    CocoonArt.artForRom(svc, old.rom, "logo") { logoLoad() }?.let { logo.setImageBitmap(it); logo.visibility = View.VISIBLE; name.visibility = View.GONE }
+                }
+                logoLoad()
+                addView(logo, FrameLayout.LayoutParams(wPx, hPx, Gravity.CENTER))
+                addView(name, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+            }
+            val hint = t("angehalten · Auswahl auf dem unteren Bildschirm", "paused · choose on the lower screen")
+            when (layout) {
+                "band" -> {
+                    val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(b.px(5f), b.px(5f), b.px(5f), b.px(4f)) }
+                    col.addView(picture(), LinearLayout.LayoutParams(MATCH, 0, 1f))
+                    val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+                    row.addView(pauseMark(svc, b.px(9f)), LinearLayout.LayoutParams(b.px(9f), b.px(9f)))
+                    row.addView(text(svc, title, 6f, pal.onSurface, true, b), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = b.px(3f) })
+                    col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) })
+                    col.addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(1.5f) })
+                    addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
+                "split" -> {
+                    val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(5f), b.px(5f), b.px(5f), b.px(5f)) }
+                    row.addView(picture(), LinearLayout.LayoutParams((b.w * 0.52f).toInt(), MATCH))
+                    val info = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(b.px(5f), 0, 0, 0) }
+                    info.addView(pauseMark(svc, b.px(10f)), LinearLayout.LayoutParams(b.px(10f), b.px(10f)))
+                    info.addView(text(svc, title, 6.5f, pal.onSurface, true, b, 3), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(4f) })
+                    info.addView(text(svc, Apps.label(svc, old.pkg), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(2f) })
+                    info.addView(text(svc, t("angehalten", "paused"), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = b.px(6f) })
+                    info.addView(text(svc, t("Auswahl unten", "choose below"), 3.8f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(MATCH, WRAP))
+                    row.addView(info, LinearLayout.LayoutParams(0, MATCH, 1f))
+                    addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
+                else -> {
+                    val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, b.px(4f), 0, b.px(3f)) }
+                    val pw = (b.w * 0.56f).toInt()
+                    col.addView(picture(), LinearLayout.LayoutParams(pw, 0, 1f))
+                    col.addView(pauseMark(svc, b.px(8f)), LinearLayout.LayoutParams(b.px(8f), b.px(8f)).apply { topMargin = b.px(3f) })
+                    val name = text(svc, title, 6f, pal.onSurface, true, b, 1, true)
+                    col.addView(logoOr(name, (b.w * 0.4f).toInt(), b.px(12f)), LinearLayout.LayoutParams((b.w * 0.8f).toInt(), b.px(12f)).apply { topMargin = b.px(2f) })
+                    col.addView(text(svc, hint, 3.6f, pal.onSurfaceVariant, false, b, 1, true), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = b.px(1f) })
+                    addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
+            }
             return@apply
         }
         // Spotlight: the new game as one big card that slides in, on the style's own background

@@ -293,6 +293,10 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putString("companionExtra", v).apply()
 
     /** Look of the game-change question on two screens: "showcase" (default) or "spotlight" – Select switches. */
+    /** Showcase's upper screen: "frame" (picture framed in the middle), "band" (wide on top), "split" (picture left, details right). */
+    var showcaseLayout: String
+        get() = p.getString("showcaseLayout", "frame") ?: "frame"
+        set(v) = p.edit().putString("showcaseLayout", v).apply()
     var changeView: String
         get() = p.getString("changeView", "showcase") ?: "showcase"
         set(v) = p.edit().putString("changeView", v).apply()
