@@ -158,3 +158,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.828: Duo-Lautstärke – Hardwaretasten und normaler CC-Regler setzen oben+unten gleich (global), erweiterte Ansicht einzeln, Retroids eigene Regler werden nicht mehr überschrieben – prüfen.
 - test.829: Lautstärke unten im CC in derselben %-Skala wie oben (gleicher Wert = gleiche Anzeige) – prüfen.
 - test.830: Regler zeigen den genauen Anteil des Gerätewerts (wie Retroid): Lautstärke in 15 Stufen (1 Stufe pro Druck), Helligkeit oben /216, unten /100 – prüfen.
+- test.831: Anzeige in 5er-Schritten aus dem Gerätewert (Helligkeit exakt, Lautstärke 1 Stufe pro Druck, gerundet) – prüfen.

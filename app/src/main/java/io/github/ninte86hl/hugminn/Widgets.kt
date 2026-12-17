@@ -144,6 +144,9 @@ class BigSlider(
         setValue(v)
     }
 
+    /** The device's own value as a share, in 5 % steps (brightness lands on them exactly; volume's 15 levels round to the nearest). */
+    private fun pct5() = Math.round(value * 100f / max.coerceAtLeast(1) / 5f) * 5
+
     fun setValue(v: Int) {
         val n = v.coerceIn(0, max)
         if (n == value) return
@@ -274,7 +277,7 @@ class BigSlider(
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.CENTER
         text.color = if (!pixel && !pal.dots && f > 0.85f) onFill else pal.onSurface
-        c.drawText("${Math.round(value * 100f / max.coerceAtLeast(1))} %", w / 2f, w * 0.32f + text.textSize * 0.4f, text)
+        c.drawText("${pct5()} %", w / 2f, w * 0.32f + text.textSize * 0.4f, text)
     }
 
     private fun drawLabel(c: Canvas, w: Float, h: Float, fw: Float) {
@@ -282,8 +285,7 @@ class BigSlider(
         text.textSize = h * 0.36f
         text.typeface = Look.font(context, pixel, true)
         text.textAlign = Paint.Align.RIGHT
-        // the exact share of the device's own value (as Retroid's Control Center shows it)
-        val pct = Math.round(value * 100f / max.coerceAtLeast(1))
+        val pct = pct5()
         val fm = text.fontMetrics
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         text.color = if (!pixel && !pal.dots && fw > w - h * 0.4f) onFill else pal.onSurface
