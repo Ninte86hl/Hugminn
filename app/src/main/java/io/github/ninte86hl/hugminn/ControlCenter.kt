@@ -1148,6 +1148,9 @@ class ControlCenter(private val svc: HugminnService) {
     /** Titles of the 2×1 switches: they share one size, the smallest any of them needs. */
     private val switchTitles = mutableListOf<TextView>()
 
+    /** A name that may wrap after its hyphen (Android-|Einstellungen), not in the middle of a word. */
+    private fun breakable(name: String) = name.replace("-", "-\u200B")
+
     private fun evenSwitchTitles() = svc.ui.post {
         val live = switchTitles.filter { it.isAttachedToWindow }
         if (live.size < 2) return@post
@@ -1676,7 +1679,7 @@ class ControlCenter(private val svc: HugminnService) {
                 addView(icon)
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
                 // long names wrap onto a second line instead of shrinking to unreadable (Michel 17.12.)
-                title = text(t.title, 15f, pal.onSurface, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 0.92f); fitWidth(this, 15f, 13f); switchTitles += this }
+                title = text(breakable(t.title), 15f, pal.onSurface, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 0.92f); fitWidth(this, 15f, 13f); switchTitles += this }
                 state = text("", 13f, pal.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
                 col.addView(title, lp(MATCH, WRAP))
                 col.addView(state, lp(MATCH, WRAP))
@@ -1719,7 +1722,7 @@ class ControlCenter(private val svc: HugminnService) {
         val badge = FrameLayout(svc).apply {
             addView(icon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
-        val title = text(t.title, if (small) 12f else 15f, pal.onSurface, bold = true).apply {
+        val title = text(if (small) t.title else breakable(t.title), if (small) 12f else 15f, pal.onSurface, bold = true).apply {
             maxLines = if (small) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (small) gravity = Gravity.CENTER
