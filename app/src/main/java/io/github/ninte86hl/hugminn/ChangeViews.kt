@@ -18,15 +18,24 @@ import android.widget.TextView
  * Everything is measured in hundredths of the screen's short side, so it fits 16:9, 4:3 and near-square screens.
  */
 object ChangeViews {
-    enum class Mode { SHOWCASE, SPOTLIGHT }
+    // Saga (was Showcase), Edda (was Spotlight), Rune – Norse names like Huginn and Muninn (Michel 17.12.);
+    // the stored values stay "showcase" / "spotlight"
+    enum class Mode { SHOWCASE, SPOTLIGHT, RUNE }
 
-    fun mode(svc: HugminnService) = if (svc.prefs.changeView == "spotlight") Mode.SPOTLIGHT else Mode.SHOWCASE
+    fun mode(svc: HugminnService) = when (svc.prefs.changeView) { "spotlight" -> Mode.SPOTLIGHT; "rune" -> Mode.RUNE; else -> Mode.SHOWCASE }
+    fun next(m: Mode) = Mode.values()[(m.ordinal + 1) % Mode.values().size]
     fun toggle(svc: HugminnService): Mode {
-        val m = if (mode(svc) == Mode.SHOWCASE) Mode.SPOTLIGHT else Mode.SHOWCASE
+        val m = next(mode(svc))
         svc.prefs.changeView = m.name.lowercase()
         return m
     }
-    fun name(m: Mode) = if (m == Mode.SHOWCASE) "Showcase" else "Spotlight"
+    fun name(m: Mode) = when (m) { Mode.SHOWCASE -> "Saga"; Mode.SPOTLIGHT -> "Edda"; Mode.RUNE -> "Rune" }
+    /** What the view looks like, for the settings row under its name. */
+    fun subtitle(m: Mode) = when (m) {
+        Mode.SHOWCASE -> t("großes Bild", "big picture")
+        Mode.SPOTLIGHT -> t("Box und Infos", "box and details")
+        Mode.RUNE -> t("Modul wird eingelegt", "the cartridge goes in")
+    }
 
     class Texts(
         val title: String, val warn: String,
@@ -58,7 +67,7 @@ object ChangeViews {
             else -> sel
         }
         // left the way back (1), right the start (0)
-        Mode.SPOTLIGHT -> when (code) {
+        else -> when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (sel == 2) 2 else 1
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (sel == 2) 2 else 0
             KeyEvent.KEYCODE_DPAD_DOWN -> 2
@@ -70,7 +79,7 @@ object ChangeViews {
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    private fun text(svc: HugminnService, s: String, size: Float, color: Int, bold: Boolean, b: Box, lines: Int = 1, center: Boolean = false) = TextView(svc).apply {
+    internal fun text(svc: HugminnService, s: String, size: Float, color: Int, bold: Boolean, b: Box, lines: Int = 1, center: Boolean = false) = TextView(svc).apply {
         text = s
         setTextSize(TypedValue.COMPLEX_UNIT_PX, size * b.u)
         setTextColor(color)
@@ -101,7 +110,7 @@ object ChangeViews {
         }
     }
 
-    private fun accent(svc: HugminnService, pal: Palette) = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
+    internal fun accent(svc: HugminnService, pal: Palette) = svc.prefs.tileColor.takeIf { it != 0 } ?: if (pal.dots) pal.onSurface else pal.primary
 
     // ---------------------------------------------------------------- what each view shows (Michel 17.12.)
 
@@ -117,7 +126,13 @@ object ChangeViews {
         Setting("info", t("Infos", "Details"), onOff(), "1"),
         Setting("strip", t("Leiste mit dem laufenden Spiel", "Bar with the running game"), onOff(), "1", Mode.SPOTLIGHT),
         Setting("anim", t("Animation", "Animation"), listOf("slide" to t("An", "On"), "off" to t("Aus", "Off")), "slide", Mode.SPOTLIGHT),
-    ).filter { it.only == null || it.only == m }
+    ).filter { it.only == null || it.only == m }.let { l ->
+        if (m != Mode.RUNE) l.filter { it.key != "shell" } else listOf(
+            Setting("shell", t("Gehäusefarbe", "Shell colour"), listOf("system" to t("Wie das System", "Like the system"), "accent" to t("Akzentfarbe", "Accent colour")), "system", Mode.RUNE),
+            Setting("info", t("Infos", "Details"), onOff(), "1", Mode.RUNE),
+            Setting("anim", t("Animation", "Animation"), listOf("slide" to t("An", "On"), "off" to t("Aus", "Off")), "slide", Mode.RUNE),
+        )
+    }
 
     /** What is no longer chosen: fixed (play time and hint go with "Infos"). */
     private fun fixed(svc: HugminnService, m: Mode, key: String): String? = when (key) {
@@ -138,7 +153,7 @@ object ChangeViews {
         // a value of an earlier build that this view no longer offers: its default
         return if (st != null && st.choices.none { it.first == v }) (if (st.choices.any { it.first == old }) old else def) else v
     }
-    private fun on(svc: HugminnService, m: Mode, key: String) = get(svc, m, key) == "1"
+    internal fun on(svc: HugminnService, m: Mode, key: String) = get(svc, m, key) == "1"
     fun step(svc: HugminnService, m: Mode, st: Setting, dir: Int) {
         val i = st.choices.indexOfFirst { it.first == get(svc, m, st.key) }.coerceAtLeast(0)
         val n = st.choices.size
@@ -226,7 +241,7 @@ object ChangeViews {
     }
 
     /** A game picture of the first kind there is; [got] says which one came (hero/fanart are scenes, cover is a box). */
-    private fun art(svc: HugminnService, rom: String?, kinds: List<String>, scale: ImageView.ScaleType, got: (String) -> Unit = {}) = ImageView(svc).apply {
+    internal fun art(svc: HugminnService, rom: String?, kinds: List<String>, scale: ImageView.ScaleType, got: (String) -> Unit = {}) = ImageView(svc).apply {
         scaleType = scale
         fun load() {
             rom ?: return
@@ -312,7 +327,7 @@ object ChangeViews {
     }
 
     /** The logo (or marquee, or name) at one of six places: [grav] = vertical or horizontal gravity; free, no box. */
-    private fun logoAt(svc: HugminnService, pal: Palette, m: Mode, b: Box, g: Game, maxW: Int, maxH: Int, grav: Int, nameSize: Float, onPicture: Boolean): FrameLayout = FrameLayout(svc).apply {
+    internal fun logoAt(svc: HugminnService, pal: Palette, m: Mode, b: Box, g: Game, maxW: Int, maxH: Int, grav: Int, nameSize: Float, onPicture: Boolean): FrameLayout = FrameLayout(svc).apply {
         val choice = get(svc, m, "logo")
         val name = text(svc, g.name ?: t("Laufendes Spiel", "Running game"), nameSize, if (onPicture) 0xFFFFFFFF.toInt() else pal.onSurface, true, b, 2).apply {
             gravity = grav
@@ -392,7 +407,7 @@ object ChangeViews {
     }
 
     /** The background chosen: the style's own, or the game's hero (blurred or as it is) darkened. */
-    private fun backdrop(root: FrameLayout, svc: HugminnService, pal: Palette, m: Mode, g: Game) {
+    internal fun backdrop(root: FrameLayout, svc: HugminnService, pal: Palette, m: Mode, g: Game) {
         root.background = Look.ground(svc, pal)
         val back = get(svc, m, "back")
         if (back == "design") return
@@ -404,7 +419,10 @@ object ChangeViews {
 
     // ---------------------------------------------------------------- upper screen
 
-    fun top(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, animate: Boolean = true): View = FrameLayout(svc).apply {
+    fun top(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, animate: Boolean = true): View =
+        if (m == Mode.RUNE) Rune.top(svc, pal, b, old, new, animate) else topClassic(svc, pal, m, b, old, new, animate)
+
+    private fun topClassic(svc: HugminnService, pal: Palette, m: Mode, b: Box, old: Game, new: Game, animate: Boolean): View = FrameLayout(svc).apply {
         val g = if (m == Mode.SHOWCASE) old else new
         backdrop(this, svc, pal, m, g)
         val pixel = Look.pixel(svc)
@@ -733,7 +751,7 @@ object ChangeViews {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(svc, t("Ansicht anpassen · ${name(m)}", "Adjust the view · ${name(m)}"), 5.2f, pal.onSurface, true, b), LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_L1, maxOf(16, (b.px(5f) / svc.resources.displayMetrics.density).toInt())))
-            addView(text(svc, name(if (m == Mode.SHOWCASE) Mode.SPOTLIGHT else Mode.SHOWCASE), 3.4f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(1.5f); marginEnd = b.px(1.5f) })
+            addView(text(svc, name(next(m)), 3.4f, pal.onSurfaceVariant, false, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(1.5f); marginEnd = b.px(1.5f) })
             addView(Glyphs.chip(svc, svc.prefs, pal, KeyEvent.KEYCODE_BUTTON_R1, maxOf(16, (b.px(5f) / svc.resources.displayMetrics.density).toInt())))
         }, LinearLayout.LayoutParams(MATCH, WRAP))
         val scroll = android.widget.ScrollView(svc).apply { isVerticalScrollBarEnabled = false }
@@ -810,7 +828,7 @@ object ChangeViews {
         val options = arrayOfNulls<Option>(3)
         val note = text(svc, "", 3.4f, pal.onSurfaceVariant, false, b, 1).apply { visibility = View.GONE }
         val pad = b.px(5f)
-        val other = name(if (m == Mode.SHOWCASE) Mode.SPOTLIGHT else Mode.SHOWCASE)
+        val other = name(next(m))
         val root = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.surface)

@@ -1168,9 +1168,9 @@ class MainActivity : Activity() {
                 t("Das Spiel hält an, solange die Tasten auf dem anderen Bildschirm liegen (Begleiter, App-Liste, andere App).", "The game pauses while the buttons are on the other screen (companion, app list, another app)."),
                 { if (prefs.pauseOnFocus) tr("An") else tr("Aus") }) { prefs.pauseOnFocus = !prefs.pauseOnFocus }
             row(cp, t("Spielwechsel-Frage", "Game-change question"),
-                t("Showcase: oben das angehaltene Spiel, unten Cover und Liste. Spotlight: oben das neue Spiel als Karte, unten große Tasten. In der Frage wechselt Select die Ansicht, Start (oder das Zahnrad) passt sie an.",
-                    "Showcase: the paused game above, cover and list below. Spotlight: the new game as a card above, big buttons below. In the question Select switches the view, Start (or the gear) adjusts it."),
-                { if (prefs.changeView == "spotlight") "Spotlight" else "Showcase" }) { prefs.changeView = if (prefs.changeView == "spotlight") "showcase" else "spotlight" }
+                t("Saga: oben das pausierte Spiel als großes Bild. Edda: oben das neue Spiel mit Box und Infos. Rune: das neue Modul wird eingelegt. In der Frage wechselt Select die Ansicht, Start (oder das Zahnrad) passt sie an.",
+                    "Saga: the paused game as a big picture above. Edda: the new game with its box and details. Rune: the new cartridge goes in. In the question Select switches the view, Start (or the gear) adjusts it."),
+                { when (prefs.changeView) { "spotlight" -> "Edda"; "rune" -> "Rune"; else -> "Saga" } }) { prefs.changeView = when (prefs.changeView) { "spotlight" -> "rune"; "rune" -> "showcase"; else -> "spotlight" } }
             row(cp, t("Apps auf einem Bildschirm", "Apps on one screen"),
                 t("Läuft eine App nur auf einem Bildschirm, zeigt der andere ihr Icon und einen Knopf zum Launcher.",
                     "When an app runs on one screen only, the other shows its icon and a button to the launcher."),

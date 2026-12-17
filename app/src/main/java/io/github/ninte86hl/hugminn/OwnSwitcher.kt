@@ -1399,7 +1399,7 @@ class OwnSwitcher(private val svc: HugminnService) {
             val slim = Device.isThor || Device.noSticks
             if (!slim) fh(KeyEvent.KEYCODE_BUTTON_START, catName()) { category(1) }
             // the hints name what is chosen now (no extra notice): category on Start, view on Select
-            if (!slim) fh(KeyEvent.KEYCODE_BUTTON_SELECT, when (carousel?.view) { 1 -> t("3D-Coverflow", "3D cover flow"); 2 -> t("Raster", "Grid"); 3 -> t("Liste", "List"); else -> t("Karussell", "Carousel") }) { nextView() }
+            if (!slim) fh(KeyEvent.KEYCODE_BUTTON_SELECT, when (carousel?.view) { 1 -> "Sleipnir"; 2 -> t("Raster", "Grid"); 3 -> "Urd"; else -> t("Karussell", "Carousel") }) { nextView() }
             return
         }
         b.gravity = Gravity.CENTER_VERTICAL
