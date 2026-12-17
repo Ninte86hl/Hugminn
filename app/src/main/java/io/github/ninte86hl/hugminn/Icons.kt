@@ -44,6 +44,52 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
     /** The style's own form for this icon (only the media buttons have a block/dot version). */
     fun styled(pal: Palette, pixel: Boolean) = apply { grid = if (pal.dots) 2 else if (pixel) 1 else 0 }
 
+    /** Pixel and dot matrix: symbols drawn cell by cell on an 11 × 11 grid, where the scaled-down lines would blur. */
+    private val handDrawn = mapOf(
+        // four round buttons in a diamond
+        Kind.FACE_BUTTONS to listOf(
+            "....###....",
+            "....#.#....",
+            "....###....",
+            "...........",
+            "###.....###",
+            "#.#.....#.#",
+            "###.....###",
+            "...........",
+            "....###....",
+            "....#.#....",
+            "....###....",
+        ),
+        // a trigger seen from the side, pressed down
+        Kind.TRIGGER to listOf(
+            "....######.",
+            "...#.....#.",
+            "..#......#.",
+            ".#.......#.",
+            ".#########.",
+            "...........",
+            ".....#.....",
+            ".....#.....",
+            "...#####...",
+            "....###....",
+            ".....#.....",
+        ),
+        // a controller with a small battery above it
+        Kind.DEVBAT to listOf(
+            "..######...",
+            "..###..##..",
+            "..######...",
+            "...........",
+            ".#########.",
+            "#.........#",
+            "#.#.....#.#",
+            "###...#...#",
+            "#.#.....#.#",
+            "#.........#",
+            ".#########.",
+        ),
+    )
+
     /** A crescent moon on the 9×9 grid (dim button). */
     private val crescent = listOf(
         "...###...",
@@ -100,6 +146,20 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             return
         }
         val s = width.toFloat()
+        // a few symbols too fine for the small grid: drawn by hand, cell by cell
+        val hand = if (ui == UiStyle.PIXEL || ui == UiStyle.DOTS || grid > 0) handDrawn[kind] else null
+        if (hand != null) {
+            val n = hand.size
+            val cell = s / n
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.color; style = Paint.Style.FILL }
+            val dots = if (grid > 0) grid == 2 else ui == UiStyle.DOTS
+            for (y in 0 until n) for (x in 0 until n) {
+                if (hand[y][x] != '#') continue
+                if (dots) c.drawCircle(x * cell + cell / 2, y * cell + cell / 2, cell * 0.42f, fill)
+                else c.drawRect(x * cell + cell * 0.04f, y * cell + cell * 0.04f, x * cell + cell * 0.96f, y * cell + cell * 0.96f, fill)
+            }
+            return
+        }
         if (ui == UiStyle.PIXEL || ui == UiStyle.DOTS || grid > 0) {
             // drawn on a small grid, then shown as square pixels or round dots (like the style's own text)
             val dots = if (grid > 0) grid == 2 else ui == UiStyle.DOTS
