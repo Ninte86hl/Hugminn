@@ -275,6 +275,8 @@ object ShortcutFeedback {
                     svc.overlay.fpsOnly = !svc.overlay.fpsOnly; svc.overlay.fpsOnly
                 }
                 runCatching { svc.overlay.refresh() }
+                // on for this game: away while it isn't in front
+                fpsGame = if (on) pkg else null; fpsHidden = false
                 "#" to (if (on) t("FPS-Anzeige an", "FPS display on") else t("FPS-Anzeige aus", "FPS display off"))
             }
             Hotkeys.Act.FAST -> if (isFast(pkg)) "»" to t("Vorspulen an", "Fast forward on") else "›" to t("Normale Geschwindigkeit", "Normal speed")
@@ -292,11 +294,44 @@ object ShortcutFeedback {
     }
 
     /** The emulator is no longer in front (or closed): its badge goes, its states stay until it restarts. */
+    /** The FPS display switched on by a game's shortcut: shown only while that game is in front (not over the launcher). */
+    private var fpsGame: String? = null
+    private var fpsHidden = false
+
+    /** [pkg] really in front: an app window of it on top of a screen (not just a late window event, e.g. Thread3D's lower picture). */
+    private fun inFront(svc: HugminnService, pkg: String): Boolean =
+        listOfNotNull(android.view.Display.DEFAULT_DISPLAY, Displays.second(svc)?.id).any { svc.topAppOn(it) == pkg }
+
+    private fun followFps(svc: HugminnService, pkg: String?) {
+        val g = fpsGame ?: return
+        val here = pkg == g && inFront(svc, g)
+        val shown = if (svc.prefs.fpsKeyFull) svc.prefs.overlayOn else svc.overlay.fpsOnly
+        // switched off meanwhile by other means: forget the game
+        if (!shown && !fpsHidden) { fpsGame = null; return }
+        if (here == !fpsHidden) return
+        fpsHidden = !here
+        if (svc.prefs.fpsKeyFull) svc.prefs.overlayOn = here else svc.overlay.fpsOnly = here
+        runCatching { svc.overlay.refresh() }
+        Glyphs.note("kürzel: FPS-Anzeige ${if (here) "wieder an ($g vorne)" else "aus ($g nicht vorne)"}")
+    }
+
+    private var recheckSvc: HugminnService? = null
+    private val recheck = Runnable {
+        val svc = recheckSvc ?: return@Runnable
+        val p = svc.foregroundPkg
+        followFps(svc, p)
+        if (p != null && isFast(p) && (badge == null) == inFront(svc, p)) showBadge(svc, p)
+        else if (badge != null && (p == null || !inFront(svc, p))) showBadge(svc, null)
+    }
+
     fun foreground(svc: HugminnService, pkg: String?) {
         EmuTest.foreground(svc, pkg)
+        followFps(svc, pkg)
         if (MenuPause.pausedPkg != null && MenuPause.pausedPkg != pkg) MenuPause.resume(svc, back = false)
         EmuOsd.retryIfPending(svc)
-        if (pkg != badgePkg) showBadge(svc, pkg)
+        if (pkg != badgePkg || (pkg != null && badge == null && isFast(pkg))) showBadge(svc, pkg)
+        // window events come before the screen has changed: look again a moment later
+        svc.ui.removeCallbacks(recheck); recheckSvc = svc; svc.ui.postDelayed(recheck, 700)
         // the pause shortcut's window: away while its game isn't in front, back when it is (still paused)
         ShortcutSign.veilPkg?.let { v -> if (pkg != v) ShortcutSign.pauseOff(svc, "nicht mehr vorne", forget = false) else ShortcutSign.again(svc, pkg) }
     }
@@ -312,7 +347,7 @@ object ShortcutFeedback {
     private fun showBadge(svc: HugminnService, pkg: String?) = svc.ui.post {
         val wm = svc.getSystemService(WindowManager::class.java)
         // only over the game itself: never over the launcher (keys or late events after closing)
-        val want = pkg != null && isFast(pkg) && enabled(svc) && pkg == svc.foregroundPkg && inGame(svc, pkg)
+        val want = pkg != null && isFast(pkg) && enabled(svc) && pkg == svc.foregroundPkg && inGame(svc, pkg) && inFront(svc, pkg)
         badgePkg = pkg
         if (!want) { badge?.let { runCatching { wm.removeViewImmediate(it) } }; badge = null; return@post }
         if (badge != null) return@post
