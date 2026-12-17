@@ -55,6 +55,13 @@ object DuoFollow {
     private var lastSet = -1
     fun pctOf(setting: Int): Int { val m = HugminnService.instance?.let { Device.brightMax(it) } ?: 255; return Math.round(setting.coerceIn(0, m) * 100f / m) }
 
+    /**
+     * The device's volume keys were pressed: the volume they set counts for both screens alike (global again,
+     * Michel 17.12.). Other changes (Retroid's own sliders per screen) are left alone.
+     */
+    @Volatile private var keyAt = 0L
+    fun volumeKey() { keyAt = android.os.SystemClock.uptimeMillis() }
+
     private val applyVol = Runnable { val s = HugminnService.instance ?: return@Runnable; volume(s) }
 
     fun start(svc: HugminnService) {
@@ -105,6 +112,7 @@ object DuoFollow {
         val idx = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (idx == lastVol) return
         lastVol = idx
+        if (android.os.SystemClock.uptimeMillis() - keyAt > 2500) return
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val v = Math.round(idx * 15f / max)
         if (Device.bottomVolume(svc) != v) { Device.setBottomVolume(v); Glyphs.note("duo: Lautstärke unten folgt → $v/15") }

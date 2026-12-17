@@ -523,6 +523,7 @@ class HugminnService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (RetroArch.injecting) return false // Hugminn presses RetroArch's quit hotkey: straight to RetroArch
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) DuoFollow.volumeKey()
         if (!WakeDiag.active) return onKeyEventInner(event)
         val t0 = android.os.SystemClock.uptimeMillis()
         val r = onKeyEventInner(event)

@@ -155,3 +155,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.825: Duo – Hugminn schreibt dual_screen_brightness_level mit (wie Retroids CC) und übernimmt Änderungen aus Retroids CC; Log-Zeile „duo: Retroid stellt unten …“ zeigt die Skala – prüfen.
 - test.826: Duo-Helligkeit wie Retroid (gleiche Reglerstellung, voll = voll), sofort ohne Verzögerung, nur neuester Wert wird geschrieben – prüfen.
 - test.827: Helligkeit – Höchstwert wie Android/Retroid (Duo 216 statt 255), volle Helligkeit zeigt 100 % – prüfen.
+- test.828: Duo-Lautstärke – Hardwaretasten und normaler CC-Regler setzen oben+unten gleich (global), erweiterte Ansicht einzeln, Retroids eigene Regler werden nicht mehr überschrieben – prüfen.
