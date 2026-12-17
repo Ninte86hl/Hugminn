@@ -190,7 +190,7 @@ object ChangeViews {
             val parts = mutableListOf<String>()
             if (on(svc, m, "info")) { parts += Apps.label(svc, g.pkg); Apps.platform(g.pkg)?.let { parts += it } }
             if (on(svc, m, "time")) {
-                val st = if (running) CocoonArt.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonArt.statsOfRom(svc, it, 0) { fill() } }
+                val st = if (running) CocoonSync.statsOf(svc, g.pkg) { fill() } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { fill() } }
                 st?.second?.takeIf { it > 0 }?.let { min -> parts += if (min >= 60) t("${min / 60} h ${min % 60} min gespielt", "${min / 60} h ${min % 60} min played") else t("$min min gespielt", "$min min played") }
             }
             extra?.let { parts += it }
