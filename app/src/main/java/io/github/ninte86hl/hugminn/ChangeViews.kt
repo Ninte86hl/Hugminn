@@ -110,28 +110,28 @@ object ChangeViews {
 
     private fun onOff() = listOf("1" to t("An", "On"), "0" to t("Aus", "Off"))
     fun settings(m: Mode): List<Setting> = listOf(
-        // Showcase: scenes (hero, fanart, screenshots); Spotlight: boxes (cover, icon) – Michel 17.12.
-        // (Spotlight: only the card now; Showcase: library, framed, split – Michel 17.12.)
+        // kept short (Michel 17.12.): the view itself says what kind of picture – Showcase scenes (hero, else fanart,
+        // else screenshot), Spotlight boxes (cover, else icon); the logo comes by itself (logo, else marquee, else name)
         Setting("layout", t("Layout", "Layout"), listOf("library" to t("Bibliothek", "Library"), "frame" to t("Gerahmt", "Framed"), "split" to t("Geteilt", "Split")), "library", Mode.SHOWCASE),
-        Setting("image", t("Bild", "Picture"),
-            if (m == Mode.SHOWCASE) listOf("hero" to "Hero", "fanart" to "Fanart", "screenshot" to "Screenshot", "titlescreen" to t("Titelbild", "Title screen"), "none" to t("Kein Bild", "No picture"))
-            else listOf("cover" to t("Cover (Box)", "Cover (box)"), "icon" to "Icon", "none" to t("Kein Bild", "No picture")), if (m == Mode.SHOWCASE) "hero" else "cover"),
-        Setting("boxfmt", t("Box-Format", "Box shape"), listOf("system" to t("Nach System", "By system"), "image" to t("Wie das Bild", "As the picture")), "system", Mode.SPOTLIGHT),
-        Setting("logo", t("Logo / Marquee", "Logo / marquee"), listOf("logo" to "Logo", "marquee" to "Marquee", "off" to t("Aus", "Off")), "logo"),
         Setting("logoside", t("Logo-Seite", "Logo side"), listOf("left" to t("links", "left"), "right" to t("rechts", "right")), "left", Mode.SHOWCASE),
-        Setting("size", t("Größe", "Size"), listOf("s" to t("Klein", "Small"), "m" to t("Mittel", "Medium"), "l" to t("Groß", "Large")), "m"),
-        Setting("name", t("Name, wenn kein Logo", "Name without a logo"), onOff(), "1"),
-        Setting("info", t("Infos (Emulator, System)", "Details (emulator, system)"), onOff(), "1"),
-        Setting("time", t("Spielzeit", "Play time"), onOff(), "1"),
-        Setting("hint", t("Hinweis", "Hint"), onOff(), "1"),
+        Setting("boxfmt", t("Box-Format", "Box shape"), listOf("system" to t("Nach System", "By system"), "image" to t("Wie das Bild", "As the picture")), "system", Mode.SPOTLIGHT),
+        Setting("info", t("Infos", "Details"), onOff(), "1"),
         Setting("strip", t("Leiste mit dem laufenden Spiel", "Bar with the running game"), onOff(), "1", Mode.SPOTLIGHT),
-        Setting("back", t("Hintergrund", "Background"), listOf("design" to "Design", "blur" to t("Hero unscharf", "Hero blurred"), "hero" to "Hero"), "design"),
-        Setting("anim", t("Animation", "Animation"), listOf("slide" to t("Einfliegen", "Slide in"), "fade" to t("Einblenden", "Fade in"), "off" to t("Aus", "Off")), "slide", Mode.SPOTLIGHT),
+        Setting("anim", t("Animation", "Animation"), listOf("slide" to t("An", "On"), "off" to t("Aus", "Off")), "slide", Mode.SPOTLIGHT),
     ).filter { it.only == null || it.only == m }
+
+    /** What is no longer chosen: fixed (play time and hint go with "Infos"). */
+    private fun fixed(svc: HugminnService, m: Mode, key: String): String? = when (key) {
+        "image" -> if (m == Mode.SHOWCASE) "hero" else "cover"
+        "logo" -> "logo"; "name" -> "1"; "size" -> "m"; "back" -> "design"
+        "time", "hint" -> get(svc, m, "info")
+        else -> null
+    }
 
     private fun prefs(svc: HugminnService) = svc.getSharedPreferences("hugminn", android.content.Context.MODE_PRIVATE)
     fun get(svc: HugminnService, m: Mode, key: String): String {
         val st = settings(m).firstOrNull { it.key == key }
+        if (st == null) fixed(svc, m, key)?.let { return it }
         val def = st?.def ?: ""
         // the layout chosen before the settings came (Start / settings row of test.842)
         val old = if (key == "layout" && m == Mode.SHOWCASE) svc.prefs.showcaseLayout else def
