@@ -592,6 +592,20 @@ object EmuConfig {
 
     fun report(): String = history.joinToString("\n\n")
 
+    /**
+     * Emulators whose shortcuts change often while one sets them up (Thread3D): read anew at a start when the
+     * file changed since the last reading – Hugminn then never works with old ones. Blocking (root).
+     */
+    fun importIfChanged(ctx: Context, pkg: String) {
+        if (kindOf(pkg) != Kind.THREAD3D) return
+        val f = fileOf(ctx, pkg) ?: return
+        val m = Root.exec("stat -c %Y ${q(f)} 2>/dev/null")?.trim()?.toLongOrNull() ?: return
+        if (prefs(ctx).getLong("mtime_$pkg", 0L) == m) return
+        val n = runCatching { import(ctx, pkg) }.getOrDefault(-1)
+        if (n >= 0) prefs(ctx).edit().putLong("mtime_$pkg", m).apply()
+        Glyphs.note("kürzel: $pkg – Datei geändert, neu übernommen ($n)")
+    }
+
     fun import(ctx: Context, pkg: String): Int {
         diag = ""
         // M64Plus AE with Hugminn's layer: its profile holds hidden keys now – the shortcuts are Hugminn's own

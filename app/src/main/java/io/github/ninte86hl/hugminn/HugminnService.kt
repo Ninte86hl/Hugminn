@@ -456,6 +456,8 @@ class HugminnService : AccessibilityService() {
             }
             if (pkg != null && pkg != packageName && pkg !in notApps && !Apps.isHome(this, pkg) && !pkg.contains("inputmethod", true)) {
                 if (foregroundPkg != pkg && ::own.isInitialized) { own.touch(pkg); if (pkg != packageName && !Apps.isHome(this, pkg)) History.addApp(this, pkg) }
+                // Thread3D's shortcuts read anew whenever its settings file changed (set up there meanwhile)
+                if (foregroundPkg != pkg && pkg.startsWith("org.thread3d")) Thread { runCatching { EmuConfig.importIfChanged(this, pkg) } }.start()
                 AppProfiles.onForeground(this, pkg)
                 foregroundPkg = pkg
                 ShortcutFeedback.foreground(this, pkg)
