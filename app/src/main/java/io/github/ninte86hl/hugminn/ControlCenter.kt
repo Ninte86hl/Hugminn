@@ -1356,7 +1356,7 @@ class ControlCenter(private val svc: HugminnService) {
         }
         // touch opens the profiles, like A
         sp.onA?.let { a -> c.setOnClickListener { if (!editing) a() } }
-        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else null)
+        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else if (e.id == "fps") ({ overlayMenu() }) else null)
     }
 
     /** Large Bluetooth card: on/off and the paired devices with their battery; touch connects. */
@@ -1768,7 +1768,9 @@ class ControlCenter(private val svc: HugminnService) {
         val display = svc.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
         return when (id) {
             "fps" -> InfoSpec(IconView.Kind.REFRESH, "FPS", { s -> if (s.fps >= 0) "${s.fps}" else "–" },
-                { _ -> t("${Math.round(display?.refreshRate ?: 60f)} Hz Modus", "${Math.round(display?.refreshRate ?: 60f)} Hz mode") }, onA = { overlayMenu() })
+                { _ -> (if (svc.prefs.overlayOn) t("Overlay an · ", "Overlay on · ") else "") + t("${Math.round(display?.refreshRate ?: 60f)} Hz Modus", "${Math.round(display?.refreshRate ?: 60f)} Hz mode") },
+                // like WLAN and Bluetooth (Michel 17.12.): A switches the overlay, north opens its menu
+                onA = { svc.prefs.overlayOn = !svc.prefs.overlayOn; svc.overlay.refresh(); refreshAll() })
             "perf" -> InfoSpec(IconView.Kind.BOLT, tr("LEISTUNG"), { _ -> Device.perfLabel(svc) }, { s -> t("CPU bis %.2f GHz", "CPU up to %.2f GHz").format(s.cpuMhz / 1000f) },
                 onA = { profileMenu(tr("Leistungsprofil"), Device.perfKey, Device.perfProfiles) { v -> Device.setPerf(v) { refreshAll() } } })
             "fan" -> InfoSpec(IconView.Kind.FAN, tr("LÜFTER"), { _ -> Device.fanLabel(svc) },
@@ -1881,7 +1883,7 @@ class ControlCenter(private val svc: HugminnService) {
             graph?.let { g -> s.frameTimesMs.takeLast(20).forEach { g.push(it) } }
         }
         sp.onA?.let { a -> c.setOnClickListener { if (!editing) a() } }
-        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else null)
+        return c to Item(c, sp.onA, onY = if (e.id == "fan") ({ fanCurveEditor() }) else if (e.id == "fps") ({ overlayMenu() }) else null)
     }
 
 
