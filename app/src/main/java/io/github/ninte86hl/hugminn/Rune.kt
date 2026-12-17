@@ -488,8 +488,8 @@ object Rune {
                 return
             }
             if (shape.disc && med.scan == null) CocoonArt.artForRom(svc, rom, "media") { load() }?.let { med.scan = it }
-            if (med.label == null) for (k in listOf("cover", "icon")) CocoonArt.artForRom(svc, rom, k) { load() }?.let { med.labelIsCover = k == "cover"; med.label = it; break }
-            if (med.logo == null) for (k in listOf("logo", "marquee")) CocoonArt.artForRom(svc, rom, k) { load() }?.let { med.logo = it; break }
+            if (med.label == null) for (k in listOf("cover", "icon")) { val bmp = CocoonArt.artForRom(svc, rom, k) { load() } ?: continue; med.labelIsCover = k == "cover"; med.label = bmp; break }
+            if (med.logo == null) for (k in listOf("logo", "marquee")) { val bmp = CocoonArt.artForRom(svc, rom, k) { load() } ?: continue; med.logo = bmp; break }
         }
         load()
         return med
