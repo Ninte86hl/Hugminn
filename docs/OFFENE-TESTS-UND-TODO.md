@@ -168,3 +168,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.840: Switcher ohne Hero-Hintergrund (Design-Hintergrund, Einstellung switcherHero=aus); Log für Home/Zurück mit Gerät, Layout und Verzögerung – Retro vs. Modern vergleichen.
 - test.841: Home/Zurück auch im Modern-Layout schnell (Controller heißt dort Xbox Wireless Controller, vendor 0x2022 – Duo-Doppeldruck wird erkannt); Spielwechsel Spotlight oben mit Design-Hintergrund statt Hero – prüfen.
 - test.842: Showcase oben mit kleinerem Bild auf Design-Hintergrund, drei Layouts (Gerahmt/Band/Geteilt) unter Einstellungen → Begleiter → Showcase-Bild – prüfen.
+- test.843: Spielwechsel-Frage – Start schaltet das Showcase-Bild direkt um (Gerahmt/Band/Geteilt), Legende unten zeigt Start = Bild – prüfen.

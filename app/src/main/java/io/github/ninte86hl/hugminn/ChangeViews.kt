@@ -25,6 +25,13 @@ object ChangeViews {
         svc.prefs.changeView = m.name.lowercase()
         return m
     }
+    /** Showcase's picture layout, one further (Start in the question). */
+    fun nextLayout(svc: HugminnService): String {
+        svc.prefs.showcaseLayout = when (svc.prefs.showcaseLayout) { "frame" -> "band"; "band" -> "split"; else -> "frame" }
+        return layoutName(svc.prefs.showcaseLayout)
+    }
+    fun layoutName(l: String) = when (l) { "band" -> t("Band", "Band"); "split" -> t("Geteilt", "Split"); else -> t("Gerahmt", "Framed") }
+
     fun name(m: Mode) = if (m == Mode.SHOWCASE) "Showcase" else "Spotlight"
 
     class Texts(
@@ -288,7 +295,7 @@ object ChangeViews {
                 }, LinearLayout.LayoutParams(MATCH, WRAP))
             } else root.addView(list, LinearLayout.LayoutParams(MATCH, WRAP)) // near-square screens: the list over the full width
             root.addView(View(svc), LinearLayout.LayoutParams(1, 0, 1f))
-            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)))
+            root.addView(legend(svc, pal, b, listOf(KeyEvent.KEYCODE_BUTTON_START to t("Bild", "Picture"), KeyEvent.KEYCODE_BUTTON_SELECT to other)), LinearLayout.LayoutParams(MATCH, b.px(7f)))
         } else {
             // Spotlight: the question in a box, two big buttons, the home bar along the bottom
             root.addView(LinearLayout(svc).apply {

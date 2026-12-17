@@ -544,6 +544,13 @@ object LaunchGuard {
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (sel == 0) quit() else if (sel == 1) cancel() else toStart()
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> cancel()
                 KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BUTTON_MODE -> toStart()
+                // Start: the picture's layout right here (Showcase: framed / band / split)
+                KeyEvent.KEYCODE_BUTTON_START -> if (!covering && ChangeViews.mode(svc) == ChangeViews.Mode.SHOWCASE) {
+                    val l = ChangeViews.nextLayout(svc)
+                    Glyphs.note("doppelstart: Showcase-Bild → $l")
+                    card.removeAllViews(); card.addView(lowerView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                    mark(); topRebuild?.invoke()
+                }
                 KeyEvent.KEYCODE_BUTTON_SELECT -> if (!covering) {
                     val m = ChangeViews.toggle(svc)
                     Glyphs.note("doppelstart: Ansicht → ${ChangeViews.name(m)}")
