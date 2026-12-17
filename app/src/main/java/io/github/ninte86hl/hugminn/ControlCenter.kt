@@ -342,6 +342,10 @@ class ControlCenter(private val svc: HugminnService) {
         return if (pal.focusCorners) CornerFrame(color, r, width.toFloat()) else shape(0, r, width, color)
     }
 
+    /** Dot matrix: switched-on tiles that deserve a look (they cost battery or change how the device behaves). */
+    private val dotAlert = setOf("screenshot", "airplane", "dnd", "screen", "perf", "chargesep", "mouse", "keymapper", "homelock")
+    private fun dotAccent() = svc.prefs.tileColor.takeIf { it != 0 } ?: pal.primary
+
     private fun tileOnFg() = if (svc.prefs.tileColor == 0) (if (pal.dots) pal.surface else pal.onPrimary) else onColor(svc.prefs.tileColor)
 
     private var gearItem: Item? = null
@@ -1691,18 +1695,26 @@ class ControlCenter(private val svc: HugminnService) {
             val on = t.on()
             val r = if (round && e.w == 1 && e.h == 1) 999f else 22f * d
             v.background = when {
-                // dot matrix: switched off = only a ring of dots; on = filled
-                pal.dots && !on -> DotOutline(pal.tile, r, 2f * d, pal.outline)
+                // dot matrix: the tile stays dark either way; on shows in the symbol and the state (Michel 17.12.)
+                pal.dots -> DotOutline(pal.tile, r, 2f * d, pal.outline)
                 round && e.w == 1 && e.h == 1 -> tileFill(on, 999f)
                 // pixel: switched off with a pixel frame
                 pixel && !on -> shape(pal.tile, r, 2 * d, pal.outline)
                 else -> tileFill(on, r)
             }
             val fg = if (on) tileOnFg() else pal.onSurface
-            icon.setColor(fg)
             icon.level = t.level?.invoke() ?: -1f
-            title?.setTextColor(fg)
-            state?.setTextColor(if (on) fg else pal.onSurfaceVariant)
+            if (pal.dots) {
+                // white for what is simply on, the accent only where something is out of the ordinary
+                val mark = if (!on) pal.onSurfaceVariant else if (e.id in dotAlert) dotAccent() else pal.onSurface
+                icon.setColor(mark)
+                title?.setTextColor(if (on) pal.onSurface else pal.onSurfaceVariant)
+                state?.setTextColor(mark)
+            } else {
+                icon.setColor(fg)
+                title?.setTextColor(fg)
+                state?.setTextColor(if (on) fg else pal.onSurfaceVariant)
+            }
             state?.text = t.state() ?: ""
         }
         refresh()
@@ -2196,7 +2208,7 @@ class ControlCenter(private val svc: HugminnService) {
         } else null
         "bottomscreen" -> if (rootOk && Device.dualFeatures) Tile(t("Unterer Bildschirm", "Lower screen"), IconView.Kind.SCREEN_BOTTOM, {
             if (Device.bottomScreenOn(svc)) tr("An") else tr("Aus")
-        }, { Device.bottomScreenOn(svc) }) { Device.setBottomScreen(!Device.bottomScreenOn(svc)) { refreshAll() } } else null
+        }, { Device.bottomScreenOn(svc) }, level = { if (Device.bottomScreenOn(svc)) 1f else 0f }) { Device.setBottomScreen(!Device.bottomScreenOn(svc)) { refreshAll() } } else null
         // Retroid's equalizer (its Handheld Settings page)
         "equalizer" -> ExternalDisplay.equalizerIntent(svc)?.let { i ->
             Tile(t("Equalizer", "Equalizer"), IconView.Kind.EQ, { null }, { false }) { close(); svc.startApp(i) }

@@ -395,8 +395,14 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                 ln(23f, 4f, 23f, 8f); ln(23f, 8f, 19f, 8f)
             }
             Kind.SCREEN_BOTTOM -> {
-                rr(8f, 3f, 24f, 14f, 2f)
-                p.style = Paint.Style.FILL_AND_STROKE; rr(6f, 17f, 26f, 29f, 2f); p.style = Paint.Style.STROKE
+                // two screens like on the device (RetroDualStation's icons): the lower one dotted while it is off
+                rr(6f, 3f, 26f, 14f, 2.5f)
+                if (lv == 0f) {
+                    p.style = Paint.Style.FILL
+                    for (x in listOf(6f, 11f, 16f, 21f, 26f)) { c.drawRect(u(x - 1.2f), u(17f), u(x + 1.2f), u(19.4f), p); c.drawRect(u(x - 1.2f), u(26.6f), u(x + 1.2f), u(29f), p) }
+                    for (y in listOf(23f)) { c.drawRect(u(4.8f), u(y - 1.2f), u(7.2f), u(y + 1.2f), p); c.drawRect(u(24.8f), u(y - 1.2f), u(27.2f), u(y + 1.2f), p) }
+                    p.style = Paint.Style.STROKE
+                } else rr(6f, 18f, 26f, 29f, 2.5f)
             }
             Kind.SCREEN_EXT -> {
                 rr(3f, 7f, 22f, 21f, 2f); ln(8f, 26f, 17f, 26f); ln(12.5f, 21f, 12.5f, 26f)
@@ -413,8 +419,13 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
                 ln(19f, 19f, 13f, 19f); ln(15f, 17f, 13f, 19f); ln(13f, 19f, 15f, 21f)
             }
             Kind.TRIGGER -> {
-                c.drawPath(Path().apply { moveTo(u(6f), u(26f)); lineTo(u(6f), u(16f)); quadTo(u(6f), u(7f), u(15f), u(7f)); lineTo(u(26f), u(7f)); lineTo(u(26f), u(26f)); close() }, p)
-                ln(16f, 13f, 16f, 21f); ln(13f, 18f, 16f, 21f); ln(16f, 21f, 19f, 18f)
+                // the controller's top edge with its two triggers, the left one pressed in
+                c.drawPath(Path().apply { moveTo(u(3f), u(28f)); lineTo(u(3f), u(20f)); quadTo(u(3f), u(14f), u(9f), u(14f)); lineTo(u(23f), u(14f)); quadTo(u(29f), u(14f), u(29f), u(20f)); lineTo(u(29f), u(28f)) }, p)
+                p.style = Paint.Style.FILL_AND_STROKE
+                rr(5f, 8f, 12f, 13f, 2f)
+                p.style = Paint.Style.STROKE
+                rr(20f, 4f, 27f, 13f, 2f)
+                ln(8.5f, 2f, 8.5f, 5f)
             }
             Kind.FACE_BUTTONS -> for ((x, y) in listOf(16f to 6f, 26f to 16f, 16f to 26f, 6f to 16f)) c.drawCircle(u(x), u(y), u(3.5f), p)
             Kind.FOCUS -> {
@@ -471,12 +482,12 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             }
             Kind.CLOCK -> { c.drawCircle(m, m, u(12f), p); ln(16f, 9f, 16f, 16f); ln(16f, 16f, 21f, 19f) }
             Kind.DEVBAT -> {
-                c.drawPath(Path().apply {
-                    moveTo(u(5f), u(12f)); lineTo(u(27f), u(12f)); quadTo(u(30f), u(12f), u(30f), u(15f)); lineTo(u(30f), u(21f)); quadTo(u(30f), u(24f), u(27f), u(24f))
-                    lineTo(u(23f), u(24f)); lineTo(u(20f), u(21f)); lineTo(u(12f), u(21f)); lineTo(u(9f), u(24f)); lineTo(u(5f), u(24f)); quadTo(u(2f), u(24f), u(2f), u(21f))
-                    lineTo(u(2f), u(15f)); quadTo(u(2f), u(12f), u(5f), u(12f)); close()
-                }, p)
-                rr(11f, 3f, 21f, 8f, 1f); ln(8f, 16f, 8f, 20f); ln(6f, 18f, 10f, 18f)
+                // a controller with a small battery above it
+                rr(3f, 13f, 29f, 27f, 7f)
+                ln(9f, 18f, 9f, 22f); ln(7f, 20f, 11f, 20f)
+                dot(22f, 18.5f, 1.6f); dot(25f, 21.5f, 1.6f)
+                rr(10f, 3f, 21f, 9f, 1.5f); ln(23f, 5f, 23f, 7f)
+                box(12f, 5f, 16f, 7f)
             }
             Kind.EQ -> {
                 ln(8f, 4f, 8f, 28f); ln(16f, 4f, 16f, 28f); ln(24f, 4f, 24f, 28f)
