@@ -1675,8 +1675,9 @@ class ControlCenter(private val svc: HugminnService) {
                 setPadding((if (narrow) 10 else 16) * d, 0, (if (narrow) 8 else 12) * d, 0)
                 addView(icon)
                 val col = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
-                title = text(t.title, 15f, pal.onSurface, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; fitWidth(this, 15f, 8f); switchTitles += this }
-                state = text("", 12f, pal.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+                // long names wrap onto a second line instead of shrinking to unreadable (Michel 17.12.)
+                title = text(t.title, 15f, pal.onSurface, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 0.92f); fitWidth(this, 15f, 13f); switchTitles += this }
+                state = text("", 13f, pal.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
                 col.addView(title, lp(MATCH, WRAP))
                 col.addView(state, lp(MATCH, WRAP))
                 addView(col, lp(0, WRAP, 1f).apply { marginStart = (if (narrow) 8 else 12) * d })
@@ -1719,13 +1720,14 @@ class ControlCenter(private val svc: HugminnService) {
             addView(icon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         val title = text(t.title, if (small) 12f else 15f, pal.onSurface, bold = true).apply {
-            maxLines = 1
+            maxLines = if (small) 1 else 2
             ellipsize = TextUtils.TruncateAt.END
             if (small) gravity = Gravity.CENTER
-            fitWidth(this, if (small) 12f else 15f, 8f)
+            setLineSpacing(0f, 0.92f)
+            fitWidth(this, if (small) 12f else 15f, if (small) 10f else 13f)
             if (!small) switchTitles += this
         }
-        val state = text("", 12f, pal.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val state = text("", 13f, pal.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val bs = if (small) (if (compact) 36 else 54) * d else (if (compact) 32 else 46) * d
         val v: ViewGroup = if (small) LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL

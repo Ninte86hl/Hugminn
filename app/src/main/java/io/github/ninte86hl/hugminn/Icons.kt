@@ -116,7 +116,7 @@ class IconView(ctx: Context, private val kind: Kind, private val sizeDp: Int = 2
             val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.FILL }
             for (y in 0 until n) for (x in 0 until n) {
                 if (android.graphics.Color.alpha(bmp.getPixel(x, y)) < 110) continue
-                if (dots) c.drawCircle(x * cell + cell / 2, y * cell + cell / 2, cell * 0.4f, fill)
+                if (dots) c.drawCircle(x * cell + cell / 2, y * cell + cell / 2, cell * 0.46f, fill)
                 else c.drawRect(x * cell, y * cell, x * cell + cell + 0.5f, y * cell + cell + 0.5f, fill)
             }
             bmp.recycle()
