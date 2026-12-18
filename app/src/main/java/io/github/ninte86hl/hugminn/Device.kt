@@ -102,6 +102,7 @@ object Device {
             try {
                 Thread.sleep(500)
                 if (isThor || isDuo) { lastOwnDual = p; Root.exec("settings put system dual_screen_brightness_level $p") }
+                DuoFollow.remember(p)
                 Thread.sleep(1000)
                 val now = bottomBrightnessNow()
                 val want = bottomRaw(p)

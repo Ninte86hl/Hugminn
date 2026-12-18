@@ -310,6 +310,7 @@ class HugminnService : AccessibilityService() {
                 if (Capture.recording && prefs.recStopOnSleep) Capture.stopRecord(this@HugminnService)
                 // nothing of Hugminn left on the lock screen when the screen comes back on
                 runCatching { closeOverlays() }
+                DuoFollow.screenOff(this@HugminnService)
             }
         }, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
         // waking up: if the built-in controls are off and no external controller came back (e.g. it went
@@ -317,6 +318,7 @@ class HugminnService : AccessibilityService() {
         registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, i: Intent) {
                 WakeDiag.start(this@HugminnService)
+                DuoFollow.screenOn(this@HugminnService)
                 // AYN with two stick colours: the firmware puts its one colour back on waking
                 if (Device.aynSplit(this@HugminnService) && LedFx.current() == LedEffect.NONE && Device.stickLeds(this@HugminnService))
                     LedFx.restoreStatic(this@HugminnService, delayMs = 1500)

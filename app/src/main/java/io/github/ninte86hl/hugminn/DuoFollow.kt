@@ -91,6 +91,46 @@ object DuoFollow {
         Glyphs.note("duo: unterer Bildschirm folgt Helligkeit und Lautstärke")
     }
 
+    /**
+     * Waking up: the firmware puts the lower screen back to full brightness (Michel 18.12.). Hugminn keeps the
+     * lower screen's last value (its own and the one Retroid's slider left on the panel) and sets it again.
+     */
+    private const val WAKE_KEY = "bottomWakePct"
+    fun remember(pct: Int) { HugminnService.instance?.getSharedPreferences("hugminn", Context.MODE_PRIVATE)?.edit()?.putInt(WAKE_KEY, pct)?.apply() }
+
+    fun screenOff(svc: HugminnService) {
+        if (!Device.dualFeatures || !(Device.isDuo || Device.isThor)) return
+        Thread {
+            if (!Root.available()) return@Thread
+            // still lit just as the screen goes off: Retroid's own slider may have changed it meanwhile
+            if (Device.bottomBrightnessNow() > 0) remember(Device.bottomPct(svc))
+        }.start()
+    }
+
+    fun screenOn(svc: HugminnService) {
+        if (!Device.dualFeatures || !(Device.isDuo || Device.isThor)) return
+        val want = svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getInt(WAKE_KEY, -1)
+        if (want < 0) return
+        Thread {
+            if (!Root.available()) return@Thread
+            val wantRaw = Device.bottomRaw(want)
+            val max = Device.bottomRaw(100)
+            var fixed = false
+            for (delay in listOf(400L, 1100L, 2500L)) {
+                try { Thread.sleep(delay) } catch (_: InterruptedException) { return@Thread }
+                val now = Device.bottomBrightnessNow()
+                // off (0) stays off – the lower screen may be switched off on purpose
+                if (now <= 0 || wantRaw < 0) continue
+                if (Math.abs(now - wantRaw) > (max / 100).coerceAtLeast(1)) {
+                    Glyphs.note("aufwachen: unten $now statt $wantRaw – wieder $want %")
+                    Root.exec("echo $wantRaw > /sys/class/backlight/panel1-backlight/brightness")
+                    fixed = true
+                }
+            }
+            if (!fixed) Glyphs.note("aufwachen: unten passt ($want %)")
+        }.start()
+    }
+
     fun stop(svc: HugminnService) {
         observer?.let { runCatching { svc.contentResolver.unregisterContentObserver(it) } }; observer = null
         receiver?.let { runCatching { svc.unregisterReceiver(it) } }; receiver = null
