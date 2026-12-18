@@ -88,6 +88,8 @@ object DuoFollow {
             val f = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
             if (Build.VERSION.SDK_INT >= 33) svc.registerReceiver(it, f, Context.RECEIVER_EXPORTED) else svc.registerReceiver(it, f)
         }
+        // Android's own value of the lower screen in step with Hugminn's (it was 1.0: the flash on waking)
+        svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE).getInt(WAKE_KEY, -1).takeIf { it >= 0 }?.let { androidBottom(svc, it) }
         Glyphs.note("duo: unterer Bildschirm folgt Helligkeit und Lautstärke")
     }
 
@@ -96,7 +98,31 @@ object DuoFollow {
      * lower screen's last value (its own and the one Retroid's slider left on the panel) and sets it again.
      */
     private const val WAKE_KEY = "bottomWakePct"
-    fun remember(pct: Int) { HugminnService.instance?.getSharedPreferences("hugminn", Context.MODE_PRIVATE)?.edit()?.putInt(WAKE_KEY, pct)?.apply() }
+    fun remember(pct: Int) {
+        val svc = HugminnService.instance ?: return
+        val prefs = svc.getSharedPreferences("hugminn", Context.MODE_PRIVATE)
+        val before = prefs.getInt(WAKE_KEY, -1)
+        prefs.edit().putInt(WAKE_KEY, pct).apply()
+        if (before != pct || !androidSet) androidBottom(svc, pct)
+    }
+
+    /** Android's own value for the lower screen set once so far (it is kept by Android until the next change). */
+    @Volatile private var androidSet = false
+
+    /**
+     * Android's own brightness of the lower screen (display 2) to [pct] – so it wakes up at the right value
+     * and nothing flashes (Michel 18.12.). Through app_process with root, off the main thread.
+     */
+    fun androidBottom(svc: HugminnService, pct: Int) {
+        val id = runCatching { (svc.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).displays.firstOrNull { it.displayId != android.view.Display.DEFAULT_DISPLAY }?.displayId }.getOrNull() ?: return
+        val apk = svc.applicationInfo.sourceDir
+        Thread {
+            if (!Root.available()) return@Thread
+            val r = Root.execLong("CLASSPATH='$apk' app_process /system/bin ${DisplayBright::class.java.name} $id ${pct / 100f} 2>&1 | tail -n 1", 8_000)?.trim()
+            if (r?.startsWith("ok") == true) androidSet = true
+            Glyphs.note("helligkeit unten: Android-Wert für Bildschirm $id → $pct % ($r)")
+        }.start()
+    }
 
     fun screenOff(svc: HugminnService) {
         if (!Device.dualFeatures || !(Device.isDuo || Device.isThor)) return
