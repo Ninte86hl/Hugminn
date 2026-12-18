@@ -114,20 +114,12 @@ object DuoFollow {
         Thread {
             if (!Root.available()) return@Thread
             val wantRaw = Device.bottomRaw(want)
-            val max = Device.bottomRaw(100)
-            var fixed = false
-            for (delay in listOf(400L, 1100L, 2500L)) {
-                try { Thread.sleep(delay) } catch (_: InterruptedException) { return@Thread }
-                val now = Device.bottomBrightnessNow()
-                // off (0) stays off – the lower screen may be switched off on purpose
-                if (now <= 0 || wantRaw < 0) continue
-                if (Math.abs(now - wantRaw) > (max / 100).coerceAtLeast(1)) {
-                    Glyphs.note("aufwachen: unten $now statt $wantRaw – wieder $want %")
-                    Root.exec("echo $wantRaw > /sys/class/backlight/panel1-backlight/brightness")
-                    fixed = true
-                }
-            }
-            if (!fixed) Glyphs.note("aufwachen: unten passt ($want %)")
+            if (wantRaw <= 0) return@Thread
+            // watched closely for 3 s: as soon as the firmware lights it up (full), it is set back – one root shell,
+            // every 20 ms, so the flash is as short as can be (Michel 18.12.: it was half a second before)
+            val n = Root.execLong("b=/sys/class/backlight/panel1-backlight/brightness; W=$wantRaw; n=0; i=0; " +
+                "while [ \$i -lt 150 ]; do v=\$(cat \$b); if [ \"\$v\" -gt 0 ] && [ \"\$v\" != \"\$W\" ]; then echo \$W > \$b; n=\$((n+1)); fi; i=\$((i+1)); sleep 0.02; done; echo \$n", 6_000)?.trim()
+            Glyphs.note("aufwachen: unten auf $want % gehalten ($wantRaw) · korrigiert ${n ?: "?"}×")
         }.start()
     }
 

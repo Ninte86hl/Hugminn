@@ -390,6 +390,13 @@ object Feedback {
             .map { "  ${it.name} (extern=${it.isExternal}, id=${it.id}, vendor=${it.vendorId}, product=${it.productId})" }
         if (pads.isNotEmpty()) { appendLine(); appendLine("Eingabegeräte:"); pads.forEach { appendLine(it) } }
         WakeDiag.report().takeIf { it.isNotEmpty() }?.let { appendLine(); appendLine("Aufwach-Diagnose (20 s nach Bildschirm an):"); appendLine(it) }
+        // the lower screen's brightness after waking (Michel 18.12.: the firmware puts it to full): what Android keeps per screen
+        if (Device.isDuo || Device.isThor) runCatching {
+            val d = Root.execLong("echo panel1=\$(cat /sys/class/backlight/panel1-backlight/brightness)/\$(cat /sys/class/backlight/panel1-backlight/max_brightness); " +
+                "dumpsys display 2>/dev/null | grep -iE 'mDisplayId=|brightness' | grep -viE 'curve|spline|config_|nits' | head -n 60; " +
+                "cat /data/system/display-manager-state.xml 2>/dev/null | grep -iE 'brightness|display ' | head -n 30", 8_000)
+            if (!d.isNullOrBlank()) { appendLine(); appendLine("Helligkeit je Bildschirm (Android):"); appendLine(d.trim()) }
+        }
         appendLine(); appendLine("Countdown Steuerung: ${svc.guardDiag.ifEmpty { "–" }}")
         appendLine("Eingabegeräte jetzt: ${Device.padList()}")
         runCatching { Bt.batteries(svc) }.getOrNull()?.let { appendLine(); appendLine("Geräte-Akku: $it"); appendLine("  ${Bt.batteryDiag}") }
