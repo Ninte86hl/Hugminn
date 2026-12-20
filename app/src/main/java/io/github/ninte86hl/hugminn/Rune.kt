@@ -31,7 +31,7 @@ object Rune {
      * A game's picture standing on a line, its reflection below fading out. [photo]: a cut-out photo (kept as it is),
      * else an icon or cover (round corners). [spin] turns it (a disc when it settles); the reflection turns along.
      */
-    class Shown(ctx: android.content.Context, private val lineColor: Int) : View(ctx) {
+    class Shown(ctx: android.content.Context, private val lineColor: Int, private val size: Float = 1f) : View(ctx) {
         var bitmap: Bitmap? = null; set(v) { field = v; face = null; invalidate() }
         var photo = false
         var spin = 0f; set(v) { field = v; invalidate() }
@@ -41,12 +41,12 @@ object Rune {
         private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private val faceArea = RectF()
         /** Where the picture stands: the top 72 % of the view; the rest is the reflection. */
-        private val floorFrac = 0.72f
+        val floorFrac = 0.72f
 
         private fun layoutFace(): RectF? {
             val b = bitmap ?: return null
             val w = width.toFloat(); val h = height * floorFrac
-            val s = minOf(w * 0.94f / b.width, h * 0.96f / b.height)
+            val s = minOf(w * 0.94f / b.width, h * 0.96f / b.height) * size
             val fw = b.width * s; val fh = b.height * s
             faceArea.set((w - fw) / 2, h - fh, (w + fw) / 2, h)
             return faceArea
@@ -133,21 +133,31 @@ object Rune {
         val logoW = (b.w * widthFrac * 0.86f).toInt()
         col.addView(ChangeViews.logoAt(svc, pal, m, b, g, logoW, (b.h * (if (big) 0.15f else 0.11f)).toInt(), Gravity.CENTER, if (big) 6f else 4.6f, false),
             LinearLayout.LayoutParams(MATCH, (b.h * (if (big) 0.17f else 0.13f)).toInt()))
-        val parts = mutableListOf<String>()
-        val info = ChangeViews.text(svc, "", if (big) 3.4f else 3f, pal.onSurfaceVariant, false, b, 2, center = true)
+        // the running game's narrow column: system and play time each on its own line, the system shrunk to fit one
+        // (Michel 20.12.: "Super Nintendo Entertainment System ·" broke away from "10 min"); the new game: one line
+        val info = ChangeViews.text(svc, "", if (big) 3.4f else 3f, pal.onSurfaceVariant, false, b, if (big) 2 else 1, center = true)
+        val info2 = ChangeViews.text(svc, "", 3f, pal.onSurfaceVariant, false, b, 1, center = true)
+        if (!big) {
+            info.maxLines = 1
+            info.setAutoSizeTextTypeUniformWithConfiguration(7, maxOf(8, (info.textSize / svc.resources.displayMetrics.scaledDensity).toInt()), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         fun fill() {
-            parts.clear()
-            if (ChangeViews.on(svc, m, "sys")) (ChangeViews.systemName(g.rom) ?: Apps.platform(g.pkg) ?: Apps.label(svc, g.pkg)).let { parts += it }
+            val sys = if (ChangeViews.on(svc, m, "sys")) (ChangeViews.systemName(g.rom) ?: Apps.platform(g.pkg) ?: Apps.label(svc, g.pkg)) else null
+            var time: String? = null
             if (ChangeViews.on(svc, m, "time")) {
                 val min = (if (running) CocoonSync.statsOf(svc, g.pkg) { svc.ui.post { fill() } } else g.rom?.let { CocoonSync.statsOfRom(svc, it, 0) { svc.ui.post { fill() } } })?.second ?: 0
-                if (min > 0) parts += if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+                if (min > 0) time = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
             }
-            info.text = parts.joinToString(" · ")
-            info.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+            if (big) { info.text = listOfNotNull(sys, time).joinToString(" · "); info2.visibility = View.GONE }
+            else { info.text = sys ?: ""; info2.text = time ?: ""; info2.visibility = if (time == null) View.GONE else View.VISIBLE }
+            info.visibility = if (info.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
         fill()
-        col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = b.px(1f) })
-        val shown = Shown(svc, lineColor)
+        col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP))
+        col.addView(info2, LinearLayout.LayoutParams(MATCH, WRAP))
+        col.addView(View(svc), LinearLayout.LayoutParams(MATCH, b.px(1f)))
+        // the running game smaller: it stands back (Michel 20.12.)
+        val shown = Shown(svc, lineColor, if (running) 0.7f else 1f)
         load(svc, g, shown, ChangeViews.on(svc, m, "photos"))
         col.addView(shown, LinearLayout.LayoutParams(MATCH, 0, 1f))
         return Side(col, shown)
@@ -175,7 +185,9 @@ object Rune {
                 addView(ChangeViews.pauseMark(svc, b.px(4f)), LinearLayout.LayoutParams(b.px(4f), b.px(4f)))
                 addView(ChangeViews.text(svc, t("Pausiert", "Paused"), 3.3f, pal.onSurface, true, b), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = b.px(1.5f) })
             }
-            wrap.addView(c, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = b.px(3f) })
+            wrap.addView(c, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            // just below the shiny line (Michel 20.12.), wherever that ends up
+            s.shown.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ -> c.translationY = s.view.top + top + (bottom - top) * s.shown.floorFrac + b.px(3f) }
             row.addView(wrap, LinearLayout.LayoutParams(0, MATCH, 0.4f))
             row.addView(ChangeViews.text(svc, "➜", 5f, pal.onSurfaceVariant, true, b).apply { alpha = 0.7f; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(b.px(7f), MATCH))
