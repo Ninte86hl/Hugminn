@@ -112,15 +112,40 @@ class HugminnService : AccessibilityService() {
     val activityOf = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun topAppOn(id: Int): String? {
+        // (see pkgOf: the app itself is asked only for a window not known yet)
         if (android.os.Build.VERSION.SDK_INT < 30) return if (id != 0 || homeInFront) null else foregroundPkg
         // the last app known on this screen – unless it has moved to another screen since (Duo: moved game)
         fun last() = lastTop[id]?.takeIf { lastScreenOf[it] == id }
         val wins = runCatching { windowsOnAllDisplays.get(id) }.getOrNull() ?: return last()
         val app = wins.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } ?: return last()
-        val pkg = runCatching { app.root?.packageName?.toString() }.getOrNull() ?: return last()
+        val pkg = pkgOf(app) ?: return last()
         // Hugminn's own pause screen (switcher) lies over the app: keep the app
         if (pkg == packageName) return last()
         return (if (Apps.isHome(this, pkg) || pkg.contains("cocoon")) null else pkg).also { lastTop[id] = it; if (it != null) lastScreenOf[it] = id }
+    }
+
+    /** The app of each window, by window id (it never changes for a window). */
+    private val windowApp = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    /**
+     * The app a window belongs to. Asking the window itself (root) waits for the app to answer – up to 5 s when it is
+     * just starting or closing, and keys pass this thread (Michel 30.12.: the game change hung 5 s, RetroArch's quit
+     * keys came late). So it is remembered per window, filled from the window events, and asked only once.
+     */
+    fun pkgOf(w: android.view.accessibility.AccessibilityWindowInfo): String? {
+        windowApp[w.id]?.let { return it }
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull()
+        val took = android.os.SystemClock.uptimeMillis() - t0
+        if (took > 400) Glyphs.note("fenster: ${pkg ?: "?"} antwortete erst nach $took ms")
+        if (pkg != null) rememberWindow(w.id, pkg)
+        return pkg
+    }
+
+    private fun rememberWindow(id: Int, pkg: String) {
+        if (id < 0) return
+        if (windowApp.size > 300) windowApp.clear()
+        windowApp[id] = pkg
     }
 
     lateinit var overlay: PerfOverlay
@@ -419,6 +444,7 @@ class HugminnService : AccessibilityService() {
             runCatching { GamePause.check(this) }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
+            if (pkg != null) rememberWindow(event.windowId, pkg)
             if (pkg != null && pkg != packageName && pkg != "com.android.systemui") windowPkg = pkg
             // the screen it came up on (a start on the lower screen is known before the app is seen in front there)
             if (pkg != null && pkg != packageName && android.os.Build.VERSION.SDK_INT >= 30 && event.displayId >= 0)

@@ -175,6 +175,8 @@ object GamePause {
 
     /** No pause by focus for a moment after a touch on the cover (the game takes the focus back first). */
     @Volatile private var quietUntil = 0L
+    /** Hugminn itself moves the focus for a moment (game change): no pause by focus for [ms]. */
+    fun quiet(ms: Long) { quietUntil = maxOf(quietUntil, System.currentTimeMillis() + ms) }
     /** The screen with the focus at the last check: a pause comes only when the focus MOVES away from the game. */
     @Volatile private var lastFocus = -1
 

@@ -222,6 +222,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     ?: intArrayOf(android.view.KeyEvent.KEYCODE_BUTTON_SELECT, android.view.KeyEvent.KEYCODE_BUTTON_START)
                 val pad = padName()
                 val node = nodeFor(pad)
+                var gone = false
                 // keys go to the screen with the focus: RetroArch on the lower screen, the focus still on top
                 // (the launcher there) → a touch in the corner of RetroArch's screen moves the focus over
                 val focused = Displays.focusedNow()
@@ -238,18 +239,18 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                     var still = true
                     for (i in 0 until 12) { Thread.sleep(100); if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { still = false; break } }
                     if (still && svc.windowPkg == pkg) Root.execNow(press())
-                    Thread.sleep(300) // the last events may still be on their way
-                    injecting = false
+                    gone = !still
+                    // the last events may still be on their way (RetroArch already gone: the new game need not wait for them)
+                    if (still) { Thread.sleep(300); injecting = false }
                 }
                 // in case its network commands do work after all (no waiting for an answer)
-                Thread { Root.execNow("echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 55355") }.start()
+                if (!gone) Thread { Root.execNow("echo -n QUIT | timeout 1 toybox nc -u 127.0.0.1 55355") }.start()
                 // RetroArch needs a few seconds to save and close: counted from the key press
                 val t1 = android.os.SystemClock.uptimeMillis()
-                var gone = false
                 var again = false
                 // saving can take a while (some cores far longer than others): up to 20 s; after 5 s without
                 // effect the hotkey once more (a press may have been swallowed)
-                while (android.os.SystemClock.uptimeMillis() - t1 < maxOf(waitMs, 20_000)) {
+                while (!gone && android.os.SystemClock.uptimeMillis() - t1 < maxOf(waitMs, 20_000)) {
                     Thread.sleep(150)
                     if (Root.execNow("pidof ${Root.quote(pkg)}").isNullOrBlank()) { gone = true; break }
                     if (!again && android.os.SystemClock.uptimeMillis() - t1 > 5_000 && !node.isNullOrBlank() && node.startsWith("/dev/input/") && svc.windowPkg == pkg) {
@@ -265,7 +266,7 @@ rm -f /data/local/tmp/hugminn-ra.cfg
                 Glyphs.note("retroarch quit · ${if (gone) "beendet" else "läuft noch"} nach ${android.os.SystemClock.uptimeMillis() - t0} ms")
                 // [inBackground]: at once on this thread – a busy main thread would hold up the next game by seconds
                 if (inBackground) then(gone) else svc.ui.post { then(gone) }
-            } finally { quitting = false; injecting = false }
+            } finally { quitting = false; svc.ui.postDelayed({ injecting = false }, 300) }
         }.start()
     }
 }

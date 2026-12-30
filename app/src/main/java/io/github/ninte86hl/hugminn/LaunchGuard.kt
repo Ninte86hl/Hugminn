@@ -284,14 +284,18 @@ object LaunchGuard {
                         val t0 = android.os.SystemClock.uptimeMillis()
                         // on the screen Cocoon wanted it (its log: lower screen or not)
                         val want = LaunchWatch.wantedDisplay(svc, pkg, newRom)
-                        val r = start(svc, pkg, core, newRom, want)
-                        Glyphs.note("doppelstart: starte $newGame mit $core auf #${want ?: "?"} → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
+                        // started from the switcher Cocoon said nothing: the screen the old game was on
+                        val target = want ?: if (sec != null) raAt else null
+                        // the change moves the focus around itself: that must not pause the new game (Michel 30.12.)
+                        GamePause.quiet(12_000)
+                        val r = start(svc, pkg, core, newRom, target)
+                        Glyphs.note("doppelstart: starte $newGame mit $core auf #${target ?: "?"}${if (want == null) " (wie das alte)" else ""} → $r (${android.os.SystemClock.uptimeMillis() - t0} ms)")
                         if (r == "OK") {
                             // the companion shows the new game at once; the old game's minutes go to Cocoon, the new one's count from now
                             GameTitle.setKnown(pkg, newRom, newGame)
                             svc.ui.post { CocoonSync.switched(svc, pkg, newRom) }
                             // the companion of the new game lies ready under the change screen (no Cocoon in between)
-                            want?.let { CocoonArt.startScreen(pkg, it) }
+                            target?.let { CocoonArt.startScreen(pkg, it) }
                             svc.ui.post { CocoonArt.launching(svc, pkg) }
                         }
                         // away as soon as the new game is in front (at most 4 s)
@@ -301,13 +305,15 @@ object LaunchGuard {
                         svc.ui.post { hideChange(); hide() }
                         // the launcher on the other screen leaves its game list (one Back, as if pressed there) – once our cover is gone
                         // (the screen without the new game – never Back into the game itself)
-                        val launcherAt = sec?.let { s -> if ((want ?: raScreen()) == s.id) android.view.Display.DEFAULT_DISPLAY else s.id }
+                        // (only after a start from Cocoon's list: from the switcher there is no list to leave)
+                        val launcherAt = sec?.takeIf { want != null }?.let { s -> if (want == s.id) android.view.Display.DEFAULT_DISPLAY else s.id }
                         if (r == "OK" && other != null && launcherAt != null) {
                             Thread.sleep(400)
                             Root.exec("input -d $launcherAt keyevent 4", 3_000); Glyphs.note("doppelstart: Zurück an den Launcher (#$launcherAt)")
                         }
                         // the buttons to the new game's screen (the launcher's screen keeps them otherwise)
-                        if (r == "OK" && want != null) Displays.focusGame(svc, pkg, want)
+                        // (looked at twice: the companion coming up may pull them over once more)
+                        if (r == "OK" && target != null) { Displays.focusGame(svc, pkg, target); Thread.sleep(700); Displays.focusGame(svc, pkg, target); GamePause.quiet(1_000) }
                         if (r != "OK") svc.ui.post { Notice.show(svc, t("Spiel konnte nicht gewechselt werden", "Could not change the game")) }
                     }.start()
                     else {

@@ -1549,7 +1549,7 @@ object CocoonArt {
     private fun drawsOn(svc: HugminnService, pkg: String, display: Int): Boolean = runCatching {
         svc.windowsOnAllDisplays.get(display)?.any { w ->
             w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
-                w.root?.let { r -> (r.packageName?.toString() == pkg).also { runCatching { r.recycle() } } } == true
+                svc.pkgOf(w) == pkg
         } == true
     }.getOrDefault(false)
 
