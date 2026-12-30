@@ -95,7 +95,10 @@ object LaunchGuard {
         val newRom = lines.lastOrNull { it.contains("Resolved file: ") }?.substringAfter("Resolved file: ")?.substringBefore(" (exists")
         val oldRom = GameTitle.romPaths[pkg]?.takeIf { it != newRom }
         // "Player: RetroArch (64 bits) - mesen (com.retroarch.aarch64/…)": the core is the word after the last " - "
-        val core = lines.lastOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringBeforeLast(" (")?.substringAfterLast(" - ", "")?.trim()?.ifEmpty { null }
+        // not readable from the log: the core RetroArch last used for that game (its history)
+        val core = lines.lastOrNull { it.contains("Player: ") }?.let { RaGuard.coreOfPlayer(it) }
+            ?: newRom?.let { RetroArch.coreFromHistory(pkg, it) }
+        Glyphs.note("doppelstart: Core für das neue Spiel: ${core ?: "unbekannt"}")
         svc.ui.post { guarded = false; ask(svc, pkg, oldGame, newGame, oldRom, newRom, core) }
         return true
     }

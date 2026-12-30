@@ -380,9 +380,20 @@ echo "apk=${'$'}APK läuft=${'$'}(pgrep -f 'hugminn[.]RaGuard' | tr '\n' ' ') lo
         val stamp = tail.lines().lastOrNull { it.contains("══════ Launch: ") }?.substringBefore("]") ?: return null
         if (stamp == handled) return CocoonStart("", null, null, stamp)
         val rom = block.lines().lastOrNull { it.contains("{file.path} → ") }?.substringAfter("{file.path} → ")?.trim() ?: return null
-        val core = block.lines().firstOrNull { it.contains("Player: ") }?.substringAfter("Player: ")?.substringAfter(" - ", "")?.substringBefore(" (")?.trim()?.ifBlank { null }
+        val core = block.lines().firstOrNull { it.contains("Player: ") }?.let { coreOfPlayer(it) }
         val title = block.lines().firstOrNull { it.contains("Game: ") }?.substringAfter("Game: ")?.substringBefore(" | ")?.trim()
         return CocoonStart(rom, core, title, stamp)
+    }
+
+    /**
+     * The RetroArch core in a Cocoon start log's player line, in either form Cocoon writes:
+     * "Player: RetroArch (64 bits) - mesen (com.retroarch.aarch64/…)" (before) and
+     * "Player: fceumm (RA64) (com.retroarch.aarch64/…)" (since Dec 2026, Michel's log 30.12.).
+     */
+    fun coreOfPlayer(line: String): String? {
+        val p = line.substringAfter("Player: ").substringBeforeLast(" (").trim()
+        val core = if (p.contains(" - ")) p.substringAfterLast(" - ") else p.substringBefore(" (")
+        return core.trim().takeIf { it.isNotEmpty() && !it.equals("RetroArch", true) && !it.contains(' ') }
     }
 
     /** RetroArch's newest history entry (what it loaded last). */

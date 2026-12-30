@@ -188,3 +188,4 @@ Quiver startet PC-Ports, braucht keinen Test. Wiki-Seiten „Launcher-Unterstüt
 - test.863: Duo: Helligkeit unten nach Aufwachen alle 20 ms für 3 s gehalten (kürzerer Blitz); Feedback zeigt Android-Helligkeit je Bildschirm (Ursache suchen) – prüfen.
 - test.864 ✓ (Michel 18.12.: kein Aufblitzen mehr): Duo: Androids eigene Helligkeit für den unteren Bildschirm (Display 2, stand auf 1.0) per Root (app_process DisplayBright) auf Hugminns Wert gesetzt → kein Aufblitzen beim Aufwachen; Log „Android-Wert für Bildschirm 2“ – prüfen.
 - test.865: Rune: altes Spiel 70 % der Größe, System und Spielzeit beim alten in eigenen Zeilen (System passt sich an), „Pausiert“ direkt unter der Linie; Duo-Aufwach-Zähler im Log – prüfen.
+- test.866: Spielwechsel RetroArch: Core aus Cocoons neuem Startlog-Format („Player: fceumm (RA64) (…)“) gelesen, sonst aus RetroArchs Verlauf – neues Spiel startet wieder nach dem Beenden; Aufpasser übernimmt wieder – prüfen.

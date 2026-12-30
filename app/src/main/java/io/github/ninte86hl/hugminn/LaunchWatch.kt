@@ -91,7 +91,7 @@ object LaunchWatch {
         val alive = started != null && started * 1000 < at - 3_000
         // into the switcher's history, with everything needed to start it again
         val player = lines.lastOrNull { it.contains("Player: ") }
-        val core = player?.substringAfter("Player: ")?.substringBeforeLast(" (")?.substringAfterLast(" - ", "")?.trim()?.ifEmpty { null }
+        val core = player?.let { RaGuard.coreOfPlayer(it) }
         val intent = lines.lastOrNull { it.contains("Intent: ") && !it.contains("Intent extras") }?.substringAfter("Intent: ")
         fun field(k: String) = intent?.let { Regex("$k=([^,]+)").find(it)?.groupValues?.get(1)?.trim() }
         val comp = intent?.let { Regex("ComponentInfo\\{([^}]+)\\}").find(it)?.groupValues?.get(1) }
